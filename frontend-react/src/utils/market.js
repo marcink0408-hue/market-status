@@ -264,3 +264,121 @@ export function chartMarkers(payload) {
   });
   return markers.sort((a, b) => Number(a.time) - Number(b.time));
 }
+
+function toValidPriceLevel(value) {
+  if (value === null || value === undefined) return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function parseIsoToUnixSeconds(iso) {
+  if (!iso || typeof iso !== 'string') return null;
+  const t = Number(new Date(String(iso).replace(' ', 'T')));
+  return Number.isFinite(t) ? Math.floor(t / 1000) : null;
+}
+
+export function candlePredictionMarkers(candlePartials, symbol, timeframe, chartTimes) {
+  const symbolKey = String(symbol || '').toLowerCase();
+  const tfKey = timeframe === '1D' ? '1D' : timeframe;
+
+  const symData = candlePartials?.symbols?.[symbolKey];
+  if (!symData) {
+    return { markers: [], missingElement: null, levels: { confirmationThreshold: null, invalidationLevel: null } };
+  }
+
+  const partials = Array.isArray(symData[tfKey]) ? symData[tfKey] : [];
+
+  // Wyłącznie FORMING i CANDIDATE
+  const incomplete = partials.filter((p) => p && (p.status === 'FORMING' || p.status === 'CANDIDATE'));
+  if (incomplete.length === 0) {
+    return { markers: [], missingElement: null, levels: { confirmationThreshold: null, invalidationLevel: null } };
+  }
+
+  // Sortuj malejąco po czasie ostatniej rozpoznanej świecy, potem po detected_at
+  incomplete.sort((a, b) => {
+    const aLast = a.candles && a.candles.length > 0 ? parseIsoToUnixSeconds(a.candles[a.candles.length - 1].time) : 0;
+    const bLast = b.candles && b.candles.length > 0 ? parseIsoToUnixSeconds(b.candles[b.candles.length - 1].time) : 0;
+    if (bLast !== aLast) return bLast - aLast;
+    return Date.parse(b.detected_at || '') - Date.parse(a.detected_at || '');
+  });
+
+  const formation = incomplete[0];
+  if (!formation) {
+    return { markers: [], missingElement: null, levels: { confirmationThreshold: null, invalidationLevel: null } };
+  }
+
+  const dir = String(formation.direction || '').toLowerCase();
+  const isBullish = dir === 'bullish';
+  const isBearish = dir === 'bearish';
+
+  const directionColor = isBullish ? '#35d07f' : isBearish ? '#ff4d42' : '#94a3b8';
+
+  // Markery rozpoznanych świec
+  const markers = [];
+  const seenTimes = new Set();
+
+  (formation.candles || []).forEach((candle) => {
+    if (!candle || !candle.time) return;
+
+    const tSec = parseIsoToUnixSeconds(candle.time);
+    if (tSec === null) return;
+
+    // Timestamp musi istnieć w rzeczywistych świecach wykresu
+    if (!(chartTimes instanceof Set) || !chartTimes.has(tSec)) return;
+
+    // Nie duplikuj markerów w tym samym czasie
+    if (seenTimes.has(tSec)) return;
+    seenTimes.add(tSec);
+
+    const role = candle.role != null ? String(candle.role) : '?';
+    const total = formation.total != null ? formation.total : '?';
+    const position = isBullish ? 'belowBar' : isBearish ? 'aboveBar' : 'belowBar';
+
+    markers.push({
+      time: tSec,
+      position,
+      color: directionColor,
+      shape: 'square',
+      text: `${role}/${total}`,
+      type: 'recognized',
+    });
+  });
+
+  // Oznaczenie brakującego elementu — przy ostatniej istniejącej świecy formacji
+  let missingElement = null;
+  const lastCandle = formation.candles && formation.candles.length > 0
+    ? formation.candles[formation.candles.length - 1]
+    : null;
+
+  if (lastCandle && lastCandle.time) {
+    const tSec = parseIsoToUnixSeconds(lastCandle.time);
+    if (tSec !== null && (chartTimes instanceof Set) && chartTimes.has(tSec)) {
+      const expectedDir = formation.prediction?.expected_direction || dir;
+      const missingPos = isBullish ? 'aboveBar' : isBearish ? 'belowBar' : 'aboveBar';
+
+      missingElement = {
+        time: tSec,
+        position: missingPos,
+        color: '#fbbf24',
+        shape: 'triangle',
+        text: 'OCZEKIWANA NASTĘPNA ŚWIECA',
+        type: 'missing',
+        expectedDirection: expectedDir,
+        geometryText: formation.prediction?.expected_geometry?.required || '',
+      };
+    }
+  }
+
+  // Poziomy cenowe — tylko prawidłowe, skończone liczby
+  const confirmationThreshold = toValidPriceLevel(formation.prediction?.confirmation_threshold);
+  const invalidationLevel = toValidPriceLevel(formation.prediction?.invalidation_level);
+
+  return {
+    markers,
+    missingElement,
+    levels: {
+      confirmationThreshold,
+      invalidationLevel,
+    },
+  };
+}

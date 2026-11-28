@@ -577,6 +577,41 @@ Rozbudowa wizualizacji formacji klasycznych w `PriceChart.jsx` tak, aby pokazywa
 2. Dodano `statusColor(direction, status)` — kolor kierunku (bullish zielony, bearish czerwony, neutral fioletowy) z przezroczystością przez hex alpha: FORMUJĄCA SIĘ ~70%, UNIEWAŻNIONA ~35%, WYGASŁA ~25%, pozostałe 100%.
 
 
+## Etap 13E — Wizualizacja predykcji świecowej na wykresie (ukończony)
+
+### Zakres implementacji
+Wizualizacja predykcji nieukończonych formacji świecowych (candle_partials) na wykresie Lightweight Charts w React. Dane pobierane przez `useMarketData.js` jako `data.candle_partials`, struktura `symbols[symbol][timeframe]`.
+
+### Zmienione pliki
+- `frontend-react/src/utils/market.js` — nowa funkcja `candlePredictionMarkers(candlePartials, symbol, timeframe, chartTimes)` oraz helpery `toValidPriceLevel()` i `parseIsoToUnixSeconds()`
+- `frontend-react/src/components/chart/PriceChart.jsx` — scalanie markerów predykcji z `chartMarkers()`, price lines dla `confirmation_threshold` i `invalidation_level`, śledzenie i czyszczenie price lines predykcji, `candlePartials` jako nowy prop
+- `frontend-react/src/components/workspace/MainWorkspace.jsx` — przekazanie `data.candle_partials` do `PriceChart` jako prop `candlePartials`
+- `frontend-react/tests/market.test.js` — 18 nowych testów dla `candlePredictionMarkers`
+- `docs/PROGRESS.md` — ten wpis
+
+### Sposób prezentowania rozpoznanych i brakujących świec
+- Markery rozpoznanych świec: wypełniony kwadrat (`square`), kolor kierunku (bullish #35d07f / bearish #ff4d42 / neutral #94a3b8), pozycja zgodna z kierunkiem, tekst z rolą świecy (np. `1/3`, `2/5`), czas z `candles[].time` sparsowany ISO → unix seconds, dopasowany do rzeczywistych świec wykresu (`chartTimes`). Brak dopasowania czasu = brak markera. Nie używa `bar_index`.
+- Oznaczenie brakującego elementu: trójkąt (`triangle`), kolor #fbbf24, tekst `OCZEKIWANA NASTĘPNA ŚWIECA`, umieszczone przy ostatniej istniejącej świecy formacji (nie w przyszłości), z `expected_direction` i geometrią `prediction.expected_geometry.required` jako tekst. Odrębny kształt i kolor od markerów rozpoznanych świec.
+
+### Obsługa poziomów
+- `confirmation_threshold` — linia zielona #35d07f, styl kreskowany, etykieta `Potwierdzenie · <wartość>`; tylko gdy wartość jest liczbą skończoną (Number.isFinite); `null` = brak linii.
+- `invalidation_level` — linia czerwona #ff4d42, styl kreskowany, etykieta `Unieważnienie · <wartość>`; tylko gdy wartość jest liczbą skończoną; `null` = brak linii.
+- Nie rysuje: `completion_area` (zawsze null), poziomów z opisów tekstowych, fikcyjnych targetów, prognoz cenowych.
+
+### Zasady ochrony istniejących markerów
+- Markery predykcji scalane z `chartMarkers(payload)` przed jednym wywołaniem `candleSeries.setMarkers()` — nie nadpisuje markerów harmonicznych ani klasycznych.
+- Price lines predykcji przechowywane w tablicy `predictionPriceLines`, usuwane przez `candleSeries.removePriceLine()` przy unmount, zmianie instrumentu i interwału (zależność `useEffect`: `[payload, candlePartials]`).
+- Nie modyfikuje price lines innych modułów (S/R, Entry/SL/TP, formacje klasyczne).
+- Nie używa osobnego `setMarkers()` dla predykcji.
+
+### Wyniki testów
+- 36/36 testów frontendowych (`node --test tests/*.test.js`) przechodzi (18 oryginalnych + 18 nowych z ETAPU 13E).
+- `npm run build` — zakończone sukcesem.
+- `git diff --check` — czysty.
+- Nie nadpisano żadnych plików JSON.
+- Nie uruchomiono `run_daily.py`.
+
+
 ## ETAP 13C — Częściowe formacje świecowe (ukończony)
 
 ## Status etapu

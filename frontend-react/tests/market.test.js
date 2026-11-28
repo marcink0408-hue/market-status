@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chartMarkers, currentDecision, formatPrice, getChartPayload } from '../src/utils/market.js';
+import {
+  chartMarkers,
+  candlePredictionMarkers,
+  currentDecision,
+  formatPrice,
+  getChartPayload,
+} from '../src/utils/market.js';
 
 const candles = [
   { time: 100, open: 1, high: 1.2, low: 0.9, close: 1.1 },
@@ -232,4 +238,377 @@ test('supports 1H, 4H and 1D timeframe keys', () => {
   assert.equal(extractLastClosedCandle(instrument, '4H'), lcc4h);
   assert.equal(extractLastClosedCandle(instrument, '1H'), lcc1h);
   assert.equal(extractLastClosedCandle(instrument, '1D'), lcc1d);
+});
+
+// --- ETAP 13E: testy candlePredictionMarkers ---
+
+const t1 = Math.floor(Date.parse('2026-11-25T10:00:00Z') / 1000);
+const t2 = Math.floor(Date.parse('2026-11-25T14:00:00Z') / 1000);
+const t3 = Math.floor(Date.parse('2026-11-25T18:00:00Z') / 1000);
+const t4 = Math.floor(Date.parse('2026-11-25T22:00:00Z') / 1000);
+const t5 = Math.floor(Date.parse('2026-11-26T02:00:00Z') / 1000);
+
+const chartTimes = new Set([t1, t2, t3, t4, t5]);
+
+function partial(symbol, tf, status, dir, candles, detectedAt, prediction, total) {
+  return {
+    pattern: 'three_white_soldiers',
+    symbol,
+    timeframe: tf,
+    direction: dir,
+    progress: `${candles.length}/${total ?? 3}`,
+    recognized: candles.length,
+    total: total ?? 3,
+    status,
+    candles: candles.map((c, i) => ({ ...c, role: i + 1 })),
+    detected_at: detectedAt,
+    missing_element: 'brak',
+    expected_next: { direction: dir },
+    prediction: prediction || {},
+    invalidation_level: prediction?.invalidation_level ?? null,
+  };
+}
+
+const bullishCandles = [
+  { time: '2026-11-25T10:00:00Z', open: 1.0, high: 1.1, low: 0.9, close: 1.05 },
+  { time: '2026-11-25T14:00:00Z', open: 1.05, high: 1.15, low: 1.0, close: 1.1 },
+];
+
+test('candlePredictionMarkers: wszystkie 8 rodzin formacji', () => {
+  const families = [
+    'three_white_soldiers', 'three_black_crows', 'morning_star',
+    'morning_doji_star', 'evening_star', 'evening_doji_star',
+    'rising_three_methods', 'falling_three_methods',
+  ];
+  for (const pattern of families) {
+    const data = {
+      symbols: {
+        eurusd: {
+          '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', { pattern })],
+        },
+      },
+    };
+    const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+    assert.ok(result.markers.length > 0, `rodzina ${pattern}: brak markerów`);
+    assert.equal(result.markers[0].type, 'recognized');
+  }
+});
+
+test('candlePredictionMarkers: etapy 1/3, 2/3, 1/5, 2/5, 3/5, 4/5', () => {
+  const cases = [
+    { progress: '1/3', recognized: 1, total: 3, candles: [bullishCandles[0]] },
+    { progress: '2/3', recognized: 2, total: 3, candles: bullishCandles },
+    { progress: '1/5', recognized: 1, total: 5, candles: [bullishCandles[0]] },
+    { progress: '2/5', recognized: 2, total: 5, candles: bullishCandles },
+    { progress: '3/5', recognized: 3, total: 5, candles: [...bullishCandles, { time: '2026-11-25T18:00:00Z', open: 1.1, high: 1.2, low: 1.05, close: 1.15 }] },
+    { progress: '4/5', recognized: 4, total: 5, candles: [...bullishCandles, { time: '2026-11-25T18:00:00Z', open: 1.1, high: 1.2, low: 1.05, close: 1.15 }, { time: '2026-11-25T22:00:00Z', open: 1.15, high: 1.25, low: 1.1, close: 1.2 }] },
+  ];
+  for (const c of cases) {
+    const data = {
+      symbols: {
+        eurusd: {
+          '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', c.candles, '2026-11-25T15:00:00Z', {}, c.total)],
+        },
+      },
+    };
+    const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+    assert.equal(result.markers.length, c.recognized, `etap ${c.progress}: oczekiwano ${c.recognized} markerów`);
+    result.markers.forEach((m, i) => {
+      assert.equal(m.text, `${i + 1}/${c.total}`, `etap ${c.progress}: rola świecy ${i + 1}`);
+    });
+  }
+});
+
+test('candlePredictionMarkers: poprawne markery rozpoznanych świec', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {})],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.markers.length, 2);
+  result.markers.forEach((m, i) => {
+    assert.equal(m.time, [t1, t2][i]);
+    assert.equal(m.shape, 'square');
+    assert.equal(m.color, '#35d07f');
+    assert.ok(m.text.includes('/3'));
+  });
+});
+
+test('candlePredictionMarkers: odrębne oznaczenie brakującego elementu', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {
+          expected_direction: 'bullish',
+          expected_geometry: { required: 'duży korpus wzrostowy, zamknięcie powyżej poprzedniego' },
+        })],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.ok(result.missingElement, 'powinien istnieć oznaczenie brakującego elementu');
+  assert.equal(result.missingElement.shape, 'triangle');
+  assert.equal(result.missingElement.color, '#fbbf24');
+  assert.equal(result.missingElement.text, 'OCZEKIWANA NASTĘPNA ŚWIECA');
+  assert.equal(result.missingElement.expectedDirection, 'bullish');
+  assert.equal(result.missingElement.geometryText, 'duży korpus wzrostowy, zamknięcie powyżej poprzedniego');
+  assert.equal(result.missingElement.type, 'missing');
+  result.markers.forEach((m) => {
+    assert.notEqual(m.shape, result.missingElement.shape);
+  });
+});
+
+test('candlePredictionMarkers: brak przyszłych timestampów', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', [
+          { time: '2099-01-01T00:00:00Z', open: 1.0, high: 1.1, low: 0.9, close: 1.05 },
+        ], '2026-11-25T15:00:00Z', {})],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.markers.length, 0, 'markera z przyszłego czasu nie powinno być');
+  assert.equal(result.missingElement, null, 'oznaczenie brakującego elementu z przyszłego czasu nie powinno istnieć');
+});
+
+test('candlePredictionMarkers: brak użycia bar_index do mapowania', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', [
+          { time: '2026-11-25T10:00:00Z', bar: 999, open: 1.0, high: 1.1, low: 0.9, close: 1.05 },
+        ], '2026-11-25T15:00:00Z', {})],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.markers.length, 1);
+  assert.equal(result.markers[0].time, t1, 'czas powinien pochodzić z candle[].time, nie z bar_index');
+});
+
+test('candlePredictionMarkers: brak zgodności czasu — pominięcie markera', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', [
+          { time: '2026-11-30T10:00:00Z', open: 1.0, high: 1.1, low: 0.9, close: 1.05 },
+        ], '2026-11-25T15:00:00Z', {})],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.markers.length, 0, 'marker dla czasu nieistniejącego na wykresie powinien zostać pominięty');
+});
+
+test('candlePredictionMarkers: nieprawidłowy ISO — bez błędu aplikacji', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', [
+          { time: 'nieprawidłowa-data', open: 1.0, high: 1.1, low: 0.9, close: 1.05 },
+          { time: '', open: 1.0, high: 1.1, low: 0.9, close: 1.05 },
+          { time: null, open: 1.0, high: 1.1, low: 0.9, close: 1.05 },
+        ], '2026-11-25T15:00:00Z', {})],
+      },
+    },
+  };
+  assert.doesNotThrow(() => {
+    const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+    assert.equal(result.markers.length, 0);
+  });
+});
+
+test('candlePredictionMarkers: null i puste dane — puste wyniki', () => {
+  assert.deepEqual(candlePredictionMarkers(null, 'eurusd', '4H', chartTimes), {
+    markers: [],
+    missingElement: null,
+    levels: { confirmationThreshold: null, invalidationLevel: null },
+  });
+  assert.deepEqual(candlePredictionMarkers({}, 'eurusd', '4H', chartTimes), {
+    markers: [],
+    missingElement: null,
+    levels: { confirmationThreshold: null, invalidationLevel: null },
+  });
+  assert.deepEqual(candlePredictionMarkers({ symbols: {} }, 'eurusd', '4H', chartTimes), {
+    markers: [],
+    missingElement: null,
+    levels: { confirmationThreshold: null, invalidationLevel: null },
+  });
+});
+
+test('candlePredictionMarkers: filtrowanie symbolu i interwału', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {})],
+        '1H': [partial('eurusd', '1H', 'FORMING', 'bearish', [
+          { time: '2026-11-30T10:00:00Z', open: 1.0, high: 1.1, low: 0.9, close: 0.95 },
+        ], '2026-11-25T15:00:00Z', {})],
+      },
+      gbpjpy: {
+        '4H': [partial('gbpjpy', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {})],
+      },
+    },
+  };
+  const r1 = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(r1.markers.length, 2);
+  const r2 = candlePredictionMarkers(data, 'eurusd', '1H', chartTimes);
+  assert.equal(r2.markers.length, 0, 'świeca 1H nie jest na wykresie 4H — brak markerów');
+  const r3 = candlePredictionMarkers(data, 'gbpjpy', '4H', chartTimes);
+  assert.equal(r3.markers.length, 2);
+});
+
+test('candlePredictionMarkers: pomijanie CONFIRMED, INVALIDATED, EXPIRED', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [
+          partial('eurusd', '4H', 'CONFIRMED', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {}),
+          partial('eurusd', '4H', 'INVALIDATED', 'bearish', bullishCandles, '2026-11-25T14:00:00Z', {}),
+          partial('eurusd', '4H', 'EXPIRED', 'bullish', bullishCandles, '2026-11-25T13:00:00Z', {}),
+          partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {}),
+        ],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.markers.length, 2, 'tylko FORMING powinien generować markery');
+});
+
+test('candlePredictionMarkers: poprawne sortowanie najnowszej formacji', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [
+          partial('eurusd', '4H', 'FORMING', 'bullish', [
+            { time: '2026-11-25T10:00:00Z', open: 1.0, high: 1.1, low: 0.9, close: 1.05 },
+          ], '2026-11-25T10:00:00Z', {}),
+          partial('eurusd', '4H', 'FORMING', 'bullish', [
+            { time: '2026-11-25T14:00:00Z', open: 1.05, high: 1.15, low: 1.0, close: 1.1 },
+          ], '2026-11-25T16:00:00Z', {}),
+        ],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.markers.length, 1);
+  assert.equal(result.markers[0].time, t2, 'powinna zostać wybrana najnowsza formacja');
+});
+
+test('candlePredictionMarkers: kilka równocześnie nieukończonych formacji', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [
+          partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {}),
+          partial('eurusd', '4H', 'CANDIDATE', 'bearish', [
+            { time: '2026-11-25T10:00:00Z', open: 1.0, high: 1.1, low: 0.9, close: 0.95 },
+          ], '2026-11-25T15:30:00Z', {}),
+        ],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.markers.length, 2, 'oba FORMING i CANDIDATE powinny być uwzględnione');
+  assert.ok(result.markers.every((m) => m.type === 'recognized'));
+});
+
+test('candlePredictionMarkers: confirmation_threshold = null — brak linii', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {
+          confirmation_threshold: null,
+          invalidation_level: 1.1,
+        })],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.levels.confirmationThreshold, null);
+  assert.equal(result.levels.invalidationLevel, 1.1);
+});
+
+test('candlePredictionMarkers: invalidation_level = null — brak linii', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {
+          confirmation_threshold: 1.2,
+          invalidation_level: null,
+        })],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.levels.confirmationThreshold, 1.2);
+  assert.equal(result.levels.invalidationLevel, null);
+});
+
+test('candlePredictionMarkers: niepoprawna liczba — brak linii', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {
+          confirmation_threshold: 'nie-liczba',
+          invalidation_level: Infinity,
+        })],
+      },
+    },
+  };
+  const result = candlePredictionMarkers(data, 'eurusd', '4H', chartTimes);
+  assert.equal(result.levels.confirmationThreshold, null, 'niepoprawna liczba powinna dać null');
+  assert.equal(result.levels.invalidationLevel, null, 'Infinity powinien dać null');
+});
+
+test('candlePredictionMarkers: scalanie z chartMarkers — zachowanie markerów harmonicznych', () => {
+  const payload = {
+    symbol: 'eurusd',
+    timeframe: '4H',
+    candles: [{ time: t1, open: 1, high: 1.1, low: 0.9, close: 1.05 }],
+    markers: [{ time: t1, symbol: 'eurusd', timeframe: '4H', text: 'Hammer', shape: 'circle' }],
+    harmonics: [{
+      name: 'Butterfly', symbol: 'eurusd', timeframe: '4H', direction: 'bullish', status: 'completed',
+      points: [{ time: t1, value: 1, label: 'D' }],
+    }],
+  };
+  const existingMarkers = chartMarkers(payload);
+  assert.ok(existingMarkers.some((m) => m.text === 'Hammer'), 'markery OHC powinny zostać zachowane');
+  assert.ok(existingMarkers.some((m) => m.text.startsWith('BUTTERFLY')), 'markery harmoniczne powinny zostać zachowane');
+
+  const candlePartials = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {})],
+      },
+    },
+  };
+  const prediction = candlePredictionMarkers(candlePartials, 'eurusd', '4H', chartTimes);
+  const merged = [...existingMarkers, ...prediction.markers];
+  if (prediction.missingElement) merged.push(prediction.missingElement);
+  assert.ok(merged.some((m) => m.text === 'Hammer'), 'markery OHC po scaleniu');
+  assert.ok(merged.some((m) => m.text.startsWith('BUTTERFLY')), 'markery harmoniczne po scaleniu');
+  assert.ok(merged.some((m) => m.type === 'recognized'), 'markery predykcji po scaleniu');
+});
+
+test('candlePredictionMarkers: brak wpływu na entry_readiness, levels, signal_status', () => {
+  const source = {
+    symbols: {
+      eurusd: {
+        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {
+          confirmation_threshold: 1.2,
+          invalidation_level: 0.9,
+        })],
+      },
+    },
+  };
+  const before = JSON.stringify(source);
+  candlePredictionMarkers(source, 'eurusd', '4H', chartTimes);
+  const after = JSON.stringify(source);
+  assert.equal(before, after, 'dane wejściowe nie mogą zostać zmodyfikowane');
 });

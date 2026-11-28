@@ -1,6 +1,6 @@
 import { createChart, LineStyle } from 'lightweight-charts';
 import { useEffect, useRef } from 'react';
-import { chartMarkers, getPricePrecision, formatPrice, harmonicLinePoints } from '../../utils/market';
+import { chartMarkers, candlePredictionMarkers, getPricePrecision, formatPrice, harmonicLinePoints } from '../../utils/market';
 
 function classicColor(direction) {
   return direction === 'bullish' ? '#35d07f' : direction === 'bearish' ? '#ff4d42' : '#bb86fc';
@@ -49,7 +49,7 @@ function toFiniteNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-export default function PriceChart({ payload }) {
+export default function PriceChart({ payload, candlePartials }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -76,9 +76,18 @@ export default function PriceChart({ payload }) {
       priceFormat: { type: 'price', precision: pricePrecision, minMove: pricePrecision === 2 ? 0.01 : 1 },
     });
     const overlaySeries = [];
+    const predictionPriceLines = [];
 
     candleSeries.setData(payload.candles);
-    candleSeries.setMarkers(chartMarkers(payload));
+
+    // Scal markery istniejące z markerami predykcji — pojedyncze setMarkers
+    const candleTimes = new Set(payload.candles.map((c) => c.time));
+    const prediction = candlePredictionMarkers(candlePartials, payload.symbol, payload.timeframe, candleTimes);
+    const allMarkers = [...chartMarkers(payload), ...prediction.markers];
+    if (prediction.missingElement) {
+      allMarkers.push(prediction.missingElement);
+    }
+    candleSeries.setMarkers(allMarkers.sort((a, b) => Number(a.time) - Number(b.time)));
 
     LEVEL_CONFIG.forEach(({ key, title, color }) => {
       const value = Number(payload.levels?.[key]);
@@ -90,6 +99,31 @@ export default function PriceChart({ payload }) {
         });
       }
     });
+
+    // Price lines predykcji — wyłącznie prawidłowe, skończone poziomy
+    if (prediction.levels.confirmationThreshold != null) {
+      const line = candleSeries.createPriceLine({
+        price: prediction.levels.confirmationThreshold,
+        color: '#35d07f',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: `Potwierdzenie · ${formatPrice(prediction.levels.confirmationThreshold, payload.symbol)}`,
+      });
+      predictionPriceLines.push(line);
+    }
+
+    if (prediction.levels.invalidationLevel != null) {
+      const line = candleSeries.createPriceLine({
+        price: prediction.levels.invalidationLevel,
+        color: '#ff4d42',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: `Unieważnienie · ${formatPrice(prediction.levels.invalidationLevel, payload.symbol)}`,
+      });
+      predictionPriceLines.push(line);
+    }
 
     // --- Strefy S/R: wsparcie (zielone) i opór (czerwone), bez rozszerzania autoskali ---
     const SR_CONFIG = [
@@ -262,10 +296,11 @@ export default function PriceChart({ payload }) {
     return () => {
       observer.disconnect();
       candleSeries.setMarkers([]);
+      predictionPriceLines.forEach((line) => candleSeries.removePriceLine(line));
       overlaySeries.forEach((series) => chart.removeSeries(series));
       chart.remove();
     };
-  }, [payload]);
+  }, [payload, candlePartials]);
 
   return (
     <div

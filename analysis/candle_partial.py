@@ -95,6 +95,7 @@ class PartialPattern:
     invalidation_level: Optional[float] = None
     next_check_on: str = ""
     signal: bool = False
+    prediction: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -250,17 +251,23 @@ def _emit_partial_3(results, pattern, symbol, timeframe, direction, recognized, 
         expected_next=_expected_next_3(pattern, recognized, bullish),
         description=_desc_3(pattern, recognized, direction),
         confirmation_conditions=_confirm_cond_3(pattern, recognized, bullish),
-        invalidation_conditions=[], invalidation_level=None,
-        next_check_on=_next_check_on(first_bar_time, timeframe) if first_bar_time else "",
-        signal=False,
+        prediction=_build_prediction(pattern, recognized, bullish, o1, h1, l1, c1,
+                                     recognized_candles),
     ))
+    inv_cond, inv_level = _invalidation_conditions_text(
+        pattern, recognized, bullish, o1, h1, l1, c1, recognized_candles
+    )
+    results[-1].invalidation_conditions = inv_cond
+    results[-1].invalidation_level = inv_level
+    results[-1].next_check_on = _next_check_on(first_bar_time, timeframe) if first_bar_time else ""
+    results[-1].signal = False
 
 
 def _build_confirmed_3(pattern, symbol, timeframe, direction, rows, end_index,
                        o1, h1, l1, c1, bullish):
     first_bar_time = str(rows[0].get("time", ""))
     pid = _pattern_id(pattern, symbol, timeframe, first_bar_time)
-    return PartialPattern(
+    result = PartialPattern(
         id=pid,
         pattern=pattern,
         name=PATTERN_NAMES[pattern],
@@ -286,10 +293,16 @@ def _build_confirmed_3(pattern, symbol, timeframe, direction, rows, end_index,
         expected_next={},
         description=_desc_3(pattern, 3, direction),
         confirmation_conditions=_confirm_cond_3(pattern, 3, bullish),
-        invalidation_conditions=[], invalidation_level=None,
-        next_check_on="",
-        signal=False,
+        prediction=_build_prediction(pattern, 3, bullish, o1, h1, l1, c1, rows),
     )
+    inv_cond, inv_level = _invalidation_conditions_text(
+        pattern, 3, bullish, o1, h1, l1, c1, rows
+    )
+    result.invalidation_conditions = inv_cond
+    result.invalidation_level = inv_level
+    result.next_check_on = ""
+    result.signal = False
+    return result
 
 
 def _missing_desc_3(pattern, recognized, bullish):
@@ -452,17 +465,23 @@ def _emit_partial_3_star(results, pattern, symbol, timeframe, direction, recogni
         expected_next=_expected_next_star(pattern, recognized, bullish),
         description=_desc_star(pattern, recognized, direction),
         confirmation_conditions=_confirm_cond_star(pattern, recognized, bullish),
-        invalidation_conditions=[], invalidation_level=None,
-        next_check_on=_next_check_on(first_bar_time, timeframe) if first_bar_time else "",
-        signal=False,
+        prediction=_build_prediction(pattern, recognized, bullish, o1, h1, l1, c1,
+                                     recognized_candles),
     ))
+    inv_cond, inv_level = _invalidation_conditions_text(
+        pattern, recognized, bullish, o1, h1, l1, c1, recognized_candles
+    )
+    results[-1].invalidation_conditions = inv_cond
+    results[-1].invalidation_level = inv_level
+    results[-1].next_check_on = _next_check_on(first_bar_time, timeframe) if first_bar_time else ""
+    results[-1].signal = False
 
 
 def _build_confirmed_3_star(pattern, symbol, timeframe, direction, rows, end_index,
                             o1, h1, l1, c1, bullish):
     first_bar_time = str(rows[0].get("time", ""))
     pid = _pattern_id(pattern, symbol, timeframe, first_bar_time)
-    return PartialPattern(
+    result = PartialPattern(
         id=pid,
         pattern=pattern,
         name=PATTERN_NAMES[pattern],
@@ -488,10 +507,16 @@ def _build_confirmed_3_star(pattern, symbol, timeframe, direction, rows, end_ind
         expected_next={},
         description=_desc_star(pattern, 3, direction),
         confirmation_conditions=_confirm_cond_star(pattern, 3, bullish),
-        invalidation_conditions=[], invalidation_level=None,
-        next_check_on="",
-        signal=False,
+        prediction=_build_prediction(pattern, 3, bullish, o1, h1, l1, c1, rows),
     )
+    inv_cond, inv_level = _invalidation_conditions_text(
+        pattern, 3, bullish, o1, h1, l1, c1, rows
+    )
+    result.invalidation_conditions = inv_cond
+    result.invalidation_level = inv_level
+    result.next_check_on = ""
+    result.signal = False
+    return result
 
 
 def _missing_desc_star(pattern, recognized, bullish):
@@ -632,17 +657,23 @@ def _emit_partial_3_doji(results, pattern, symbol, timeframe, direction, recogni
         expected_next=_expected_next_doji(pattern, recognized, bullish),
         description=_desc_doji(pattern, recognized, direction),
         confirmation_conditions=_confirm_cond_doji(pattern, recognized, bullish),
-        invalidation_conditions=[], invalidation_level=None,
-        next_check_on=_next_check_on(first_bar_time, timeframe) if first_bar_time else "",
-        signal=False,
+        prediction=_build_prediction(pattern, recognized, bullish, o1, h1, l1, c1,
+                                     recognized_candles),
     ))
+    inv_cond, inv_level = _invalidation_conditions_text(
+        pattern, recognized, bullish, o1, h1, l1, c1, recognized_candles
+    )
+    results[-1].invalidation_conditions = inv_cond
+    results[-1].invalidation_level = inv_level
+    results[-1].next_check_on = _next_check_on(first_bar_time, timeframe) if first_bar_time else ""
+    results[-1].signal = False
 
 
 def _build_confirmed_3_doji(pattern, symbol, timeframe, direction, rows, end_index,
                             o1, h1, l1, c1, bullish):
     first_bar_time = str(rows[0].get("time", ""))
     pid = _pattern_id(pattern, symbol, timeframe, first_bar_time)
-    return PartialPattern(
+    result = PartialPattern(
         id=pid,
         pattern=pattern,
         name=PATTERN_NAMES[pattern],
@@ -668,10 +699,16 @@ def _build_confirmed_3_doji(pattern, symbol, timeframe, direction, rows, end_ind
         expected_next={},
         description=_desc_doji(pattern, 3, direction),
         confirmation_conditions=_confirm_cond_doji(pattern, 3, bullish),
-        invalidation_conditions=[], invalidation_level=None,
-        next_check_on="",
-        signal=False,
+        prediction=_build_prediction(pattern, 3, bullish, o1, h1, l1, c1, rows),
     )
+    inv_cond, inv_level = _invalidation_conditions_text(
+        pattern, 3, bullish, o1, h1, l1, c1, rows
+    )
+    result.invalidation_conditions = inv_cond
+    result.invalidation_level = inv_level
+    result.next_check_on = ""
+    result.signal = False
+    return result
 
 
 def _missing_desc_doji(pattern, recognized, bullish):
@@ -821,17 +858,23 @@ def _emit_partial_5(results, pattern, symbol, timeframe, direction, recognized, 
         expected_next=_expected_next_5(pattern, recognized, bullish),
         description=_desc_5(pattern, recognized, direction),
         confirmation_conditions=_confirm_cond_5(pattern, recognized, bullish),
-        invalidation_conditions=[], invalidation_level=None,
-        next_check_on=_next_check_on(first_bar_time, timeframe) if first_bar_time else "",
-        signal=False,
+        prediction=_build_prediction(pattern, recognized, bullish, o1, h1, l1, c1,
+                                     recognized_candles),
     ))
+    inv_cond, inv_level = _invalidation_conditions_text(
+        pattern, recognized, bullish, o1, h1, l1, c1, recognized_candles
+    )
+    results[-1].invalidation_conditions = inv_cond
+    results[-1].invalidation_level = inv_level
+    results[-1].next_check_on = _next_check_on(first_bar_time, timeframe) if first_bar_time else ""
+    results[-1].signal = False
 
 
 def _build_confirmed_5(pattern, symbol, timeframe, direction, rows, end_index,
                        o1, h1, l1, c1, bullish):
     first_bar_time = str(rows[0].get("time", ""))
     pid = _pattern_id(pattern, symbol, timeframe, first_bar_time)
-    return PartialPattern(
+    result = PartialPattern(
         id=pid,
         pattern=pattern,
         name=PATTERN_NAMES[pattern],
@@ -857,10 +900,16 @@ def _build_confirmed_5(pattern, symbol, timeframe, direction, rows, end_index,
         expected_next={},
         description=_desc_5(pattern, 5, direction),
         confirmation_conditions=_confirm_cond_5(pattern, 5, bullish),
-        invalidation_conditions=[], invalidation_level=None,
-        next_check_on="",
-        signal=False,
+        prediction=_build_prediction(pattern, 5, bullish, o1, h1, l1, c1, rows),
     )
+    inv_cond, inv_level = _invalidation_conditions_text(
+        pattern, 5, bullish, o1, h1, l1, c1, rows
+    )
+    result.invalidation_conditions = inv_cond
+    result.invalidation_level = inv_level
+    result.next_check_on = ""
+    result.signal = False
+    return result
 
 
 def _missing_desc_5(pattern, recognized, bullish):
@@ -909,6 +958,313 @@ def _confirm_cond_5(pattern, recognized, bullish):
             return ["Kolejna świeca konsolidacji — mały korpus, w range 1. świecy"]
         return ["Kolejna świeca konsolidacji — mały korpus, w range 1. świecy"]
     return []
+
+
+def _empty_prediction() -> dict:
+    return {
+        "expected_direction": None,
+        "expected_geometry": {
+            "required": None,
+            "typical": None,
+        },
+        "confirmation_threshold": None,
+        "completion_area": None,
+        "completion_area_reason": "Brak danych formacji — nie można wyznaczyć obszaru zakończenia.",
+        "invalidation_by_wick": False,
+        "invalidation_source": None,
+    }
+
+
+def _prediction_3_soldiers_crows(pattern, recognized, bullish, o1, h1, l1, c1,
+                                  recognized_candles) -> dict:
+    dir_pl = "wzrostowa" if bullish else "spadkowa"
+    dir_en = "bullish" if bullish else "bearish"
+    close_rel = "powyżej" if bullish else "poniżej"
+    inv_level = l1 if bullish else h1
+    inv_side = "poniżej" if bullish else "powyżej"
+
+    if recognized == 1:
+        required = (
+            f"{dir_pl} świeca z dużym korpusem (br >= 0.5), "
+            f"otwarcie w ciele świecy 1, zamknięcie {close_rel} zamknięcia świecy 1."
+        )
+        typical = "Korpus zbliżony do korpusu świecy 1, mały knot w kierunku przeciwnym."
+    else:
+        required = (
+            f"{dir_pl} świeca z dużym korpusem (br >= 0.5), "
+            f"otwarcie w ciele świecy 2, zamknięcie {close_rel} zamknięcia świecy 2."
+        )
+        typical = "Korpus zbliżony do korpusu świecy 2, mały knot w kierunku przeciwnym."
+
+    return {
+        "expected_direction": dir_en,
+        "expected_geometry": {
+            "required": required,
+            "typical": typical,
+        },
+        "confirmation_threshold": None,
+        "completion_area": None,
+        "completion_area_reason": (
+            "Geometria formacji określa kierunek i relacje zamknięć, "
+            "nie wyznacza zamkniętego obszaru cenowego zakończenia."
+        ),
+        "invalidation_by_wick": False,
+        "invalidation_source": "świeca 1",
+        "invalidation_level": round(inv_level, 5),
+        "invalidation_side": inv_side,
+    }
+
+
+def _prediction_star(pattern, recognized, bullish, o1, h1, l1, c1,
+                      recognized_candles) -> dict:
+    dir_pl = "wzrostowa" if bullish else "spadkowa"
+    dir_en = "bullish" if bullish else "bearish"
+    close_rel = "≥ połowie" if bullish else "≤ połowie"
+    mid1 = (o1 + c1) / 2.0
+
+    if recognized == 1:
+        if bullish:
+            required = (
+                "Gwiazda: mały korpus (br <= 0.33), brak overlapu ciał ze świecą 1, "
+                "minimum poniżej minimum świecy 1."
+            )
+        else:
+            required = (
+                "Gwiazda: mały korpus (br <= 0.33), brak overlapu ciał ze świecą 1, "
+                "maksimum powyżej maksimum świecy 1."
+            )
+        typical = "Gwiazda oddzielona od ciała świecy 1 (gap opcjonalny, nie wymagany)."
+        return {
+            "expected_direction": "neutral",
+            "expected_geometry": {
+                "required": required,
+                "typical": typical,
+            },
+            "confirmation_threshold": None,
+            "completion_area": None,
+            "completion_area_reason": (
+                "Na etapie 1/3 brakuje świecy 2 (gwiazdy) — nie można wyznaczyć "
+                "obszaru zakończenia ani poziomu unieważnienia."
+            ),
+            "invalidation_by_wick": False,
+            "invalidation_source": None,
+            "invalidation_level": None,
+            "invalidation_side": None,
+        }
+
+    o2 = recognized_candles[1]["open"]
+    h2 = recognized_candles[1]["high"]
+    l2 = recognized_candles[1]["low"]
+    c2 = recognized_candles[1]["close"]
+    inv_level = l2 if bullish else h2
+    inv_side = "poniżej" if bullish else "powyżej"
+
+    required = (
+        f"{dir_pl} świeca z dużym korpusem (br >= 0.5), "
+        f"zamknięcie {close_rel} korpusu świecy 1 (mid1 = {mid1:.5f})."
+    )
+    typical = "Głębokie wejście w ciało świecy 1, potwierdzenie odwrócenia trendu."
+
+    return {
+        "expected_direction": dir_en,
+        "expected_geometry": {
+            "required": required,
+            "typical": typical,
+        },
+        "confirmation_threshold": round(mid1, 5),
+        "completion_area": None,
+        "completion_area_reason": (
+            "Midpoint korpusu świecy 1 to próg potwierdzenia, "
+            "nie zamknięty obszar cenowy zakończenia."
+        ),
+        "invalidation_by_wick": False,
+        "invalidation_source": "świeca 2",
+        "invalidation_level": round(inv_level, 5),
+        "invalidation_side": inv_side,
+    }
+
+
+def _prediction_doji_star(pattern, recognized, bullish, o1, h1, l1, c1,
+                           recognized_candles) -> dict:
+    dir_pl = "wzrostowa" if bullish else "spadkowa"
+    dir_en = "bullish" if bullish else "bearish"
+    close_rel = "≥ połowie" if bullish else "≤ połowie"
+    mid1 = (o1 + c1) / 2.0
+
+    if recognized == 1:
+        if bullish:
+            required = (
+                "Doji: korpus < 5% zakresu (br < 0.05), brak overlapu ciał ze świecą 1, "
+                "minimum poniżej minimum świecy 1."
+            )
+        else:
+            required = (
+                "Doji: korpus < 5% zakresu (br < 0.05), brak overlapu ciał ze świecą 1, "
+                "maksimum powyżej maksimum świecy 1."
+            )
+        typical = "Doji oddzielone od ciała świecy 1 (gap opcjonalny, nie wymagany)."
+        return {
+            "expected_direction": "neutral",
+            "expected_geometry": {
+                "required": required,
+                "typical": typical,
+            },
+            "confirmation_threshold": None,
+            "completion_area": None,
+            "completion_area_reason": (
+                "Na etapie 1/3 brakuje świecy 2 (Doji) — nie można wyznaczyć "
+                "obszaru zakończenia ani poziomu unieważnienia."
+            ),
+            "invalidation_by_wick": False,
+            "invalidation_source": None,
+            "invalidation_level": None,
+            "invalidation_side": None,
+        }
+
+    o2 = recognized_candles[1]["open"]
+    h2 = recognized_candles[1]["high"]
+    l2 = recognized_candles[1]["low"]
+    c2 = recognized_candles[1]["close"]
+    inv_level = l2 if bullish else h2
+    inv_side = "poniżej" if bullish else "powyżej"
+
+    required = (
+        f"{dir_pl} świeca z dużym korpusem (br >= 0.5), "
+        f"zamknięcie {close_rel} korpusu świecy 1 (mid1 = {mid1:.5f})."
+    )
+    typical = "Głębokie wejście w ciało świecy 1, potwierdzenie odwrócenia trendu."
+
+    return {
+        "expected_direction": dir_en,
+        "expected_geometry": {
+            "required": required,
+            "typical": typical,
+        },
+        "confirmation_threshold": round(mid1, 5),
+        "completion_area": None,
+        "completion_area_reason": (
+            "Midpoint korpusu świecy 1 to próg potwierdzenia, "
+            "nie zamknięty obszar cenowy zakończenia."
+        ),
+        "invalidation_by_wick": False,
+        "invalidation_source": "świeca 2",
+        "invalidation_level": round(inv_level, 5),
+        "invalidation_side": inv_side,
+    }
+
+
+def _prediction_three_methods(pattern, recognized, bullish, o1, h1, l1, c1,
+                               recognized_candles) -> dict:
+    dir_en = "bullish" if bullish else "bearish"
+    dir_pl = "wzrostowa" if bullish else "spadkowa"
+    close_rel = "powyżej" if bullish else "poniżej"
+    inv_level = l1 if bullish else h1
+    inv_side = "poniżej" if bullish else "powyżej"
+    breakout_level = h1 if bullish else l1
+
+    if recognized == 1:
+        required = (
+            f"Świeca konsolidacji: mały korpus (br <= 0.33), "
+            f"w zakresie świecy 1 (high <= {h1:.5f}, low >= {l1:.5f}), "
+            f"zamknięcie nie wybija poza {inv_side} świecy 1."
+        )
+        typical = "Mały korpus, ruch wewnątrz zakresu świecy 1."
+    elif recognized in (2, 3):
+        required = (
+            f"Świeca konsolidacji: mały korpus (br <= 0.33), "
+            f"w zakresie świecy 1 (high <= {h1:.5f}, low >= {l1:.5f}), "
+            f"zamknięcie nie wybija poza {inv_side} świecy 1."
+        )
+        typical = "Kolejna świeca konsolidacji, brak wybicia poza range świecy 1."
+    else:
+        required = (
+            f"{dir_pl} świeca z dużym korpusem (br >= 0.5), "
+            f"zamknięcie {close_rel} {('maksimum' if bullish else 'minimum')} świecy 1 ({breakout_level:.5f})."
+        )
+        typical = "Wybicie w kierunku trendu, zamknięcie poza range świecy 1."
+
+    return {
+        "expected_direction": ("neutral" if recognized in (1, 2, 3) else dir_en),
+        "expected_geometry": {
+            "required": required,
+            "typical": typical,
+        },
+        "confirmation_threshold": round(breakout_level, 5),
+        "completion_area": None,
+        "completion_area_reason": (
+            "Poziom wybicia (high/low świecy 1) to próg potwierdzenia, "
+            "nie zamknięty obszar cenowy zakończenia."
+        ),
+        "invalidation_by_wick": False,
+        "invalidation_source": "świeca 1",
+        "invalidation_level": round(inv_level, 5),
+        "invalidation_side": inv_side,
+    }
+
+
+def _invalidation_conditions_text(pattern, recognized, bullish, o1, h1, l1, c1,
+                                   recognized_candles) -> tuple:
+    """Zwraca (warunki unieważnienia, poziom unieważnienia) zgodnie z regułami 13D."""
+    if pattern in (PATTERN_THREE_WHITE_SOLDIERS, PATTERN_THREE_BLACK_CROWS):
+        level = l1 if bullish else h1
+        side = "poniżej" if bullish else "powyżej"
+        cond = (
+            f"Zamknięcie {side} {level:.5f} (low świecy 1) unieważnia formację. "
+            f"Sam knot bez zamknięcia nie unieważnia."
+        )
+        return [cond], round(level, 5)
+
+    if pattern in (PATTERN_MORNING_STAR, PATTERN_MORNING_DOJI_STAR,
+                   PATTERN_EVENING_STAR, PATTERN_EVENING_DOJI_STAR):
+        if recognized == 1:
+            return [], None
+        o2 = recognized_candles[1]["open"]
+        h2 = recognized_candles[1]["high"]
+        l2 = recognized_candles[1]["low"]
+        c2 = recognized_candles[1]["close"]
+        if bullish:
+            level = l2
+            side = "poniżej"
+        else:
+            level = h2
+            side = "powyżej"
+        cond = (
+            f"Zamknięcie {side} {level:.5f} (low/high świecy 2 — gwiazdy) unieważnia formację. "
+            f"Sam knot bez zamknięcia nie unieważnia."
+        )
+        return [cond], round(level, 5)
+
+    if pattern in (PATTERN_RISING_THREE_METHODS, PATTERN_FALLING_THREE_METHODS):
+        level = l1 if bullish else h1
+        side = "poniżej" if bullish else "powyżej"
+        cond = (
+            f"Zamknięcie {side} {level:.5f} (low/high świecy 1) unieważnia formację. "
+            f"Sam knot bez zamknięcia nie unieważnia."
+        )
+        return [cond], round(level, 5)
+
+    return [], None
+
+
+def _build_prediction(pattern, recognized, bullish, o1, h1, l1, c1,
+                       recognized_candles) -> dict:
+    if pattern in (PATTERN_THREE_WHITE_SOLDIERS, PATTERN_THREE_BLACK_CROWS):
+        return _prediction_3_soldiers_crows(
+            pattern, recognized, bullish, o1, h1, l1, c1, recognized_candles
+        )
+    if pattern in (PATTERN_MORNING_STAR, PATTERN_EVENING_STAR):
+        return _prediction_star(
+            pattern, recognized, bullish, o1, h1, l1, c1, recognized_candles
+        )
+    if pattern in (PATTERN_MORNING_DOJI_STAR, PATTERN_EVENING_DOJI_STAR):
+        return _prediction_doji_star(
+            pattern, recognized, bullish, o1, h1, l1, c1, recognized_candles
+        )
+    if pattern in (PATTERN_RISING_THREE_METHODS, PATTERN_FALLING_THREE_METHODS):
+        return _prediction_three_methods(
+            pattern, recognized, bullish, o1, h1, l1, c1, recognized_candles
+        )
+    return _empty_prediction()
 
 
 # =====================================================================

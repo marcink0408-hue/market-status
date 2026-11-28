@@ -161,6 +161,76 @@ export default function CandlePartialPatterns({ instrument }) {
                     <span className="text-sm text-muted">{p.next_check_on}</span>
                   </div>
                 )}
+                {p.prediction && (
+                  <div className="mt-3 pt-2 border-t border-border">
+                    <div className="text-xs font-semibold text-muted mb-1 uppercase tracking-wider">
+                      Predykcja brakującej świecy
+                    </div>
+                    {p.prediction.expected_direction && (
+                      <div className="flex justify-between mb-1">
+                        <span className="text-muted">Oczekiwany kierunek:</span>
+                        <span className={`
+                          text-sm ${p.prediction.expected_direction === 'bullish' ? 'text-green-400' : p.prediction.expected_direction === 'bearish' ? 'text-red-400' : 'text-muted'}
+                        `}>
+                          {p.prediction.expected_direction === 'bullish' ? 'Wzrostowa' : p.prediction.expected_direction === 'bearish' ? 'Spadkowa' : 'Neutralna'}
+                        </span>
+                      </div>
+                    )}
+                    {p.prediction.expected_geometry?.required && (
+                      <div>
+                        <span className="text-xs font-semibold text-muted block mb-0.5">
+                          Wymagana geometria:
+                        </span>
+                        <p className="text-sm text-muted">{p.prediction.expected_geometry.required}</p>
+                      </div>
+                    )}
+                    {p.prediction.expected_geometry?.typical && (
+                      <div className="mt-1">
+                        <span className="text-xs font-semibold text-muted block mb-0.5">
+                          Typowe (niewymagane):
+                        </span>
+                        <p className="text-xs text-muted italic">{p.prediction.expected_geometry.typical}</p>
+                      </div>
+                    )}
+                    {p.prediction.confirmation_threshold != null && (
+                      <div className="flex justify-between mb-1">
+                        <span className="text-muted">Próg potwierdzenia:</span>
+                        <span className="text-sm">{p.prediction.confirmation_threshold}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between mb-1">
+                      <span className="text-muted">Obszar zakończenia:</span>
+                      <span className="text-sm text-muted">brak (nie wyznaczany)</span>
+                    </div>
+                    {p.prediction.completion_area_reason && (
+                      <div className="mt-1">
+                        <span className="text-xs font-semibold text-muted block mb-0.5">
+                          Uzasadnienie:
+                        </span>
+                        <p className="text-xs text-muted">{p.prediction.completion_area_reason}</p>
+                      </div>
+                    )}
+                    <div className="flex justify-between mb-1">
+                      <span className="text-muted">Unieważnienie przez knot:</span>
+                      <span className="text-sm text-red-400">Nie (tylko zamknięcie)</span>
+                    </div>
+                    {p.prediction.invalidation_source && (
+                      <div className="flex justify-between mb-1">
+                        <span className="text-muted">Źródło poziomu:</span>
+                        <span className="text-sm">{p.prediction.invalidation_source}</span>
+                      </div>
+                    )}
+                    {p.invalidation_level != null && (
+                      <div className="flex justify-between mb-1">
+                        <span className="text-muted">Poziom unieważnienia:</span>
+                        <span className="text-sm text-red-400">{p.invalidation_level}</span>
+                      </div>
+                    )}
+                    <div className="text-xs text-muted mt-1">
+                      Sam knot poza poziomem nie unieważnia formacji — liczy się wyłącznie zamknięcie świecy.
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <CandleSvg name={p.name} direction={p.direction} recognized={p.recognized} total={p.total} />

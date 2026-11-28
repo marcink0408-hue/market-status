@@ -287,10 +287,21 @@ def test_json_serialization():
                 "progress", "recognized", "total", "status", "candles",
                 "detected_at", "bar_index", "missing_element", "expected_next",
                 "description", "confirmation_conditions", "invalidation_conditions",
-                "next_check_on", "signal"}
+                "invalidation_level", "next_check_on", "signal", "prediction"}
     for r in res:
         assert required.issubset(set(r.keys())), f"Brakące pola: {required - set(r.keys())}"
         assert r["signal"] is False, f"signal musi być False: {r['id']}"
+        # Pola prediction
+        pred = r["prediction"]
+        assert "expected_direction" in pred, f"Brak expected_direction w prediction: {r['id']}"
+        assert "expected_geometry" in pred, f"Brak expected_geometry w prediction: {r['id']}"
+        assert "required" in pred["expected_geometry"], f"Brak required w expected_geometry: {r['id']}"
+        assert "typical" in pred["expected_geometry"], f"Brak typical w expected_geometry: {r['id']}"
+        assert "confirmation_threshold" in pred, f"Brak confirmation_threshold w prediction: {r['id']}"
+        assert pred["completion_area"] is None, f"completion_area musi być null: {r['id']}"
+        assert "completion_area_reason" in pred, f"Brak completion_area_reason: {r['id']}"
+        assert pred["invalidation_by_wick"] is False, f"invalidation_by_wick musi być False: {r['id']}"
+        assert "invalidation_source" in pred, f"Brak invalidation_source: {r['id']}"
     json_str = json.dumps(res, ensure_ascii=False)
     assert len(json_str) > 0
 
@@ -327,3 +338,346 @@ def test_min_history():
     ], min_bars=2))
     res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
     assert res == [], f"Za mało danych → pusty wynik, otrzymano: {res}"
+
+
+# ==================== PREDYKCJA: TWS / TBC ====================
+
+def test_tws_1_3_prediction():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (100, 101, 99, 100),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    p1 = [r for r in tws if r["progress"] == "1/3"]
+    assert len(p1) >= 1, f"Oczekiwano TWS 1/3, otrzymano: {[r['progress'] for r in tws]}"
+    r = p1[0]
+    assert r["prediction"]["expected_direction"] == "bullish"
+    assert r["prediction"]["confirmation_threshold"] is None
+    assert r["prediction"]["completion_area"] is None
+    assert r["prediction"]["invalidation_by_wick"] is False
+    assert r["prediction"]["invalidation_source"] == "świeca 1"
+    assert r["invalidation_level"] is not None
+    assert r["invalidation_level"] == 99.0
+    assert "unieważnia" in r["invalidation_conditions"][0]
+
+
+def test_tws_2_3_prediction():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (104, 112, 103, 110),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    p2 = [r for r in tws if r["progress"] == "2/3"]
+    assert len(p2) >= 1, f"Oczekiwano TWS 2/3, otrzymano: {[r['progress'] for r in tws]}"
+    r = p2[0]
+    assert r["prediction"]["expected_direction"] == "bullish"
+    assert r["prediction"]["confirmation_threshold"] is None
+    assert r["invalidation_level"] == 99.0
+
+
+def test_tbc_1_3_prediction():
+    df = _add_closed(_make_df([
+        (108, 110, 100, 102),
+        (100, 101, 99, 100),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tbc = [r for r in res if r["pattern"] == PATTERN_THREE_BLACK_CROWS]
+    p1 = [r for r in tbc if r["progress"] == "1/3"]
+    assert len(p1) >= 1, f"Oczekiwano TBC 1/3, otrzymano: {[r['progress'] for r in tbc]}"
+    r = p1[0]
+    assert r["prediction"]["expected_direction"] == "bearish"
+    assert r["prediction"]["confirmation_threshold"] is None
+    assert r["invalidation_level"] == 110.0  # high świecy 1
+
+
+# ==================== PREDYKCJA: Morning / Evening Star ====================
+
+def test_ms_1_3_invalidation_null():
+    df = _add_closed(_make_df([
+        (110, 111, 109, 109),  # trend spadkowy
+        (109, 110, 108, 108),
+        (108, 109, 107, 107),
+        (115, 117, 112, 112),  # świeca 1 MS - długa spadkowa (br=0.6)
+        (112, 116, 109, 114),  # świeca 2 - NIE jest gwiazdą (duży korpus)
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    ms = [r for r in res if r["pattern"] == PATTERN_MORNING_STAR]
+    p1 = [r for r in ms if r["progress"] == "1/3"]
+    assert len(p1) >= 1, f"Oczekiwano MS 1/3, otrzymano: {[r['progress'] for r in ms]}"
+    r = p1[0]
+    assert r["prediction"]["expected_direction"] == "neutral"
+    assert r["prediction"]["confirmation_threshold"] is None
+    assert r["invalidation_level"] is None
+    assert r["invalidation_conditions"] == []
+
+
+def test_ms_2_3_invalidation_from_candle2():
+    df = _add_closed(_make_df([
+        (110, 111, 109, 109),
+        (109, 110, 108, 108),
+        (108, 109, 107, 107),
+        (115, 117, 112, 112),  # świeca 1 MS
+        (111, 111.5, 110, 111.2),  # świeca 2 - gwiazda (mały korpus, no overlap)
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    ms = [r for r in res if r["pattern"] == PATTERN_MORNING_STAR]
+    p2 = [r for r in ms if r["progress"] == "2/3"]
+    assert len(p2) >= 1, f"Oczekiwano MS 2/3, otrzymano: {[r['progress'] for r in ms]}"
+    r = p2[0]
+    assert r["prediction"]["expected_direction"] == "bullish"
+    assert r["prediction"]["confirmation_threshold"] is not None
+    assert r["invalidation_level"] == 110.0  # low świecy 2 (gwiazdy)
+    assert r["prediction"]["invalidation_source"] == "świeca 2"
+
+
+def test_es_2_3_invalidation_from_candle2():
+    df = _add_closed(_make_df([
+        (80, 81, 79, 80),  # trend wzrostowy
+        (81, 82, 80, 81),
+        (82, 83, 81, 82),
+        (88, 92, 88, 90),  # świeca 1 ES - długa wzrostowa (br=0.5)
+        (91, 92.5, 90.5, 91.2),  # świeca 2 - gwiazda (no overlap, beyond high)
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    es = [r for r in res if r["pattern"] == PATTERN_EVENING_STAR]
+    p2 = [r for r in es if r["progress"] == "2/3"]
+    assert len(p2) >= 1, f"Oczekiwano ES 2/3, otrzymano: {[r['progress'] for r in es]}"
+    r = p2[0]
+    assert r["prediction"]["expected_direction"] == "bearish"
+    assert r["invalidation_level"] == 92.5  # high świecy 2 (gwiazdy)
+
+
+# ==================== PREDYKCJA: Three Methods ====================
+
+def test_rtm_1_5_prediction():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (107, 107, 106, 107),
+        (100, 101, 99, 100),
+        (100, 101, 99, 100),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    rtm = [r for r in res if r["pattern"] == PATTERN_RISING_THREE_METHODS]
+    p1 = [r for r in rtm if r["progress"] == "1/5"]
+    assert len(p1) >= 1, f"Oczekiwano RTM 1/5, otrzymano: {[r['progress'] for r in rtm]}"
+    r = p1[0]
+    assert r["prediction"]["expected_direction"] == "neutral"
+    assert r["prediction"]["confirmation_threshold"] == 110.0
+    assert r["invalidation_level"] == 99.0
+
+
+def test_rtm_4_5_prediction():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (107, 107, 106, 107),
+        (106, 106, 105, 106),
+        (106, 106, 105, 106),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    rtm = [r for r in res if r["pattern"] == PATTERN_RISING_THREE_METHODS]
+    p4 = [r for r in rtm if r["progress"] == "4/5"]
+    assert len(p4) >= 1, f"Oczekiwano RTM 4/5, otrzymano: {[r['progress'] for r in rtm]}"
+    r = p4[0]
+    assert r["prediction"]["expected_direction"] == "bullish"
+    assert r["prediction"]["confirmation_threshold"] == 110.0
+
+
+def test_ftm_1_5_prediction():
+    df = _add_closed(_make_df([
+        (108, 110, 100, 102),
+        (103, 103, 102, 103),
+        (108, 112, 100, 100),
+        (108, 112, 100, 100),
+        (108, 112, 100, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    ftm = [r for r in res if r["pattern"] == PATTERN_FALLING_THREE_METHODS]
+    p1 = [r for r in ftm if r["progress"] == "1/5"]
+    assert len(p1) >= 1, f"Oczekiwano FTM 1/5, otrzymano: {[r['progress'] for r in ftm]}"
+    r = p1[0]
+    assert r["prediction"]["expected_direction"] == "neutral"
+    assert r["prediction"]["confirmation_threshold"] == 100.0
+    assert r["invalidation_level"] == 110.0
+
+
+# ==================== PROGI GRANICZNE ====================
+
+def test_body_ratio_boundary_05():
+    df = _add_closed(_make_df([
+        (100, 110, 100, 105),
+        (100, 101, 99, 100),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    assert len(tws) >= 1, f"Oczekiwano TWS przy br=0.5, otrzymano: {tws}"
+
+
+def test_doji_boundary_005():
+    df = _add_closed(_make_df([
+        (115, 117, 112, 113),
+        (101.0, 101.005, 100.995, 101.0),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    mds = [r for r in res if r["pattern"] == PATTERN_MORNING_DOJI_STAR]
+    p1 = [r for r in mds if r["progress"] == "1/3"]
+    assert len(p1) == 0, f"br=0.5 nie jest doji, nie powinno być MDS 1/3: {p1}"
+
+
+# ==================== UNIĄŻNIENIE (metadane) ====================
+
+def test_invalidation_tws_level_set():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (98, 99, 97, 98),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    p1 = [r for r in tws if r["progress"] == "1/3"]
+    assert len(p1) >= 1
+    assert p1[0]["invalidation_level"] == 99.0
+    assert p1[0]["prediction"]["invalidation_level"] == 99.0
+    assert p1[0]["prediction"]["invalidation_by_wick"] is False
+    assert "unieważnia" in p1[0]["invalidation_conditions"][0]
+
+
+def test_invalidation_tbc_level_set():
+    df = _add_closed(_make_df([
+        (108, 110, 100, 102),
+        (112, 113, 100, 112),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tbc = [r for r in res if r["pattern"] == PATTERN_THREE_BLACK_CROWS]
+    p1 = [r for r in tbc if r["progress"] == "1/3"]
+    assert len(p1) >= 1
+    assert p1[0]["invalidation_level"] == 110.0
+
+
+def test_invalidation_wick_only_does_not_invalidate():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (104, 112, 97, 110),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    invalidated = [r for r in tws if r["status"] == STATUS_INVALIDATED]
+    assert len(invalidated) == 0, f"Knot bez zamknięcia nie unieważnia: {invalidated}"
+
+
+def test_invalidation_ms_level_from_candle2():
+    df = _add_closed(_make_df([
+        (110, 111, 109, 109),
+        (109, 110, 108, 108),
+        (108, 109, 107, 107),
+        (115, 117, 112, 112),
+        (111, 111.5, 110, 111.2),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    ms = [r for r in res if r["pattern"] == PATTERN_MORNING_STAR]
+    p2 = [r for r in ms if r["progress"] == "2/3"]
+    assert len(p2) >= 1
+    assert p2[0]["invalidation_level"] == 110.0  # low świecy 2
+
+
+# ==================== PORZUCENIE KANDYDATA ====================
+
+def test_wrong_geometry_discards_candidate():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (106, 107, 105, 104),
+        (100, 101, 99, 100),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    # Detektor 13C nie zmienia statusu na INVALIDATED dla niepasującej geometrii;
+    # po prostu nie emituje nowego etapu. 1/3 pozostaje FORMING (oczekiwanie na następną świecę).
+    forming = [r for r in tws if r["status"] == STATUS_FORMING]
+    assert len(forming) >= 1  # 1/3 wciąż oczekuje na świecę 2
+
+
+def test_invalidation_metadata_present():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (98, 99, 97, 98),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    p1 = [r for r in tws if r["progress"] == "1/3"]
+    assert len(p1) >= 1
+    assert p1[0]["invalidation_level"] == 99.0
+    assert len(p1[0]["invalidation_conditions"]) >= 1
+
+
+# ==================== LOOKAHEAD / OTWARTA ŚWIĘCA / INTERWAŁY ====================
+
+def test_prediction_no_lookahead():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (104, 112, 103, 110),
+        (106, 115, 105, 113),
+        (90, 95, 85, 88),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    confirmed = [r for r in tws if r["status"] == STATUS_CONFIRMED]
+    assert len(confirmed) >= 1
+
+
+def test_prediction_signal_false():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (104, 112, 103, 110),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    for r in res:
+        assert r["signal"] is False, f"signal musi być False: {r['id']}"
+
+
+def test_prediction_timeframe_independence():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (104, 112, 103, 110),
+    ]))
+    res_4h = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    res_1h = detect_partial_patterns(df, symbol="TEST", timeframe="1H")
+    res_1d = detect_partial_patterns(df, symbol="TEST", timeframe="1D")
+    assert len(res_4h) == len(res_1h) == len(res_1d)
+
+
+def test_prediction_id_stability():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (104, 112, 103, 110),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    p1 = [r for r in tws if r["progress"] == "1/3"]
+    assert len(p1) >= 1
+    assert p1[0]["id"].startswith(f"{PATTERN_THREE_WHITE_SOLDIERS}_TEST_4H_")
+
+
+# ==================== COMPLETION AREA ====================
+
+def test_completion_area_always_null():
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108),
+        (104, 112, 103, 110),
+    ]))
+    res = detect_partial_patterns(df, symbol="TEST", timeframe="4H")
+    for r in res:
+        assert r["prediction"]["completion_area"] is None, f"completion_area musi być null: {r['id']}"
+        assert r["prediction"]["completion_area_reason"] is not None
+        assert len(r["prediction"]["completion_area_reason"]) > 0

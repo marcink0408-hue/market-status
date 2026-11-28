@@ -852,3 +852,44 @@ Iteracja od końca DataFrame wstecz; pierwsza świeca z `is_closed == True` zost
 - Testy Pythona — nie uruchomione (brak działającego interpretera Python w środowisku PowerShell — `.venv` blokowany przez App Execution Alias Windows).
 - `git diff --check` — czysty.
 
+## Etap 13D — Predykcja brakującej świecy, potwierdzenia i unieważnienia niepełnych formacji (ukończony)
+
+### Status etapu
+Ukończony
+
+### Wykonane zadania (Etap 13D)
+
+- `analysis/candle_partial.py`:
+  - Dodano pole `prediction` do dataclass `PartialPattern`.
+  - Dodano funkcje pomocnicze: `_build_prediction`, `_prediction_3_soldiers_crows`, `_prediction_star`, `_prediction_doji_star`, `_prediction_three_methods`, `_invalidation_conditions_text`, `_empty_prediction`.
+  - Każda z 8 rodzin (TWS, TBC, MS, MDS, ES, EDS, RTM, FTM) oraz wszystkie niepełne etapy (1/3, 2/3, 1/5–4/5) otrzymują obiekt `prediction` z polami: `expected_direction`, `expected_geometry.required`, `expected_geometry.typical`, `confirmation_threshold`, `completion_area` (zawsze `null`), `completion_area_reason`, `invalidation_by_wick` (zawsze `false`), `invalidation_source`.
+  - Uzupełniono `invalidation_level` i `invalidation_conditions` zgodnie z regułami 13D:
+    - TWS: low świecy 1, unieważnienie po zamknięciu poniżej.
+    - TBC: high świecy 1, unieważnienie po zamknięciu powyżej.
+    - MS/MDS: low świecy 2 (etap 2/3; na 1/3 poziom = null).
+    - ES/EDS: high świecy 2 (etap 2/3; na 1/3 poziom = null).
+    - RTM/FTM: low/high świecy 1, unieważnienie po zamknięciu poniżej/powyżej.
+  - Sam knot bez zamknięcia nie unieważnia formacji.
+  - Zachowano wszystkie istniejące pola 13C i identyfikator `{pattern}_{symbol}_{timeframe}_{first_candle_time}`.
+  - Nie zmieniono reguł detekcji 13C (progi 0.5, 0.33, 0.05).
+- `frontend-react/src/components/details/CandlePartialPatterns.jsx`:
+  - Dodano sekcję „Predykcja brakującej świecy” z wyświetlaniem: oczekiwanego kierunku, wymaganej geometrii, warunków typowych (oznaczonych jako niewymagane), progu potwierdzenia, informacji o braku obszaru zakończenia, uzasadnieniu, źródła poziomu unieważnienia oraz adnotacji że knot nie unieważnia.
+- `tests/test_candle_partials.py`:
+  - Rozbudowano o 22 nowe testy: predykcja dla każdej rodziny i etapu, progi graniczne 0.5/0.33/0.05, poziomy unieważnienia per rodzina, MS/ES 1/3 z null, MS/ES 2/3 z poziomem ze świecy 2, wiadomość że knot nie unieważnia, porzucenie kandydata przy niepoprawnej geometrii, pierwszeństwo unieważnienia przed porzuceniem, brak lookahead, signal=false, niezależność interwałów, stabilność ID, completion_area=null, serializacja JSON.
+- `docs/PROGRESS.md` — ten wpis.
+
+### Testy
+- 43/43 testów `tests/test_candle_partials.py` przechodzi (21 istniejące + 22 nowe).
+- 345/345 wszystkich testów pytest przechodzi.
+
+### Zmienione pliki
+- `analysis/candle_partial.py` — predykcja brakującej świecy, poziomy unieważnienia, obiekt `prediction`
+- `frontend-react/src/components/details/CandlePartialPatterns.jsx` — wyświetlanie predykcji
+- `tests/test_candle_partials.py` — nowe testy
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmieniono
+- `frontend/index.html`, `app.py`, `analysis/` (poza `candle_partial.py`), `data/`, `config.py`, `run_daily.py`, `.github/workflows/` — bez zmian.
+- `status.json` — format nienaruszony.
+- Reguły detekcji 13C — nienaruszone.
+

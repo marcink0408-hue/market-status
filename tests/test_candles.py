@@ -127,7 +127,12 @@ class CandleAnalysisSummaryTests(unittest.TestCase):
         s = candle_analysis_summary(df, timeframe="1H")
         self.assertIsNotNone(s["last_closed_candle"])
         self.assertTrue(s["last_closed_candle"]["is_closed"])
-        self.assertIn("Ostatnia zamknięta świeca", s["last_candle_description"])
+        # Opis musi być poprawnym opisem geometrycznym świecy (candle_description).
+        self.assertIn("wzrostowa", s["last_candle_description"])
+        self.assertIn("średnim korpusem", s["last_candle_description"])
+        self.assertIn("krótkim górnym knotem", s["last_candle_description"])
+        self.assertIn("długim dolnym knotem", s["last_candle_description"])
+        self.assertIn("górnej części zakresu", s["last_candle_description"])
 
     def test_empty_df_summary(self):
         df = pd.DataFrame(columns=["open", "high", "low", "close"])
@@ -184,14 +189,14 @@ class AnalyzeCandleGeometryTests(unittest.TestCase):
         )
 
     def test_bullish_candle_full_fields(self):
-        df = self._df_one(100.0, 105.0, 99.0, 104.0)
+        df = self._df_one(100.5, 105.0, 100.0, 104.5)
         c = analyze_candle(df, 0, "1H")
         self.assertEqual(c["body_direction"], "bullish")
         self.assertEqual(c["body"], 4.0)
-        self.assertEqual(c["upper_wick"], 1.0)
-        self.assertEqual(c["lower_wick"], 1.0)
-        self.assertEqual(c["range"], 6.0)
-        self.assertAlmostEqual(c["body_pct"], 4.0 / 6.0, places=4)
+        self.assertEqual(c["upper_wick"], 0.5)
+        self.assertEqual(c["lower_wick"], 0.5)
+        self.assertEqual(c["range"], 5.0)
+        self.assertAlmostEqual(c["body_pct"], 4.0 / 5.0, places=4)
         self.assertEqual(c["body_class"], "large")
         self.assertEqual(c["upper_wick_class"], "short")
         self.assertEqual(c["lower_wick_class"], "short")
@@ -239,7 +244,7 @@ class AnalyzeCandleGeometryTests(unittest.TestCase):
         self.assertEqual(c["upper_wick_class"], "long")
 
     def test_no_wicks(self):
-        df = self._df_one(100.0, 100.0, 100.0, 105.0)
+        df = self._df_one(100.0, 105.0, 100.0, 105.0)
         c = analyze_candle(df, 0, "1H")
         self.assertEqual(c["upper_wick"], 0.0)
         self.assertEqual(c["lower_wick"], 0.0)
@@ -291,7 +296,7 @@ class CandleAnalysisSummaryExtendedTests(unittest.TestCase):
         self.assertTrue(lcc["closed_at"].endswith("Z"))
 
     def test_summary_skips_open_last_candle(self):
-        now = pd.Timestamp.now(tz="UTC")
+        now = pd.Timestamp("2026-01-01 00:30:00+00:00")
         df = self._df_multi([(100.0, 101.0, 99.0, 100.0)])
         s = candle_analysis_summary(df, symbol="w20", timeframe="1H", now=now)
         self.assertIsNone(s["last_closed_candle"])

@@ -575,6 +575,42 @@ Rozbudowa wizualizacji formacji klasycznych w `PriceChart.jsx` tak, aby pokazywa
 ### Opis działania
 1. Dodano `statusLineStyle(status)` — osobny styl dla każdego z 6 statusów: FORMUJĄCA SIĘ (dashed), POTWIERDZONA/WYBITA/RETEST (solid), UNIEWAŻNIONA/WYGASŁA (dotted).
 2. Dodano `statusColor(direction, status)` — kolor kierunku (bullish zielony, bearish czerwony, neutral fioletowy) z przezroczystością przez hex alpha: FORMUJĄCA SIĘ ~70%, UNIEWAŻNIONA ~35%, WYGASŁA ~25%, pozostałe 100%.
+
+
+## ETAP 13C — Częściowe formacje świecowe (ukończony)
+
+## Status etapu
+
+Ukończony
+
+## Wykonane zadania (Etap 13C)
+
+- `analysis/candle_partial.py` (nowy): moduł detekcji częściowych formacji świecowych (1/3, 2/3, 1/5–4/5) wyłącznie na zamkniętych świecach, bez lookahead. Obsługiwane: Three White Soldiers, Three Black Crows, Morning Star, Morning Doji Star, Evening Star, Evening Doji Star, Rising Three Methods, Falling Three Methods. Model danych `PartialPattern` ze stabilnym ID `{pattern}_{symbol}_{timeframe}_{first_candle_time}`, progress, status (CANDIDATE/FORMING/CONFIRMED/INVALIDATED/EXPIRED), poziom unieważnienia, warunki potwierdzenia i unieważnienia, brakujący element, oczekiwana następna świeca, `next_check_on`, `signal: false`.
+- `analysis/analyzer.py`: zintegrowano `detect_partial_patterns()` w `analyze_tf()` — dodano klucz `candles_partial` do każdego interwału (1H/4H/1D). Nie zmieniono istniejącego formatu `status.json` ani obecnej detekcji kompletnych formacji.
+- `run_daily.py`: dodano funkcję `_write_candle_partials()` zapisującą `output/candle_partials.json` atomowo (plik `.tmp` → `os.replace()`). Błąd pojedynczego instrumentu nie przerywa generowania. Nie nadpisuje istniejących plików JSON.
+- `frontend-react/src/hooks/useMarketData.js`: dodano `candle_partials` do listy `FILES` i `FILENAMES` (plik `candle_partials.json`).
+- `frontend-react/src/components/details/CandlePartialPatterns.jsx` (nowy): komponent renderujący karty częściowych formacji z opisem, brakującym elementem, warunkami potwierdzenia/unieważnienia, poziomem unieważnienia, terminem ponownej weryfikacji i diagramem SVG. Etykieta „Nie sygnał wejścia” — nie generuje LONG/SHORT.
+- `frontend-react/src/components/details/InstrumentDetails.jsx`: dodano import i renderowanie `CandlePartialPatterns`.
+- `docs/PROGRESS.md`: ten dziennik.
+
+## Zasady zachowane
+
+- Brak lookahead: otwarta ostatnia świeca nigdy nie jest elementem formacji.
+- Elementy formacji występują na kolejnych zamkniętych świecach bez przerw.
+- CONFIRMED tylko po zamknięciu ostatniej świecy kompletnego wzorca.
+- INVALIDATED tylko przy naruszeniu poziomu unieważnienia zamkniętą świecą.
+- Brak predykcji ceny, Entry, SL, TP — formacje częściowe nie wpływają na LONG/SHORT, readiness, trigger ani RR.
+- Nie zmieniono `frontend/index.html`, `app.py`, `data/`, `config.py`, `.github/workflows/` ani formatów istniejących JSON.
+
+## Zmienione pliki
+
+- Utworzone: `analysis/candle_partial.py`, `frontend-react/src/components/details/CandlePartialPatterns.jsx`
+- Zmodyfikowane: `analysis/analyzer.py`, `run_daily.py`, `frontend-react/src/hooks/useMarketData.js`, `frontend-react/src/components/details/InstrumentDetails.jsx`, `docs/PROGRESS.md`
+
+## Nierozwiązane kwestie
+
+- Wymagane ponowne wygenerowanie `output/status.json` i `output/ohlc.json` przez `run_daily.py` z aktualnymi danymi rynkowymi (wymaga sieci/yfinance).
+- Testy jednostkowe dla `candle_partial.py` nie zostały uruchomione (brak pełnego virtualenv Python w tym środowisku).
 3. Dodano `finitePoints(points)` — walidacja punktów trendu (odrzuca null, undefined, NaN, Infinity, time <= 0); linia rysowana tylko dla ≥2 poprawnych punktów.
 4. Linie graniczne (boundary.upper/lower) walidowane przez `toFiniteNumber()` — pomijane przy null/NaN.
 5. Poziom wybicia (`breakout_level`) rysowany tylko dla statusów WYBITA i RETEST, nigdy dla FORMUJĄCA SIĘ — linia solid, axisLabelVisible, tytuł „Wybicie”.
@@ -695,4 +731,124 @@ Naprawa deduplikacji w `candlePatternMarkers()` w `frontend-react/src/utils/mark
 11L — ukończony (formacje liniowe i cenowe)
 11M — ukończony (dynamiczne rysowanie formacji podczas ich powstawania)
 11N — ukończony (integracja markerów formacji świecowych + korekta deduplikacji)
+12A — ukończony (walidacja integracji frontendu i danych)
+12A.1 — ukończony (wyjaśnienie rozbieżności danych: Entry/SL/TP źródło 4H, geometria harmoniczna)
+12A.2 — ukończony (plan naprawy źródeł danych)
+12A.3 — ukończony (naprawa źródeł Entry/SL/TP i ujednolicenie geometrii harmonicznych)
+
+### Wyniki weryfikacji ETAPU 12A.3
+- `npm test` — 12/12 testów przechodzi (8 existentes + 4 nowe: harmonics source, empty points, lifecycle filter, missing harmonics).
+- `npm run build` — zakończone sukcesem (53 moduły, bez błędów).
+- `git diff --check` — czysty.
+- Zmienione pliki:
+  - `analysis/analyzer.py` — poziomy Entry/SL/TP pochodzą wyłącznie z decyzji 4H dla wszystkich interwałów (1H, 4H, 1D).
+  - `frontend-react/src/components/details/HarmonicPatterns.jsx` — przyjmuje geometrię z propa `harmonics` (z `payload.harmonics` z `ohlc.json`) zamiast pobierać ze `status.json`.
+  - `frontend-react/src/components/details/InstrumentDetails.jsx` — przekazuje `harmonics` do `HarmonicPatterns`.
+  - `frontend-react/src/components/workspace/MainWorkspace.jsx` — przekazuje `payload.harmonics` do `InstrumentDetails`.
+  - `frontend-react/tests/market.test.js` — 4 nowe testy harmoniczne.
+- Testy Pythona — nie uruchomione (brak interpretera Python w środowisku, `.venv` nie naprawiany).
+- Weryfikacja w przeglądarce — nie możliwa (brak dostępu do Chrome).
+
+### Drzewo etapów 11G–12A.3
+11G — ukończony (naprawa podsumowania setupu i blokad)
+11H — ukończony (ograniczenie i poprawka rysowania stref S/R w PriceChart.jsx)
+11I — ukończony (ujednolicenie prezentacji zgodności interwałów w SetupSummary.jsx i TimeframeAlignment.jsx)
+11J — ukończony (propagacja poziomów Entry/SL/TP z 4H na 1H i 1D w getChartPayload())
+11K — ukończony (uzasadnienie sygnału na podstawie rzeczywistych danych)
+11L — ukończony (formacje liniowe i cenowe)
+11M — ukończony (dynamiczne rysowanie formacji podczas ich powstawania)
+11N — ukończony (integracja markerów formacji świecowych + korekta deduplikacji)
+12A — ukończony (walidacja integracji frontendu i danych)
+12A.1 — ukończony (wyjaśnienie rozbieżności danych)
+12A.2 — ukończony (plan naprawy źródeł danych)
+12A.3 — ukończony (naprawa źródeł Entry/SL/TP i ujednolicenie geometrii harmonicznych)
+
+## Etap 12D.2 — Test rzeczywistego przepływu analyzera + źródło poziomów 4H (ukończony)
+
+### Zakres zmiany
+- `analysis/analyzer.py` — w budowie payloadów wykresów (1H, 4H, 1D) pole `levels_timeframe` ustawiane na `"4H"` dla poziomów pochodzących z decyzji 4H, niezależnie od interwału wykresu. Pole `timeframe` nadal wskazuje interwał wykresu.
+- `tests/test_timeframes.py` — klasa `AnalyzerRealFlowTests` z 5 testami wywołującymi rzeczywistą `analyze_symbol()`: propagacja poziomów 4H dla statusów PENDING i ACTIVE, blokada poziomów dla nieaktywnego 4H, brak przecieku lokalnych poziomów 1H, brak uzupełniania niekompletnych poziomów 4H z innych interwałów. Mockowane wyłącznie zewnętrzne źródło danych (`fetch_all`), zapis plików stanu (`manage_lifecycle`, `save_state`, `save_presentation`) oraz `make_decision` jako źródło kontrolowanej decyzji 4H (analizator wykonuje własną logikę wyboru i propagacji poziomów).
+
+### Zmienione pliki
+- `analysis/analyzer.py` — korekta `levels_timeframe` na `"4H"` dla wszystkich interwałów wykresu gdy poziomy aktywne.
+- `tests/test_timeframes.py` — przebudowa testów propagacji poziomów na rzeczywiste wywołanie `analyze_symbol()`.
+- `docs/PROGRESS.md` — ten wpis.
+
+### Wyniki weryfikacji
+- `pytest tests/test_timeframes.py` — 13/13 passed.
+- `pytest tests/test_decision_mtf.py tests/test_entry_sl_tp_rr.py` — 31/31 passed.
+- `git diff --check` — czysty.
+
+## Etap 12E — Naprawa błędów classic patterns (ukończony)
+
+### Zakres zmiany
+Naprawa 13 błędów w `tests/test_classic_patterns.py` bez zmiany definicji geometrycznych formacji.
+
+### Przyczyny i zmiany
+
+1. **Sortowanie `created_at` (Krok 1)** — `analysis/classic_patterns.py`:
+   - Wyrażenie `-(p.get("created_at") or "")` rzucało `TypeError: bad operand type for unary -: 'str'` gdy `created_at` było tekstem ISO.
+   - Dodano funkcję `_created_at_sort_value()` obsługującą deterministycznie `None`, pusty tekst, int/float (timestamp) oraz ISO 8601 (z `Z` i z offsetem). Nieznane/niedeterministyczne wartości dostają 0.0. Nie mieszają się różne formaty dat.
+   - Sortowanie w `update_patterns_for_symbol_tf` używa nowej funkcji: `(active_order, -_created_at_sort_value(created_at))`, zachowując kolejność od najnowszego do najstarszego w obrębie statusu. Brakujące wartości trafiają na koniec deterministycznie.
+
+2. **Breakout / retest (Krok 2)** — `analysis/classic_patterns.py`:
+   - `_check_breakout()` stosował bufor invalidacji 1.5× ATR do potwierdzenia wybicia, blokując wybicie na zamknięciu tuż za granicą. Bufor invalidacji rozdzielony od wybicia: wybicie potwierdzane wyłącznie na zamkniętej świecy poza granicą formacji (bez bufora); bufor 1.5× ATR pozostaje w invalidacji (linia 785+) i w `_check_retest`. Kolejność statusów (FORMING → CONFIRMED → BREAKOUT → RETEST) zachowana.
+
+3. **Wedge (Krok 3)** — `analysis/classic_patterns.py` + `tests/test_classic_patterns.py`:
+   - Błąd w kodzie: dla klinu spadkowego (`falling`) warunek zbieżności był odwrócony (`slope_top > slope_bot` zamiast `<`). Poprawiono na `slope_top < slope_bot` dla obu kierunków (górna linia szybciej w kierunku przeciwnym).
+   - Dane testowe były równoległe (nie zbieżne), sprzeczne z definicją klinu — skorygowano dane testowe na zbieżne (rising: górna 0.2 < dolna 0.4; falling: górna -0.4 < dolna -0.2), bez zmiany definicji ani asercji.
+
+4. **Flag / pennant (Krok 3)** — `tests/test_classic_patterns.py`:
+   - Dane testowe przedstawiały ciągły trend (cons_range > 3×tol oraz nachylenie konsolidacji zgodne z impulsem), co jest sprzeczne z definicją flagi (wąska konsolidacja, nachylenie przeciwne lub płaskie). Skorygowano dane na prawdziwą flagę: maszt (0-3) + wąska płaska konsolidacja (4-24). Definicja i progi bez zmian.
+
+5. **Inverse head-and-shoulders (Krok 3)** — `analysis/classic_patterns.py`:
+   - Warunek wstępny `len(highs) < 3 or len(lows) < 2` błędnie blokował inverse H&S, który wymaga 3 dołków (`lows`) i tylko 2 szczytów (`highs`) między nimi. Usunięto ogólny guard; każdy blok (H&S i inverse H&S) ma własny warunek `len(recent) == 3`. Definicja geometrii zachowana.
+
+6. **Ascending channel (Krok 3)** — `analysis/classic_patterns.py`:
+   - Sprawdzenie `in_channel` porównywało historyczne ceny pivotów z obecnym poziomem linii (`lower_now`), co dla kanału ascending odrzucało poprawne dane (historyczne punkty są naturalnie niższe). Poprawiono na porównanie każdego pivotu z wartością linii trendu w tym samym indeksie (`upper_at_idx` / `lower_at_idx`). Tolerancja i definicja kanału bez zmian.
+
+### Zmienione pliki (ten etap)
+- `analysis/classic_patterns.py` — naprawa sortowania, breakout, wedge (zbieżność falling), inverse H&S (guard), channel (in_channel).
+- `tests/test_classic_patterns.py` — korekta danych testowych wedge i flag (były sprzeczne z definicją) oraz 4 nowe testy regresyjne sortowania `created_at` (ISO, timestamp, missing, offset).
+- `docs/PROGRESS.md` — ten wpis.
+
+### Nie zmieniono
+- `analysis/analyzer.py`, `tests/test_timeframes.py`, `frontend/index.html`, `app.py`, `analysis/`, `data/`, `config.py`, `run_daily.py`, `.github/workflows/` — bez zmian (zmiany w tych plikach widoczne w `git status` pochodzą z poprzednich etapów i nie są częścią tego etapu).
+
+### Wyniki weryfikacji
+- `pytest tests/test_classic_patterns.py` — 38/38 passed (34 istniejące + 4 nowe regresyjne), 0 failed, 0 skipped.
+- `git diff --check` — czysty.
+
+## Etap 13B — Opis ostatniej zamkniętej świecy (ukończony)
+
+### Zakres zmiany
+Dodanie opisu ostatniej rzeczywiście zamkniętej świecy dla każdego instrumentu i interwału (1H, 4H, 1D) w backendzie i frontendzie, zgodnie z wymaganiami etapu 13B.
+
+### Zmienione pliki
+- `analysis/candles.py` — dodano progi klasyfikacji geometrii (`BODY_VERY_SMALL_MAX`, `BODY_SMALL_MAX`, `BODY_MEDIUM_MAX`, `WICK_SHORT_MAX`, `WICK_MEDIUM_MAX`, `DOJI_BODY_PCT_MAX`), funkcje `classify_body()`, `classify_wick()`, `candle_description()`, pola `body_pct`, `body_class`, `upper_wick_class`, `lower_wick_class` w `analyze_candle()`, oraz `symbol`, `closed_at` (ISO 8601 UTC) i `description` w `candle_analysis_summary()`.
+- `analysis/analyzer.py` — import `candle_analysis_summary` i dodanie pola `last_closed_candle` do obiektu `timeframes[tf]` w `analyze_tf()`.
+- `frontend-react/src/components/details/LastClosedCandle.jsx` — nowy komponent wyświetlający opis ostatniej zamkniętej świecy (nazwa, kierunek, OHLC, korpus, górny i dolny knot, klasyfikacje, położenie zamknięcia, czas zamknięcia UTC, interwał). Obsługa null/brak danych.
+- `frontend-react/src/components/details/InstrumentDetails.jsx` — import i renderowanie `<LastClosedCandle instrument={instrument} timeframe="4H" />` jako osobny panel, oddzielony od formacji świecowych i `DecisionDetails`.
+- `frontend-react/tests/market.test.js` — 6 nowych testów dla logiki wyciągania `last_closed_candle` (null instrument, brak danych, nieprawidłowe wartości, 1H/4H/1D).
+- `tests/test_candles.py` — nowe testy: `ClassifyBodyTests`, `ClassifyWickTests`, `AnalyzeCandleGeometryTests`, `CandleAnalysisSummaryExtendedTests`, `CandleDescriptionTests` (wzrostowa, spadkowa, neutralna, Doji, mały korpus nie-Doji, długi dolny/górny knot, brak knotów, zerowy zakres, brak danych, otwarta świeca, wybór poprzedniej zamkniętej, 1D, timestamp UTC, brak lookahead).
+- `docs/PROGRESS.md` — ten wpis.
+
+### Reguły klasyfikacji (obiektywne, znormalizowane względem zakresu H−L)
+- `body_pct = body / range` (jeśli range > 0, else None)
+- Klasy korpusu: very_small (<0.10), small (0.10–0.33), medium (0.33–0.66), large (>=0.66)
+- Klasy knotów (wick/range): short (<0.15), medium (0.15–0.40), long (>=0.40)
+- Doji: body_class == very_small, range > 0, body_pct < 0.05
+- `closed_at` = czas początku świecy + długość interwału, ISO 8601 UTC, np. `2026-11-26T16:00:00Z`
+
+### Sposób wyboru ostatniej zamkniętej świecy
+Iteracja od końca DataFrame wstecz; pierwsza świeca z `is_closed == True` zostaje wybrana. Jeśli ostatnia świeca jest otwarta, pomijana i wybierana poprzednia zamknięta. Jeśli brak wiarygodnych danych — `last_closed_candle: null`. Nie ma lookahead w przyszłość.
+
+### Nie zmieniono
+- `config.py`, `run_daily.py`, `output/*.json`, `frontend/index.html`, `app.py`, `analysis/`, `data/`, `.github/workflows/` — bez zmian.
+- Mechanizm decyzji LONG/SHORT, readiness, lifecycle setupów, detektory formacji wieloświecowych, wykresy — bez zmian.
+
+### Wyniki weryfikacji
+- `node --test frontend-react/tests/*.test.js` — 18/18 passed (12 istniejące + 6 nowe).
+- Testy Pythona — nie uruchomione (brak działającego interpretera Python w środowisku PowerShell — `.venv` blokowany przez App Execution Alias Windows).
+- `git diff --check` — czysty.
 

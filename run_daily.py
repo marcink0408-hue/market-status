@@ -84,6 +84,9 @@ def main():
     tmp.replace(out)
     print(f"Zapisano status i dane wykresów w {out_dir}")
 
+    # --- ETAP 13C: częściowe formacje świecowe ---
+    _write_candle_partials(results, out_dir)
+
     # --- Etap B: archiwizacja OHLC ---
     _update_ohlc_history(chart_data, out_dir)
     print(f"Zapisano archiwum OHLC w {out_dir / 'ohlc_history.json'}")
@@ -100,6 +103,47 @@ def main():
     print("\n=== Sprawdzanie alertow ===")
     check_and_alert()
     print("\nGotowe.")
+
+def _write_candle_partials(results: list, out_dir) -> None:
+    """Zbiera częściowe formacje ze wszystkich wyników i zapisuje do candle_partials.json."""
+    from datetime import datetime, timezone
+
+    payload = {
+        "schema_version": 1,
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timeframes": ["1H", "4H", "1D"],
+        "symbols": {},
+    }
+
+    for item in results:
+        symbol = item.get("symbol")
+        if not symbol:
+            continue
+        timeframes = item.get("timeframes") or {}
+        sym_data = {}
+        for raw_tf, frame in timeframes.items():
+            canonical = "1D" if raw_tf == "Daily" else raw_tf
+            partials = frame.get("candles_partial") or []
+            if partials:
+                sym_data[canonical] = partials
+        if sym_data:
+            payload["symbols"][symbol] = sym_data
+
+    if not payload["symbols"]:
+        # Nic do zapisania — nie tworzymy pustego pliku, aby nie nadpisać starego bez potrzeby.
+        return
+
+    out_path = out_dir / "candle_partials.json"
+    tmp_path = out_path.with_suffix(".json.tmp")
+    try:
+        tmp_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        tmp_path.replace(out_path)
+        print(f"Zapisano częściowe formacje świecowe w {out_path}")
+    except Exception as e:
+        print(f"[BŁĄD] Zapis candle_partials.json: {e}")
+
 
 if __name__ == "__main__":
     main()

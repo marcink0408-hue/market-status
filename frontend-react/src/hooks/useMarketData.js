@@ -6,6 +6,7 @@ const FILES = [
   'decisions',
   'classic',
   'signals',
+  'candle_partials',
 ];
 
 const FILENAMES = {
@@ -14,6 +15,7 @@ const FILENAMES = {
   decisions: 'decisions_log.json',
   classic: 'classic_patterns.json',
   signals: 'signals_history.json',
+  candle_partials: 'candle_partials.json',
 };
 
 function jsonUrl(key) {

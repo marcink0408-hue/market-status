@@ -2,6 +2,7 @@ import TimeframeAlignment from './TimeframeAlignment';
 import HarmonicPatterns from './HarmonicPatterns';
 import ClassicPatterns from './ClassicPatterns';
 import LatestCandles from './LatestCandles';
+import CandlePartialPatterns from './CandlePartialPatterns';
 import SetupSummary from './SetupSummary';
 import SignalJustification from './SignalJustification';
 import LastClosedCandle from './LastClosedCandle';
@@ -18,6 +19,7 @@ export default function InstrumentDetails({ instrument, data, harmonics }) {
         <HarmonicPatterns instrument={instrument} harmonics={harmonics} />
         <LatestCandles instrument={instrument} />
         <SignalJustification instrument={instrument} />
+        <CandlePartialPatterns instrument={instrument} />
       </div>
     </section>
   );

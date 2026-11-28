@@ -7,6 +7,7 @@ from data.fetcher import fetch_all
 from analysis.renko import build_renko, renko_status
 from analysis.harmonics import detect_harmonics
 from analysis.candles import detect_candlestick_patterns, analyze_candle, candle_analysis_summary
+from analysis.candle_partial import detect_partial_patterns
 from analysis.classic_patterns import detect_for_symbol_tf, update_patterns_for_symbol_tf, save_state, save_presentation, load_state
 from analysis.decision import make_decision
 from analysis.lifecycle import evaluate_harmonic, evaluate_signal, harmonic_is_visible
@@ -30,6 +31,7 @@ def analyze_tf(df, tf: str, symbol: str = "") -> dict:
             item["created_at"] = item.get("time_D") or item.get("time_C")
             harms.append(item)
         cands = [dict(p, symbol=symbol, timeframe=canonical_tf) for p in detect_candlestick_patterns(df)]
+        partials = detect_partial_patterns(df, symbol=symbol, timeframe=canonical_tf)
         recent = df.tail(20)
         lcc = candle_analysis_summary(df, symbol=symbol, timeframe=canonical_tf)
         return {
@@ -37,6 +39,7 @@ def analyze_tf(df, tf: str, symbol: str = "") -> dict:
             "renko": rstat,
             "harmonics": harms,
             "candles": cands,
+            "candles_partial": partials,
             "market_levels": {
                 "recent_high": float(recent["high"].max()),
                 "recent_low": float(recent["low"].min()),

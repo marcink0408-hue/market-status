@@ -1,4 +1,113 @@
 ﻿# docs/PROGRESS.md â€” Dziennik postÄ™pĂłw migracji Market Status
+## 2026-11-28 — Etap 13F-1: Rejestr 33 formacji, identyfikatory, schemat i helpery geometrii
+
+- Zakres 13F-1: fundament architektury pełnej biblioteki 33 formacji świecowych w nowym module `analysis/candle_patterns.py`.
+- Utworzone pliki:
+  - `analysis/candle_patterns.py` — nowy moduł z `PATTERN_REGISTRY` (33 wpisy: 9 single, 10 double, 14 multi), 8 delegatorów do `candle_partial.py`, 25 placeholderów (brak fałszywych wykryć), helpery geometrii, publiczne API `detect_candle_patterns(df, symbol, timeframe)`, `get_pattern_entry`, `list_pattern_ids`.
+  - `tests/test_candle_patterns.py` — 23 testy (rejestr, unikalność, pola, typy, podział 9/10/14, 8 delegatorów, 25 placeholdery bez wykryć, identyfikatory, kompatybilność 13C-13E, helpery geometrii, brak modyfikacji DataFrame).
+- Liczba rodzin w rejestrze: 33 (delegatorzy: 8, placeholders: 25).
+- Publiczne API i schemat: `detect_candle_patterns` zwraca listę dict zgodną z `PartialPattern` (signal=False, prediction, invalidation_level itp.); brak lookahead; brak modyfikacji wejściowego DataFrame.
+- Helpery geometrii: `candle_range`, `candle_body`, `candle_body_pct`, `candle_upper_wick`, `candle_lower_wick`, `candle_direction`, `levels_close` (tolerancja ATR), `is_valid_ohlc`, `is_doji_by_body_pct` (używa `DOJI_BODY_PCT_MAX` z `candles.py`).
+- Wykonane testy: 23/23 nowe testy `test_candle_patterns.py` przechodzą; regresja całego zbioru: 368/368 pytest (w tym 95 testów 13C-13E `test_candle_partials.py` + `test_candles.py`) — zero regresji.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; frontendu i silnika Python nie modyfikowano.
+
+
+
+## 2026-11-28 — Etap 13F-3: Implementacja 10 detektorów formacji dwuświecowych
+
+- Zakres 13F-3: rzeczywiste detektory dla 10 formacji dwuświecowych w `analysis/candle_patterns.py` (zamiana placeholderów w rejestrze).
+- Zaimplementowane detektory:
+  1. `bullish_engulfing` — pierwsza spadkowa, druga wzrostowa, korpus drugiej obejmuje korpus pierwszej (porównanie korpusów, nie range)
+  2. `bearish_engulfing` — symetrycznie: pierwsza wzrostowa, druga spadkowa, korpus drugiej obejmuje korpus pierwszej
+  3. `piercing_line` — C1 spadkowa z wyraźnym korpusem (≥33% range), C2 wzrostowa, otwarcie poniżej zamknięcia C1, zamknięcie powyżej środka korpusu C1 ale poniżej otwarcia C1; pełne objęcie nie jest Piercing Line
+  4. `dark_cloud_cover` — symetrycznie do Piercing Line: C1 wzrostowa z wyraźnym korpusem, C2 spadkowa, otwarcie powyżej zamknięcia C1, zamknięcie poniżej środka korpusu C1 ale powyżej otwarcia C1
+  5. `bullish_harami` — C1 spadkowa z wyraźnym korpusem, korpus C2 mieści się w całości wewnątrz korpusu C1; C2 może być wzrostowa lub spadkowa (brak osobnej rodziny Harami Cross)
+  6. `bearish_harami` — symetrycznie do Bullish Harami: C1 wzrostowa z wyraźnym korpusem, korpus C2 wewnątrz korpusu C1
+  7. `tweezer_bottom` — C1 spadkowa, C2 wzrostowa, minima zbliżone w ramach tolerancji 0.5×ATR (skalowana, nie stała)
+  8. `tweezer_top` — symetrycznie: C1 wzrostowa, C2 spadkowa, maxima zbliżone w ramach 0.5×ATR
+  9. `matching_low` — dwie świece spadkowe, zamknięcia zbliżone w ramach 0.5×ATR (porównanie zamknięć, nie minimów)
+  10. `kicking` — dwie świece Marubozu (korpus ≥66% range, cienie <15%) o przeciwnych kierunkach z rzeczywistą luką cenową między korpusami
+- Progi: `DOUBLE_ATR_TOLERANCE_MULT = 0.5`, `DOUBLE_BODY_MIN_PCT = 0.33` (używa `MARUBOZU_BODY_MIN_PCT` i `MARUBOZU_WICK_MAX_PCT` z 13F-2)
+- ATR używany wyłącznie do tolerancji podobieństwa poziomów (Tweezer Bottom/Top, Matching Low); zabezpieczenie przed brakiem ATR, zero, NaN, inf
+- Wszystkie detektory używają wyłącznie zamkniętych świec (`is_closed`), brak lookahead, świece muszą być sąsiadujące
+- Wynik zgodny z PartialPattern: signal=False, progress=2/2, status=CONFIRMED, pattern_id (rodzina) vs id (wykrycie), brak LONG/SHORT/readiness/trigger/RR/Entry/SL/TP
+- 10 placeholderów zastąpione rzeczywistymi detektorami; 6 placeholderów pozostało (multi patterns do 13F-4); 33 wpisy w rejestrze zachowane; 8 delegatorów niezmienione; 9 detektory jednoświecowe niezmienione
+- Testy: 38 nowych testów w `test_candle_patterns.py` (pozytywne, negatywne, graniczne dla każdej z 10 formacji; symetrie Engulfing/Piercing-Harami/Tweezer; brak fałszywego Kicking bez luki; brak Kicking dla tego samego kierunku; Matching Low na różnych skalach; tolerancja ATR przy różnej zmienności; brak dopasowania poza tolerancją; brak wykrycia przy niepoprawnym OHLC; brak wyjątku przy NaN/pustych/zbyt krótkich danych; ignorowanie otwartej świecy; brak lookahead; sąsiedztwo świec; niezależność symboli/interwałów; signal=false; regresja delegatorów; 33 wpisy rejestru)
+- Wykonane testy: 119/119 w `test_candle_patterns.py`; regresja całego zbioru: 464/464 pytest — zero regresji.
+- `git diff --check` czysty; `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; frontendu i silnika Python nie modyfikowano.
+
+## 2026-11-29 — Etap 13F-4: Implementacja 6 brakujących formacji wieloświecowych
+
+- Zakres 13F-4: rzeczywiste detektory dla 6 formacji wieloświecowych w `analysis/candle_patterns.py` (zamiana 6 placeholderów w rejestrze).
+- Zaimplementowane detektory:
+  1. `three_inside_up` — C1 spadkowa wyraźna, C2 Inside Bar (korpus w całości wewnątrz korpusu C1), C3 wzrostowa zamykająca się powyżej otwarcia C1. Kierunek: bullish. 3 świece.
+  2. `three_inside_down` — symetrycznie: C1 wzrostowa wyraźna, C2 Inside Bar wewnątrz korpusu C1, C3 spadkowa zamykająca się poniżej otwarcia C1. Kierunek: bearish. 3 świece.
+  3. `three_outside_up` — C1 spadkowa, C2 wzrostowa objęciająca korpus C1 (Bullish Engulfing), C3 wzrostowa zamykająca się powyżej zamknięcia C2. Kierunek: bullish. 3 świece.
+  4. `three_outside_down` — symetrycznie: C1 wzrostowa, C2 spadkowa objęciająca korpus C1, C3 spadkowa zamykająca się poniżej zamknięcia C2. Kierunek: bearish. 3 świece.
+  5. `three_line_strike` — 4 świece. Wymagany wcześniejszy trend na świecach PRZED wzorcem (helper `_prior_trend`). Wariant bullish: trend spadkowy przed, 3× wzrostowe z rosnącymi zamknięciami, cuarta spadkowa objęła wszystkie 3 korpusy (open > najwyższe zamknięcie trójki, close < najniższe otwarcie trójki). Wariant bearish: trend wzrostowy przed, 3× spadkowe z malejącymi zamknięciami, cuarta wzrostowa objęła wszystkie 3 korpusy. candle_count=4, MODE_BOTH.
+  6. `abandoned_baby` — 3 świece. C2 musi być Doji (DOJI_BODY_PCT_MAX=0.05, bez obniżania progu). Rzeczywiste luki na pełnych zakresach high-low: wariant bullish: high(C2) < low(C1) oraz low(C3) > high(C2); wariant bearish: low(C2) > high(C1) oraz high(C3) < low(C2). C1 i C3 wyraźne (korpus ≥33% range). MODE_BOTH. Brak tolerancji ATR dla luk; brak detekcji przy braku którejś z dwóch luk.
+- Progi: `MULTI_STRONG_BODY_MIN_PCT = 0.33` (wyraźna świeca C1/C3 w Abandoned Baby), `THREE_LINE_STRIKE_MIN_STEP_PCT = 0.0` (dostępny, nieużywany przy equality comparison). Helpery: `_three_rows`, `_four_rows`, `_strong_body`, `_body_inside`, `_body_engulfs`, `_gap_up`, `_gap_down`, `_build_multi_result`.
+- Wszystkie detektory używają wyłącznie zamkniętych świec (`is_closed`), brak lookahead, świece sąsiednie (brak pominięć), brak modyfikacji DataFrame, zabezpieczenia przed NaN/inf/zerowym zakresem/dzieleniem przez zero.
+- Wynik zgodny z PartialPattern: signal=False, progress=N/N, status=CONFIRMED, pattern_id (rodzina) vs id (wykrycie), brak LONG/SHORT/readiness/trigger/RR/Entry/SL/TP.
+- `three_line_strike` candle_count zmienione z 3 na 4 w rejestrze; 33 wpisy w rejestrze zachowane; 8 delegatorów, 9 single i 10 double niezmienione; 0 placeholderów (wszystkie 6 multi patterns mają rzeczywiste detektory).
+- Testy: 38 nowych testów w `test_candle_patterns.py` (pozytywne, negatywne, graniczne dla każdej z 6 formacji; symetrie Up/Down dla Three Inside/Three Outside/Abandoned Baby; brak pierwszej/drugiej luki w Abandoned Baby; luka tylko między korpusami a nie range; C2 nie-Doji w Abandoned Baby; Morning/Evening Star bez luk nie jest Abandoned Baby; brak wcześniejszego trendu i trend przeciwny w Three Line Strike; C4 obejmuje tylko trzeci korpus — brak detekcji; ignorowanie otwartej świecy; brak lookahead; sąsiedztwo świec; różne skale i zmienność; puste/zbyt krótkie dane bez wyjątku; NaN/inf; signal=false; 33 wpisy rejestru; brak duplikatów id; zachowanie 27 wcześniejszych rodzin).
+- Wykonane testy: 150/150 w `test_candle_patterns.py`; regresja całego zbioru: 495/495 pytest — zero regresji.
+- `git diff --check` czysty; `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; frontendu i silnika Python nie modyfikowano.
+- Zmienione pliki: `analysis/candle_patterns.py`, `tests/test_candle_patterns.py`, `docs/PROGRESS.md`.
+
+
+## 2026-11-29 — Etap 13F-5: Adapter 8 istniejących formacji do wspólnego rejestru
+
+- Zakres 13F-5: integracja 8 istniejących rodzin formacji z `analysis/candle_partial.py` z rejestrem 33 rodzin w `analysis/candle_patterns.py`.
+  Rodziny: `three_white_soldiers`, `three_black_crows`, `morning_star`, `morning_doji_star`,
+  `evening_star`, `evening_doji_star`, `rising_three_methods`, `falling_three_methods`.
+- `candle_partial.py` pozostaje jedynym źródłem prawdy dla detekcji — brak drugiej implementacji.
+- Zmiana w `analysis/candle_patterns.py`: `_delegate_partial_detect` dodatkowo mapuje pole `pattern_id`
+  z istniejącego pola `pattern` w wynikach źródłowych (kopia dictu, brak mutacji źródła).
+  Nie dodano `direction_mode`, nie zmieniono `id`, `pattern`, statusów, prediction, poziomów unieważnienia.
+- Format ID zachowany: `{pattern}_{symbol}_{timeframe}_{first_candle_time}` — niezmieniony.
+- Statusy i lifecycle (CANDIDATE/FORMING/CONFIRMED/INVALIDATED/EXPIRED) zachowane bez zmian.
+- Wszystkie pola prediction (`expected_direction`, `expected_geometry`, `confirmation_threshold`,
+  `completion_area`, `completion_area_reason`, `invalidation_by_wick`, `invalidation_source`,
+  `invalidation_level`, `invalidation_side`) przekazywane bez utraty.
+- Deduplikacja po pełnym `id` — identyczne ID nie występują dwa razy; różne instrumenty i interwały niezależne.
+- `signal=false` dla wszystkich wyników delegowanych.
+- Testy: 17 nowych testów w `test_candle_patterns.py` (pattern_id dla 8 rodzin, pola bez utraty,
+  ID identyczne ze źródłem, statusy wszystkich etapów, prediction zachowane, poziomy unieważnienia,
+  signal=false, brak duplikatów, dwa wykrycia tej samej rodziny, niezależność symboli, 1H/4H/1D,
+  brak lookahead, otwarta świeca ignorowana, stabilność ID, dedup po pełnym ID, registry 33 wpisów,
+  warianty Morning/Evening Star i Doji).
+- Wykonane testy: 167/167 w `test_candle_patterns.py`; regresja całego zbioru: 512/512 pytest — zero regresji.
+- `git diff --check` czysty; `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione;
+  frontendu i silnika Python nie modyfikowano.
+- Zmienione pliki: `analysis/candle_patterns.py`, `tests/test_candle_patterns.py`, `docs/PROGRESS.md`.
+
+
+## 2026-11-28 — Etap 13F-2: Implementacja 9 detektorów formacji jednoświecowych (z poprawą rozróżnienia par)
+## 2026-11-28 — Etap 13F-2: Implementacja 9 detektorów formacji jednoświecowych (z poprawą rozróżnienia par)
+
+- Zakres 13F-2: rzeczywiste detektory dla 9 formacji jednoświecowych w `analysis/candle_patterns.py`.
+- Zaimplementowane detektory (zamiana placeholderów w rejestrze):
+  1. `hammer` — mały korpus w górnej części, dolny cień ≥2× korpus, górny cień ≤0.5× korpus, wymagany wcześniejszy trend: bearish
+  2. `shooting_star` — mały korpus w dolnej części, górny cień ≥2× korpus, dolny cień ≤0.5× korpus, wymagany wcześniejszy trend: bullish
+  3. `doji` — korpus < DOJI_BODY_PCT_MAX (5% zakresu), bez wymogu układu cieni
+  4. `inverted_hammer` — geometria identyczna z shooting_star, wymagany wcześniejszy trend: bearish
+  5. `hanging_man` — geometria identyczna z hammer, wymagany wcześniejszy trend: bullish
+  6. `dragonfly_doji` — Doji, korpus blisko góry, długi dolny cień, górny cień ~0
+  7. `gravestone_doji` — Doji, korpus blisko dołu, długi górny cień, dolny cień ~0
+  8. `spinning_top` — mały korpus (nie Doji), dwa wyraźne cienie (>15% zakresu każdy)
+  9. `marubozu` — korpus ≥66% zakresu, cienie <15% każdy, kierunek z close/open
+- Poprawa rozróżnienia par: Hammer/Hanging Man oraz Shooting Star/Inverted Hammer mają identyczną geometrię, więc rozróżniane są przez wcześniejszy trend wyznaczany helperem `_prior_trend(df, i, lookback=3)` (wyłącznie wcześniejsze zamknięte świece, brak lookahead). Przy braku kontekstu trendu (`None`) żadna z czterech formacji nie jest wykrywana.
+- Wspólny schemat wyniku zgodny z PartialPattern (signal=False, progress=1/1, status=CONFIRMED).
+- Brak lookahead; wyłącznie zamknięte świece (`is_closed`); brak modyfikacji DataFrame.
+- Progi geometryczne jawne i nazwane, używające stałych z `candles.py` (BODY_SMALL_MAX=0.33, BODY_MEDIUM_MAX=0.66, WICK_SHORT_MAX=0.15, DOJI_BODY_PCT_MAX=0.05).
+- Liczba placeholderów po 13F-2: 16 (25 − 9 single = 16; 10 double + 6 multi placeholderów).
+- Testy: 48 nowych/zaaktualizowanych testów w `test_candle_patterns.py` (pozytywne, negatywne, graniczne, błędne dane, otwarta świeca dla każdej z 9 formacji; rozróżnienia par przez trend; brak wystarczającego kontekstu; trend neutralny; brak lookahead; skale; zmienność; brak modyfikacji DataFrame; signal=false; brak fałszywych wykryć z pozostałych 24; niezależność symboli i interwałów).
+- Wykonane testy: 71/71 w `test_candle_patterns.py`; regresja całego zbioru: 416/416 pytest — zero regresji.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; frontendu i silnika Python nie modyfikowano.
+- 8 delegatorów do `candle_partial.py` niezmienione; 16 pozostałych placeholderów niezmienione; pozostałe 5 detektorów одноświecowych niezmienione.
+
+
 
 ## 2026-11-25 â€” Panel decyzyjny i cykl ĹĽycia sygnaĹ‚u
 

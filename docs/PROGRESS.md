@@ -1049,4 +1049,17 @@ Ukończony
 - `frontend/index.html`, `app.py`, `analysis/` (poza `candle_partial.py`), `data/`, `config.py`, `run_daily.py`, `.github/workflows/` — bez zmian.
 - `status.json` — format nienaruszony.
 - Reguły detekcji 13C — nienaruszone.
+## 2026-11-29 — Etap 13F-7: Integracja 33 formacji świecowych z frontendem
+
+- Zakres 13F-7: integracja 33 formacji świecowych (9 single, 10 double, 14 multi, w tym 8 delegowanych) z nowym frontendem React.
+- `frontend-react/src/hooks/useMarketData.js` — dodano `candle_patterns` do FILES i FILENAMES; błąd pobierania tego opcjonalnego pliku nie blokuje aplikacji ani nie zmienia `overallStatus` na error.
+- `frontend-react/src/utils/market.js` — dodano `normalizeCandlePattern()`, `getCandlePatterns()`, `candlePatternMarkersFromPatterns()`; markery wybierane osobno dla każdej kombinacji symbol+timeframe+pattern_id; osiem delegowanych pomijane (obsługiwane przez `candlePredictionMarkers`); pomijanie rekordów bez wiarygodnego czasu zgodnego z `chartTimes`.
+- `frontend-react/src/components/chart/PriceChart.jsx` — dodano prop `candlePatterns`; markery ze wszystkich źródeł scalone w jednej tablicy i pojedynczym `candleSeries.setMarkers(allMarkers)`; zachowane istniejące markery harmoniczne, klasyczne i predykcje z 13E.
+- `frontend-react/src/components/workspace/MainWorkspace.jsx` — przekazuje `data.candle_patterns` do `PriceChart`.
+- `frontend-react/src/components/details/InstrumentDetails.jsx` — zastąpiono `CandlePartialPatterns` przez `CandlePatterns` z danymi `data.candle_patterns`; plik `CandlePartialPatterns.jsx` pozostaje w repozytorium, niewyświetlany.
+- `frontend-react/src/components/details/CandlePatterns.jsx` — przebudowany na bibliotekę 33 formacji z rozwijanymi rodzinami; pokazuje nazwę, kierunek, liczbę świec, status, postęp, opis, warunki potwierdzenia/unieważnienia, poziom unieważnienia, prediction/expected_next, czas wykrycia, interwał; nie tworzy sztucznego statusu ani progress; używa `pattern_id` jako rodziny i pełnego `id` jako klucza React.
+- `frontend-react/tests/market.test.js` — dodano 12 nowych testów (filtrowanie, 33 pattern_id, brak sztucznego postępu, brakujące pola, markery per rodzina, brak markerów delegowanych, pomijanie nieprawidłowych/przyszłych czasów, brak bar_index, immutability, null/puste dane, brak nadpisywania grup).
+- Testy: 48/48 `node --test` w `frontend-react` przechodzi; `npm run build` przechodzi; `git diff --check` czysty.
+- `candle_patterns.json` nie jest jeszcze publikowany przez GitHub Actions — frontend gotowy technicznie, ale fetch może zwracać 404 na GitHub Pages.
+- Zmienione pliki: `frontend-react/src/hooks/useMarketData.js`, `frontend-react/src/utils/market.js`, `frontend-react/src/components/chart/PriceChart.jsx`, `frontend-react/src/components/workspace/MainWorkspace.jsx`, `frontend-react/src/components/details/InstrumentDetails.jsx`, `frontend-react/src/components/details/CandlePatterns.jsx`, `frontend-react/tests/market.test.js`, `docs/PROGRESS.md`.
 

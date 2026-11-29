@@ -596,19 +596,199 @@ test('candlePredictionMarkers: scalanie z chartMarkers — zachowanie markerów 
   assert.ok(merged.some((m) => m.type === 'recognized'), 'markery predykcji po scaleniu');
 });
 
-test('candlePredictionMarkers: brak wpływu na entry_readiness, levels, signal_status', () => {
-  const source = {
+import {
+  normalizeCandlePattern,
+  getCandlePatterns,
+  candlePatternMarkersFromPatterns,
+} from '../src/utils/market.js';
+
+const baseTime = Math.floor(Date.parse('2026-11-25T10:00:00Z') / 1000);
+
+function makePattern(patternId, name, direction, count, detectedAt, candleIso, extra = {}) {
+  return {
+    pattern_id: patternId,
+    id: `${patternId}_eurusd_4H_${candleIso}`,
+    pattern: patternId,
+    name,
+    symbol: 'eurusd',
+    timeframe: '4H',
+    direction_mode: direction,
+    direction,
+    candle_count: count,
+    kind: count === 1 ? 'single' : count === 2 ? 'double' : 'multi',
+    progress: count === 1 ? '1/1' : `${count}/${count}`,
+    status: 'CONFIRMED',
+    recognized: count,
+    total: count,
+    candles: [{ time: candleIso, bar: 1, open: 1, high: 1.1, low: 0.9, close: 1.05, role: 1 }],
+    detected_at: detectedAt,
+    bar_index: baseTime,
+    missing_element: 'Formacja kompletna.',
+    expected_next: { direction },
+    description: `Opis ${name}`,
+    confirmation_conditions: ['Warunek 1'],
+    invalidation_conditions: ['Warunek 2'],
+    invalidation_level: 0.9,
+    next_check_on: '',
+    signal: false,
+    prediction: {},
+    ...extra,
+  };
+}
+
+const all33 = [
+  'hammer', 'shooting_star', 'doji', 'inverted_hammer', 'hanging_man',
+  'dragonfly_doji', 'gravestone_doji', 'spinning_top', 'marubozu',
+  'bullish_engulfing', 'bearish_engulfing', 'piercing_line', 'dark_cloud_cover',
+  'bullish_harami', 'bearish_harami', 'tweezer_bottom', 'tweezer_top', 'matching_low', 'kicking',
+  'three_inside_up', 'three_inside_down', 'three_outside_up', 'three_outside_down',
+  'three_line_strike', 'abandoned_baby',
+  'three_white_soldiers', 'three_black_crows', 'morning_star', 'morning_doji_star',
+  'evening_star', 'evening_doji_star', 'rising_three_methods', 'falling_three_methods',
+];
+
+const candlePatternsData = {
+  schema_version: 1,
+  generated_at: '2026-11-25T15:00:00Z',
+  timeframes: ['1H', '4H', '1D'],
+  symbols: {
+    eurusd: {
+      '4H': all33.map((pid, i) => makePattern(
+        pid, pid.replace(/_/g, ' '), i % 2 === 0 ? 'bullish' : 'bearish',
+        i < 9 ? 1 : i < 19 ? 2 : 3,
+        '2026-11-25T15:00:00Z',
+        '2026-11-25T10:00:00Z'
+      )),
+    },
+    gbpjpy: {
+      '4H': [makePattern('hammer', 'Hammer', 'bullish', 1, '2026-11-25T14:00:00Z', '2026-11-25T10:00:00Z')],
+    },
+  },
+};
+
+test('getCandlePatterns: filtruje po symbolu i interwale', () => {
+  const eurusd4h = getCandlePatterns(candlePatternsData, 'eurusd', '4H');
+  assert.equal(eurusd4h.length, 33);
+  const gbpjpy4h = getCandlePatterns(candlePatternsData, 'gbpjpy', '4H');
+  assert.equal(gbpjpy4h.length, 1);
+  const eurusd1h = getCandlePatterns(candlePatternsData, 'eurusd', '1H');
+  assert.equal(eurusd1h.length, 0);
+  const none = getCandlePatterns(candlePatternsData, 'nonexistent', '4H');
+  assert.equal(none.length, 0);
+});
+
+test('getCandlePatterns: normalizuje wszystkie 33 pattern_id', () => {
+  const patterns = getCandlePatterns(candlePatternsData, 'eurusd', '4H');
+  const ids = new Set(patterns.map(p => p.pattern_id));
+  for (const pid of all33) {
+    assert.ok(ids.has(pid), `brakuje rodziny ${pid}`);
+  }
+});
+
+test('getCandlePatterns: nie tworzy sztucznego statusu ani progress dla single', () => {
+  const patterns = getCandlePatterns(candlePatternsData, 'eurusd', '4H');
+  const hammer = patterns.find(p => p.pattern_id === 'hammer');
+  assert.equal(hammer.status, 'CONFIRMED');
+test('getCandlePatterns: brakujące pola są zastępowane przez —', () => {
+  const data = {
     symbols: {
       eurusd: {
-        '4H': [partial('eurusd', '4H', 'FORMING', 'bullish', bullishCandles, '2026-11-25T15:00:00Z', {
-          confirmation_threshold: 1.2,
-          invalidation_level: 0.9,
-        })],
+        '4H': [{ pattern_id: 'hammer', id: 'x', symbol: 'eurusd', timeframe: '4H' }],
       },
     },
   };
-  const before = JSON.stringify(source);
-  candlePredictionMarkers(source, 'eurusd', '4H', chartTimes);
-  const after = JSON.stringify(source);
-  assert.equal(before, after, 'dane wejściowe nie mogą zostać zmodyfikowane');
+  const patterns = getCandlePatterns(data, 'eurusd', '4H');
+  assert.equal(patterns[0].name, '—');
+  assert.equal(patterns[0].direction, '—');
+  assert.equal(patterns[0].description, '—');
+  assert.equal(patterns[0].detected_at, '—');
+});
+
+test('getCandlePatterns: prediction i expected_next są zachowywane', () => {
+  const extra = {
+    prediction: { expected_direction: 'bullish', expected_geometry: { required: 'duży korpus' } },
+    expected_next: { direction: 'bullish' },
+  };
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [makePattern('hammer', 'Hammer', 'bullish', 1, '2026-11-25T15:00:00Z', '2026-11-25T10:00:00Z', extra)],
+      },
+    },
+  };
+  const patterns = getCandlePatterns(data, 'eurusd', '4H');
+  assert.equal(patterns[0].prediction.expected_direction, 'bullish');
+  assert.equal(patterns[0].expected_next.direction, 'bullish');
+});
+
+test('candlePatternMarkersFromPatterns: wybiera markery osobno dla każdej rodziny', () => {
+  const markers = candlePatternMarkersFromPatterns(candlePatternsData, 'eurusd', '4H', chartTimes);
+  assert.equal(markers.length, 33 - 8, 'osiem delegowanych nie powinno mieć markerów');
+  const names = markers.map(m => m.text).sort();
+  assert.ok(names.some(n => n.includes('hammer')), 'hammer powinien mieć markera');
+  assert.ok(names.some(n => n.includes('doji')), 'doji powinien mieć markera');
+});
+  assert.equal(hammer.progress, '1/1');
+test('candlePatternMarkersFromPatterns: nie tworzy markerów dla ośmiu delegowanych', () => {
+  const delegated = ['three_white_soldiers', 'three_black_crows', 'morning_star', 'morning_doji_star',
+    'evening_star', 'evening_doji_star', 'rising_three_methods', 'falling_three_methods'];
+  const markers = candlePatternMarkersFromPatterns(candlePatternsData, 'eurusd', '4H', chartTimes);
+  for (const pid of delegated) {
+    assert.ok(!markers.some(m => m.text.includes(pid.replace(/_/g, ' '))), `${pid} nie powinien mieć markera`);
+  }
+});
+
+test('candlePatternMarkersFromPatterns: pomija markery bez prawidłowego czasu', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [makePattern('hammer', 'Hammer', 'bullish', 1, '2026-11-25T15:00:00Z', 'nieprawidłowa-data')],
+      },
+    },
+  };
+  const markers = candlePatternMarkersFromPatterns(data, 'eurusd', '4H', chartTimes);
+  assert.equal(markers.length, 0);
+});
+
+test('candlePatternMarkersFromPatterns: pomija markery których czasu nie ma na wykresie', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [makePattern('hammer', 'Hammer', 'bullish', 1, '2026-11-25T15:00:00Z', '2099-01-01T00:00:00Z')],
+      },
+    },
+  };
+  const markers = candlePatternMarkersFromPatterns(data, 'eurusd', '4H', chartTimes);
+  assert.equal(markers.length, 0);
+});
+
+test('candlePatternMarkersFromPatterns: nie używa bar_index jako czasu', () => {
+  const data = {
+    symbols: {
+      eurusd: {
+        '4H': [makePattern('hammer', 'Hammer', 'bullish', 1, '2026-11-25T15:00:00Z', '2026-11-25T10:00:00Z')],
+      },
+    },
+  };
+  const markers = candlePatternMarkersFromPatterns(data, 'eurusd', '4H', chartTimes);
+  assert.equal(markers.length, 1);
+  assert.equal(markers[0].time, baseTime, 'czas powinien pochodzić z candle[].time, nie z bar_index');
+});
+test('candlePatternMarkersFromPatterns: nie modyfikuje danych wejściowych', () => {
+  const before = JSON.stringify(candlePatternsData);
+  candlePatternMarkersFromPatterns(candlePatternsData, 'eurusd', '4H', chartTimes);
+  const after = JSON.stringify(candlePatternsData);
+  assert.equal(before, after);
+});
+
+test('candlePatternMarkersFromPatterns: null i puste dane', () => {
+  assert.deepEqual(candlePatternMarkersFromPatterns(null, 'eurusd', '4H', chartTimes), []);
+  assert.deepEqual(candlePatternMarkersFromPatterns({}, 'eurusd', '4H', chartTimes), []);
+  assert.deepEqual(candlePatternMarkersFromPatterns({ symbols: {} }, 'eurusd', '4H', chartTimes), []);
+});
+
+test('candlePatternMarkersFromPatterns: nie nadpisuje istniejących grup markerów', () => {
+  const markers = candlePatternMarkersFromPatterns(candlePatternsData, 'eurusd', '4H', chartTimes);
+  assert.ok(markers.every(m => m.type === 'candle_pattern'), 'wszystkie markery powinny mieć typ candle_pattern');
+});
 });

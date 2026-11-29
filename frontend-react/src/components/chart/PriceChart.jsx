@@ -1,6 +1,6 @@
 import { createChart, LineStyle } from 'lightweight-charts';
 import { useEffect, useRef } from 'react';
-import { chartMarkers, candlePredictionMarkers, getPricePrecision, formatPrice, harmonicLinePoints } from '../../utils/market';
+import { chartMarkers, candlePredictionMarkers, candlePatternMarkersFromPatterns, getPricePrecision, formatPrice, harmonicLinePoints } from '../../utils/market';
 
 function classicColor(direction) {
   return direction === 'bullish' ? '#35d07f' : direction === 'bearish' ? '#ff4d42' : '#bb86fc';
@@ -49,7 +49,7 @@ function toFiniteNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-export default function PriceChart({ payload, candlePartials }) {
+export default function PriceChart({ payload, candlePartials, candlePatterns }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -80,10 +80,11 @@ export default function PriceChart({ payload, candlePartials }) {
 
     candleSeries.setData(payload.candles);
 
-    // Scal markery istniejące z markerami predykcji — pojedyncze setMarkers
+    // Scal markery wszystkich źródeł w jednej tablicy — pojedyncze setMarkers
     const candleTimes = new Set(payload.candles.map((c) => c.time));
     const prediction = candlePredictionMarkers(candlePartials, payload.symbol, payload.timeframe, candleTimes);
-    const allMarkers = [...chartMarkers(payload), ...prediction.markers];
+    const patternMarkers = candlePatternMarkersFromPatterns(candlePatterns, payload.symbol, payload.timeframe, candleTimes);
+    const allMarkers = [...chartMarkers(payload), ...prediction.markers, ...patternMarkers];
     if (prediction.missingElement) {
       allMarkers.push(prediction.missingElement);
     }

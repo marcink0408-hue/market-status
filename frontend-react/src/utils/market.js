@@ -237,6 +237,99 @@ export function getChartPayload(ohlc, statusData, selectedSymbol, timeframe = '4
   };
 }
 
+const DELEGATED_PATTERN_IDS = new Set([
+  'three_white_soldiers', 'three_black_crows', 'morning_star', 'morning_doji_star',
+  'evening_star', 'evening_doji_star', 'rising_three_methods', 'falling_three_methods',
+]);
+
+export function normalizeCandlePattern(record) {
+  if (!record || typeof record !== 'object') return null;
+  const r = { ...record };
+  const dir = String(r.direction || r.direction_mode || '').toLowerCase();
+  r.direction = ['bullish', 'bearish', 'neutral'].includes(dir) ? dir : '—';
+  r.name = r.name || r.pattern || '—';
+  r.pattern_id = r.pattern_id || r.pattern || '—';
+  r.id = r.id || '—';
+  r.candle_count = Number.isFinite(Number(r.candle_count)) ? Number(r.candle_count) : '—';
+  r.status = r.status || '—';
+  r.progress = r.progress || '—';
+  r.description = r.description || '—';
+  r.detected_at = r.detected_at || '—';
+  r.symbol = r.symbol || '—';
+  r.timeframe = r.timeframe || '—';
+  r.prediction = r.prediction && typeof r.prediction === 'object' ? r.prediction : {};
+  r.expected_next = r.expected_next && typeof r.expected_next === 'object' ? r.expected_next : {};
+  r.confirmation_conditions = Array.isArray(r.confirmation_conditions) ? r.confirmation_conditions : [];
+  r.invalidation_conditions = Array.isArray(r.invalidation_conditions) ? r.invalidation_conditions : [];
+  r.invalidation_level = r.invalidation_level != null ? r.invalidation_level : '—';
+  r.candles = Array.isArray(r.candles) ? r.candles : [];
+  return r;
+}
+
+export function getCandlePatterns(data, symbol, timeframe) {
+  if (!data || !data.symbols) return [];
+  const symData = data.symbols[symbol];
+  if (!symData) return [];
+  const tfKey = timeframe === '1D' ? '1D' : timeframe;
+  const patterns = Array.isArray(symData[tfKey]) ? symData[tfKey] : [];
+  return patterns.map(normalizeCandlePattern);
+}
+
+function patternTimeSec(record) {
+  const candles = Array.isArray(record.candles) && record.candles.length
+    ? record.candles : [];
+  const last = candles[candles.length - 1];
+  const iso = last && last.time ? String(last.time) : null;
+  if (!iso || typeof iso !== 'string') return null;
+  const t = Number(new Date(String(iso).replace(' ', 'T')));
+  return Number.isFinite(t) ? Math.floor(t / 1000) : null;
+}
+
+export function candlePatternMarkersFromPatterns(candlePatterns, symbol, timeframe, chartTimes) {
+  const symbolKey = String(symbol || '').toLowerCase();
+  const tfKey = timeframe === '1D' ? '1D' : timeframe;
+  const symData = candlePatterns?.symbols?.[symbolKey];
+  if (!symData || !Array.isArray(symData[tfKey])) return [];
+
+  // Grupuj po pattern_id, wybierz najnowsze wykrycie per rodzina (po detected_at, potem czasie świecy)
+  const byFamily = new Map();
+  symData[tfKey].forEach((record) => {
+    if (!record || record.pattern_id == null) return;
+    if (DELEGATED_PATTERN_IDS.has(String(record.pattern_id))) return;
+    const tSec = patternTimeSec(record);
+    if (tSec === null) return;
+    if (!(chartTimes instanceof Set) || !chartTimes.has(tSec)) return;
+    const prev = byFamily.get(record.pattern_id);
+    const detected = record.detected_at ? Date.parse(record.detected_at) : 0;
+    if (!prev || detected > prev.detected ||
+        (detected === prev.detected && tSec > prev.tSec)) {
+      byFamily.set(record.pattern_id, { record, tSec, detected });
+    }
+  });
+
+  const markers = [];
+  byFamily.forEach((entry) => {
+    const r = entry.record;
+    const dir = String(r.direction || '').toLowerCase();
+    let position, color;
+    if (dir === 'bullish') { position = 'belowBar'; color = '#35d07f'; }
+    else if (dir === 'bearish') { position = 'aboveBar'; color = '#ff4d42'; }
+    else { position = 'belowBar'; color = '#94a3b8'; }
+
+    const shortName = String(r.name || r.pattern_id || 'Formacja')
+      .replace(/^[_-]/g, '').replace(/[_-]+/g, ' ').trim() || 'Formacja';
+    markers.push({
+      time: entry.tSec,
+      position,
+      color,
+      shape: 'circle',
+      text: `${shortName} · ${dir === 'neutral' ? 'neutralna' : dir}`,
+      type: 'candle_pattern',
+    });
+  });
+  return markers;
+}
+
 export function harmonicLinePoints(pattern) {
   const byTime = new Map();
   (pattern?.points || []).forEach((point) => {

@@ -86,6 +86,7 @@ def main():
 
     # --- ETAP 13C: częściowe formacje świecowe ---
     _write_candle_partials(results, out_dir)
+    _write_candle_patterns(results, out_dir)
 
     # --- Etap B: archiwizacja OHLC ---
     _update_ohlc_history(chart_data, out_dir)
@@ -143,6 +144,58 @@ def _write_candle_partials(results: list, out_dir) -> None:
         print(f"Zapisano częściowe formacje świecowe w {out_path}")
     except Exception as e:
         print(f"[BŁĄD] Zapis candle_partials.json: {e}")
+
+
+def _write_candle_patterns(results: list, out_dir) -> None:
+    """Zapisuje pełne wyniki detekcji 33 rodzin do output/candle_patterns.json.
+
+    Odczytuje już obliczone pole 'candle_patterns' z wyników analizy — nie
+    uruchamia ponownie detektorów. Grupuje dane według symbols[symbol][timeframe],
+    deduplikuje po pełnym 'id' i zapisuje atomowo przez plik tymczasowy.
+    """
+    from datetime import datetime, timezone
+
+    payload = {
+        "schema_version": 1,
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timeframes": ["1H", "4H", "1D"],
+        "symbols": {},
+    }
+
+    for item in results:
+        symbol = item.get("symbol")
+        if not symbol:
+            continue
+        timeframes = item.get("timeframes") or {}
+        sym_data = {}
+        for raw_tf, frame in timeframes.items():
+            canonical = "1D" if raw_tf == "Daily" else raw_tf
+            patterns = frame.get("candle_patterns") or []
+            if patterns:
+                seen_ids = set()
+                deduped = []
+                for r in patterns:
+                    rid = r.get("id")
+                    if rid is None or rid in seen_ids:
+                        continue
+                    seen_ids.add(rid)
+                    deduped.append(r)
+                if deduped:
+                    sym_data[canonical] = deduped
+        if sym_data:
+            payload["symbols"][symbol] = sym_data
+
+    out_path = out_dir / "candle_patterns.json"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_suffix(".json.tmp")
+    try:
+        tmp_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        tmp_path.replace(out_path)
+        print(f"Zapisano wzorce świecowe w {out_path}")
+    except Exception as e:
+        print(f"[BŁĄD] Zapis candle_patterns.json: {e}")
 
 
 if __name__ == "__main__":

@@ -83,6 +83,19 @@
 - Zmienione pliki: `analysis/candle_patterns.py`, `tests/test_candle_patterns.py`, `docs/PROGRESS.md`.
 
 
+## 2026-11-29 — Etap 13F-6: Generator JSON candle_patterns.json i integracja z pipeline
+
+- Zakres 13F-6: rozdzielenie identyfikatorów `pattern_id` (rodzina) od `id` (wykrycie), jedno wywołanie detekcji dla 33 rodzin, generator `output/candle_patterns.json`, integracja z `run_daily.py`, testy.
+- `analysis/candle_patterns.py` — poprawa trzech builderów (`_build_single_result`, `_build_double_result`, `_build_multi_result`): `pattern_id` = stały identyfikator rodziny z rejestru; `id` = composite `{pattern_id}_{symbol}_{timeframe}_{first_candle_time}`. `pattern_id != id`. Nie zmieniono formatu `id` ośmiu rodzin delegowanych.
+- `analysis/analyzer.py` — `analyze_tf()` wywołuje dokładnie raz `detect_candle_patterns(df, symbol=symbol, timeframe=canonical_tf)`; wynik przypisany do `candle_patterns`; `candles_partial` wyprowadzone przez filtrację `candle_patterns` po ośmiu identyfikatorach delegowanych (bez osobnego `detect_partial_patterns`); `candle_patterns` dodane do słownika zwracanego; `candles` (stary detektor z `candles.py`) i `candles_partial` zachowane bez zmian.
+- `run_daily.py` — nowa funkcja `_write_candle_patterns(results, out_dir)` obok `_write_candle_partials()`: odczytuje już obliczone `candle_patterns`, grupuje według `symbols[symbol][timeframe]`, deduplikuje po pełnym `id`, zapisuje atomowo (`.tmp` + `replace`), poprawny JSON też dla pustego zbioru (`symbols: {}`). Wywołanie w `main()` bezpośrednio po `_write_candle_partials()`. `_write_candle_partials()` nienaruszone.
+- `.github/workflows/` — bez zmian (parytet z `candle_partials.json`; `candle_patterns.json` generowane przez `run_daily.py`, nie commitowane ani publikowane na tym etapie).
+- Testy: 60 nowych testów `test_13f6_*` w `test_candle_patterns.py` (rozdzielenie pattern_id/id dla 3 builderów, format ID nowych i delegowanych, jedno wywołanie w analyze_tf, brak drugiego detect_partial_patterns, candles_partial jako podzbiór z zachowanymi polami, przepływ przez pipeline, brak duplikatów id, grupowanie/dedup/zapis atomowy/pusty JSON/generated_at ISO UTC/pełne rekordy w generatorze, kompatybilność candle_partials.json, brak dotykania produkcyjnego output/). Wszystkie testy generatora używają `tmp_path` (nie zapisują do `output/`).
+- Wykonane testy: 227/227 w `test_candle_patterns.py` + `test_candle_partials.py`; regresja całego zbioru (pomijając istniejący błąd importu w `test_classic_patterns.py` niezwiązany z etapem): 491/491 pytest — zero regresji.
+- `git diff --check` czysty; `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; frontendu i silnika Python nie modyfikowano poza wskazanymi plikami.
+- Zmienione pliki: `analysis/candle_patterns.py`, `analysis/analyzer.py`, `run_daily.py`, `tests/test_candle_patterns.py`, `docs/PROGRESS.md`.
+
+
 ## 2026-11-28 — Etap 13F-2: Implementacja 9 detektorów formacji jednoświecowych (z poprawą rozróżnienia par)
 ## 2026-11-28 — Etap 13F-2: Implementacja 9 detektorów formacji jednoświecowych (z poprawą rozróżnienia par)
 

@@ -1135,3 +1135,19 @@ Ukończony
   - `tests/test_classic_patterns.py` — nienaruszone (znany błąd importu, nie naprawiany).
 - Testy: `tests/test_classic_detection_single.py` — 4 testy (brak importu/wywołania w run_daily.py, pojedyncza detekcja na symbol×interwał, zapis stanu raz na symbol, prezentacja zawiera symbole i interwały). Wszystkie używają `monkeypatch` i `tmp_path` — nie modyfikują produkcyjnego `output/`.
 - `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione.
+
+
+## 2026-11-30 — Etap 13F-8A.7: naprawa idempotencji classic_patterns.json
+
+- Przyczyna duplikatów: `save_presentation()` używało `existing["symbols"].setdefault(sym, []).extend(pats)` — czyste dopisywanie bez sprawdzania `id`. Każde kolejne uruchomienie pipeline'u doklejało te same rekordy ponownie, tworząc duplikaty i sprzeczne statusy (np. jeden pattern z `FORMING` i `CONFIRMED` dla tego samego `id`).
+- Mechanizm scalania: dla każdego symbolu budowany jest indeks istniejących rekordów po `id`. Nowe rekordy z tym samym `id` zastępują stare w miejscu (zachowując pozycję na liście); nowe `id` dopisywane na końcu; rekordy bez `id` zachowywane; duplikaty historyczne w pliku scalane do jednego (preferowana wersja z bieżącego `pats`); rekordy nieobecne w bieżącym przebiegu nie są usuwane.
+- Zachowania: aktualizacja statusu formacji działa poprawnie (FORMING → CONFIRMED w tym samym rekordzie); izolacja symboli i interwałów zachowana; atomowy zapis `_atomic_write()` nienaruszony.
+- Zmienione pliki:
+  - `analysis/classic_patterns.py` — `save_presentation()` zastąpione scalaniem po `id` zamiast `.extend()`.
+  - `tests/test_save_presentation_idempotent.py` — nowe testy (11): idempotencja podwójnego zapisu, aktualizacja statusu FORMING→CONFIRMED, zachowanie historii nieobecnej w pats, dopisywanie nowego rekordu, izolacja symboli, izolacja interwałów, scalanie duplikatów historycznych, rekordy bez id, puste pats, użycie _atomic_write, duplikaty id z różnymi statusami.
+- Nie zmienione:
+  - detektory formacji, `update_patterns_for_symbol_tf()`, `run_detection_all()`, `run_daily.py`, `analysis/analyzer.py`.
+  - `tests/test_classic_patterns.py` — nietknięte.
+  - `output/*.json` — nie zmodyfikowane.
+- Testy: 11/11 nowe testy przechodzą; 54 istniejące testy (`test_append_classic_patterns.py`, `test_classic_patterns.py`) przechodzą bez regresji.
+- `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione; `tests/test_classic_patterns.py` pozostał nietknięty.

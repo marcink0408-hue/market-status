@@ -897,7 +897,8 @@ def load_state() -> dict:
 def save_presentation(all_presentations: dict) -> None:
     """
     Zapisuje output/classic_patterns.json w formacie kompatybilnym ze starym.
-    Łączy z istniejącymi danymi (wielokrotne wywołania per symbol nie nadpisują siebie nawzajem).
+    Scalania po `id`: istniejące rekordy aktualizowane w miejscu, nowe dopisywane,
+    duplikaty historyczne scalane, rekordy nieobecne w bieżącym przebiegu zachowywane.
     all_presentations: dict timeframe -> presentation payload
     """
     existing = _load_json(CLASSIC_PATH, {
@@ -912,7 +913,50 @@ def save_presentation(all_presentations: dict) -> None:
     for tf, pres in all_presentations.items():
         existing["timeframes"][tf] = pres
         for sym, pats in (pres.get("symbols") or {}).items():
-            existing["symbols"].setdefault(sym, []).extend(pats)
+            existing_list = existing["symbols"].setdefault(sym, [])
+
+            # Index nowych rekordów po id (ostatnia wersja wygrywa w pats)
+            new_by_id: dict = {}
+            new_no_id: list = []
+            for rec in pats:
+                rid = rec.get("id")
+                if rid is not None:
+                    new_by_id[rid] = rec
+                else:
+                    new_no_id.append(rec)
+
+            # Deduplikacja istniejącej listy po id (pierwsze wystąpienie wygrywa), zachowanie kolejności
+            deduped: list = []
+            seen_ids: set = set()
+            for rec in existing_list:
+                rid = rec.get("id")
+                if rid is not None:
+                    if rid in seen_ids:
+                        continue
+                    seen_ids.add(rid)
+                deduped.append(rec)
+
+            # Scalanie: zastąp istniejący w miejscu, dopisz nowe na końcu
+            merged: list = []
+            for rec in deduped:
+                rid = rec.get("id")
+                if rid is not None and rid in new_by_id:
+                    merged.append(new_by_id[rid])  # zastąp nowym
+                else:
+                    merged.append(rec)  # zachowaj istniejący
+
+            # Dopisz nowe rekordy których id nie było w existente
+            existing_ids = {r.get("id") for r in merged if r.get("id") is not None}
+            for rec in pats:
+                rid = rec.get("id")
+                if rid is not None and rid not in existing_ids:
+                    merged.append(rec)
+                    existing_ids.add(rid)
+
+            # Rekordy bez id z pats dopisujemy na końcu
+            merged.extend(new_no_id)
+
+            existing["symbols"][sym] = merged
 
     _atomic_write(CLASSIC_PATH, existing)
 

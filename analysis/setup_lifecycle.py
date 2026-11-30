@@ -471,7 +471,11 @@ class SetupLifecycle:
         Nie zwraca current_bar_index jako fallback ani indeksu -1.
         `hours` określa długość świecy w godzinach (4 dla 4H, 1 dla 1H).
         """
-        if df is None or df.empty or current_bar_index < 0:
+        if not isinstance(current_bar_index, int) or isinstance(current_bar_index, bool):
+            return None
+        if current_bar_index < 0:
+            return None
+        if df is None or df.empty:
             return None
         try:
             last_ts = df.index[current_bar_index]
@@ -696,5 +700,5 @@ def manage_lifecycle(
     return lifecycle.update(
         direction, readiness_pct, trigger_confirmed, blockers,
         invalidation_level, entry, stop, target,
-        df_4h, df_1h, current_bar_index, next_check_time, data_fresh,
+        df_4h, current_bar_index, df_1h, next_check_time, data_fresh,
     )

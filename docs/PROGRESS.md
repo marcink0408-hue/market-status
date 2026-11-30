@@ -1151,3 +1151,19 @@ Ukończony
   - `output/*.json` — nie zmodyfikowane.
 - Testy: 11/11 nowe testy przechodzą; 54 istniejące testy (`test_append_classic_patterns.py`, `test_classic_patterns.py`) przechodzą bez regresji.
 - `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione; `tests/test_classic_patterns.py` pozostał nietknięty.
+
+## 2026-11-30 — Etap 13F-8A.10: naprawa dwóch błędów pipeline
+
+- Przyczyna A (classic_patterns.py): starszy `classic_patterns.json` nie zawierał klucza `timeframes`, co powodowało `KeyError` przy `existing["timeframes"][tf] = pres` w `save_presentation()`.
+- Przyczyna B (setup_lifecycle.py): w `manage_lifecycle()` argumenty `df_1h` i `current_bar_index` były przekazywane w odwrotnej kolejności względem sygnatury `update()`. Dodatkowo `_last_closed_bar_index()` nie walidowało typu `current_bar_index`, co mogło dopuścić do porównania DataFrame z liczbą lub indeksu ujemnego.
+- Poprawka A: dodano normalizację struktury po odczytaniu istniejącego JSON — jeśli `timeframes` lub `symbols` nie jest dict, ustawiono pusty dict. Zachowano istniejące rekordy `symbols`, `schema_version`, `timeframe`, `updated`, scalanie po `id` oraz atomowy zapis `_atomic_write()`.
+- Poprawka B: zamieniono kolejność argumentów w wywołaniu `update()` na `df_4h, current_bar_index, df_1h, next_check_time, data_fresh`. W `_last_closed_bar_index()` dodano walidację: `current_bar_index` musi być `int` (nie `bool`, nie DataFrame) i nie może być ujemny — w przeciwnym razie zwracane jest `None`.
+- Zmienione pliki:
+  - `analysis/classic_patterns.py` — normalizacja `timeframes`/`symbols` w `save_presentation()`.
+  - `analysis/setup_lifecycle.py` — poprawka kolejności argumentów w `manage_lifecycle()` + walidacja typu w `_last_closed_bar_index()`.
+  - `tests/test_classic_patterns_legacy.py` — nowe testy (6): starszy JSON bez `timeframes`, brak `symbols`, zachowanie istniejących rekordów `symbols`, pusty/niepoprawny JSON, brak duplikatów przy ponownym zapisie, zachowanie rekordów historycznych.
+  - `tests/test_setup_lifecycle_fix.py` — nowe testy (10): poprawna kolejność argumentów w `manage_lifecycle()`, prawidłowy indeks int, DataFrame jako indeks → None, ujemny indeks → None, bool jako indeks → None, tz-naive timestamp → None, niezamknięta świeca → poprzedni indeks, DataFrame jako current_bar_index w `update()` nie zmienia stanu.
+- Nie zmienione:
+  - `analysis/analyzer.py`, `run_daily.py`, `config.py`, `tests/test_classic_patterns.py`, `output/*.json`.
+- Testy: 106/106 przechodzi (6 nowe legacy + 10 nowe lifecycle + 11 idempotent + 14 append + 34 lifecycle 10C + 31 lifecycle 10D + 20 lifecycle 10A).
+- `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione; `tests/test_classic_patterns.py` pozostał nietknięty; pipeline produkcyjny nie został ponownie uruchomiony.

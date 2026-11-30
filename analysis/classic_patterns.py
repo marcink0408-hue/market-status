@@ -910,6 +910,10 @@ def save_presentation(all_presentations: dict) -> None:
     })
     existing["updated"] = _utc_now_iso()
     existing["schema_version"] = CLASSIC_SCHEMA_VERSION
+    if not isinstance(existing.get("timeframes"), dict):
+        existing["timeframes"] = {}
+    if not isinstance(existing.get("symbols"), dict):
+        existing["symbols"] = {}
     for tf, pres in all_presentations.items():
         existing["timeframes"][tf] = pres
         for sym, pats in (pres.get("symbols") or {}).items():

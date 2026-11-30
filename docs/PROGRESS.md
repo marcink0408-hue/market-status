@@ -1168,6 +1168,16 @@ Ukończony
 - Testy: 106/106 przechodzi (6 nowe legacy + 10 nowe lifecycle + 11 idempotent + 14 append + 34 lifecycle 10C + 31 lifecycle 10D + 20 lifecycle 10A).
 - `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione; `tests/test_classic_patterns.py` pozostał nietknięty; pipeline produkcyjny nie został ponownie uruchomiony.
 
+## 2026-11-30 — Naprawa blokera: brakujący import Any w analysis/analyzer.py
+
+- Przyczyna błędu: `NameError: name 'Any' is not defined` przy pierwszym uruchomieniu `Daily Analysis` w GitHub Actions. Funkcja `evaluate_trigger_1h` w `analysis/analyzer.py` używa adnotacji typu `df_1h: Any` (linia 129), ale import `from typing import Any` był brakujący w sekcji importów.
+- Poprawka: dodano `from typing import Any` w sekcji importów `analysis/analyzer.py` (między `from config import ...` a `import json`).
+- Weryfikacja: składnia `py_compile` przechodzi; `import analysis.analyzer` kończy się sukcesem (Import OK).
+- Nie zmieniono logiki analitycznej, nie zmieniono funkcji `evaluate_trigger_1h`, nie dodano `from __future__ import annotations`.
+- Nie uruchomiono `run_daily.py`; nie zmieniono plików `output/*.json`.
+- Zmienione pliki: `analysis/analyzer.py`, `docs/PROGRESS.md`.
+
+
 ## 2026-11-30 — Etap 13F-8B.3: Automatyczna publikacji danych przez GitHub Actions
 
 - Zakres 13F-8B.3: wdrożenie bezpiecznej publikacji output/candle_patterns.json i output/candle_partials.json (oraz pozostałych pięciu plików frontendowych) przez GitHub Pages, bez commitowania dużych JSON-ów do historii Git.

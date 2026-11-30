@@ -16,6 +16,7 @@ from analysis.readiness import calculate_readiness
 from analysis.setup_lifecycle import manage_lifecycle, OUTPUT_DIR, migrate_legacy_state
 from analysis.chart_data import build_chart_payload
 from config import SYMBOLS, MAX_DATA_AGE, INVALIDATION_BUFFER_ATR_MULT
+from typing import Any
 import json
 from datetime import datetime, timezone
 

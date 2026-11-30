@@ -1078,3 +1078,21 @@ Ukończony
 - Znane ograniczenia: `output/candle_partials.json` nie istnieje w repozytorium (nie generowane w tym przebiegu, nie tworzone sztucznie); `run_daily.py` nie uruchamiany (blokada importu `append_classic_patterns` nie rozwiązana); frontend nie zmieniony; dane syntetyczne zamiast rynkowych (brak sieci/yfinance).
 - Etap 13F-8 NIE jest oznaczony jako zakończony.
 
+
+## 2026-11-30 — Naprawa 13F-8A.2: usunięcie syntetycznego candle_patterns.json z publikacji
+
+- `output/candle_patterns.json` usunięte z repozytorium Git (`git rm` pojedynczego pliku) i wykluczone z publikacji GitHub Actions — `.github/workflows/deploy.yml` teraz czyści `frontend-react/dist/output` przed skopiowaniem pozostałych plików JSON (`rm -rf` + `mkdir -p` + `cp output/*.json`), więc nowy artefakt nie zawiera syntetycznego JSON, a wcześniejsza wersja nie pozostaje w publikacji.
+- Implementacja filtra CONFIRMED w `analysis/analyzer.py` permanece bez zmian — `candle_patterns` w wyniku `analyze_tf` zawiera wyłącznie rekordy CONFIRMED; FORMING dla ośmiu rodzin delegowanych pozostaje dostępne w `candles_partial`/`candle_partials.json` (plik `candle_partials.json` i `_write_candle_partials()` nienaruszone).
+- Frontend obsługuje brak `candle_patterns.json`: `useMarketData.js` traktuje plik jako opcjonalny (fetch 404 nie zmienia `overallStatus` na error, `data.candle_patterns = null`), `getCandlePatterns(null)` i `candlePatternMarkersFromPatterns(null)` zwracają `[]`, a `CandlePatterns.jsx` wyświetla komunikat "Brak wykrytych formacji świecowych". `frontend/index.html` w ogóle nie reference'uje tego pliku.
+- Rzeczywiste dane rynkowe nie zostały jeszcze wygenerowane (`run_daily.py` nie uruchomiono; brak sieci/yfinance).
+- Nie dodano sztucznego JSON w miejsce usuniętego pliku ani szerokich reguł `.gitignore`.
+- Etap 13F-8 / 13F-8A nie jest zakończony.
+
+### Zmienione pliki w tej naprawie
+- `output/candle_patterns.json` — usunięte ze śledzenia Git i z drzewa roboczego
+- `.github/workflows/deploy.yml` — dodano czyszczenie katalogu docelowego przed kopiowaniem JSON
+- `docs/PROGRESS.md` — ten wpis
+
+### Nierozwiązane ograniczenia
+- Brak rzeczywistych danych rynkowych w `output/` (wymaga uruchomienia `run_daily.py` z dostępem do sieci/yfinance).
+

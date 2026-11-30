@@ -39,6 +39,7 @@ jobs:
 
       - name: Copy JSON data into dist
         run: |
+          rm -rf frontend-react/dist/output
           mkdir -p frontend-react/dist/output
           cp output/*.json frontend-react/dist/output/
 

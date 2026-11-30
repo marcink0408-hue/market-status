@@ -63,7 +63,7 @@ jobs:
           name: market-data
           path: output/
           run-id: ${{ steps.find_run.outputs.run_id || github.event.workflow_run.id }}
-          token: ${{ github.token }}
+          github-token: ${{ github.token }}
           repository: ${{ github.repository }}
 
       - name: Usuń stare dane wyjściowe z dist

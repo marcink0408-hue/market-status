@@ -1190,3 +1190,13 @@ Ukończony
 - Nie uruchomiono `run_daily.py`; nie zmieniono żadnych plików `output/*.json`; nie zmodyfikowano silnika Python ani frontendu.
 - Ograniczenie: brak wykrycia danych syntetycznych wyłącznie na podstawie struktury JSON (wymagałaby wiedzy o logice `run_daily.py` i źródłach OHLC).
 - Zmienione pliki: `.github/workflows/daily.yml`, `.github/workflows/deploy.yml`, `.github/workflows/commit_log.yml`, `scripts/validate_output.py`, `docs/PROGRESS.md`.
+
+## 2026-11-30 — Korekta pobierania artefaktu market-data (deploy.yml)
+
+- Przyczyna błędu: `Unexpected input(s) 'token'` oraz `Artifact not found for name: market-data` w GitHub Actions Deploy Pages. Akcja `actions/download-artifact@v4` wymaga parametru `github-token`, a nie `token`.
+- Poprawka: w `.github/workflows/deploy.yml`, kroku `Pobierz artefakt market-data`, zamieniono `token: ${{ github.token }}` na `github-token: ${{ github.token }}` (linia 66).
+- Weryfikacja: składnia YAML (`yaml.safe_load`) przechodzi; diff potwierdza zmianę tylko jednej linii; nie pozostał błędny parametr `token:` w kroku pobierania.
+- Nie zmieniono `daily.yml`, walidatora, generatora, frontendu ani innych plików.
+- Nie uruchomiono `run_daily.py`; nie zmieniono plików `output/*.json`.
+- Zmienione pliki: `.github/workflows/deploy.yml`, `docs/PROGRESS.md`.
+

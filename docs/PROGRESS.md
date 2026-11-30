@@ -1117,3 +1117,21 @@ Ukończony
 - `analysis/analyzer.py` — nienaruszone (detekcja inline w `analyze_symbol()` pozostaje)
 - `save_state()`, `save_presentation()` — nienaruszone
 - `tests/test_classic_patterns.py` — nienaruszone (38/38 testów przechodzi)
+
+
+## 2026-11-30 — Etap 13F-8A.5: usunięcie podwójnej detekcji klasycznych formacji
+
+- Przyczyna podwójnej detekcji: `run_detection_all()` (oraz `save_state()` + `save_presentation()`) wywoływane dwukrotnie w jednym przebiegu `run_daily.py`:
+  1. Wewnątrz `analysis/analyzer.py`, funkcja `analyze_symbol()`, sekcja ETAP 11L (l. 670-689) — dla każdego symbolu × interwał z `CLASSIC_PATTERN_TIMEFRAMES`.
+  2. W `run_daily.py`, linia 102, funkcja `append_classic_patterns(results)` — adapter odczytuje te same dane OHLC z `results[*]["_charts"]` i ponownie wywołuje `run_detection_all()`, co prowadzi do drugiego nadpisania `classic_patterns.json` i `classic_patterns_state.json`.
+- Najmniejszy bezpieczny zakres zmian: usunięcie importu i wywołania `append_classic_patterns(results)` z `run_daily.py`. Detekcja i zapis pozostają wyłącznie w `analyze_symbol()`.
+- Zmienione pliki:
+  - `run_daily.py` — usunięto `from analysis.classic_patterns import append_classic_patterns` oraz wywołanie `append_classic_patterns(results)` i komentarz sekcji "=== Klasyczne formacje (Etap D) ===".
+  - `tests/test_classic_detection_single.py` — nowe testy regresyjne (4 testy).
+  - `docs/PROGRESS.md` — ten wpis.
+- Nie zmienione:
+  - `analysis/analyzer.py` — nienaruszone.
+  - `analysis/classic_patterns.py` — nienaruszone (funkcja `append_classic_patterns` pozostaje, ale nieużywana).
+  - `tests/test_classic_patterns.py` — nienaruszone (znany błąd importu, nie naprawiany).
+- Testy: `tests/test_classic_detection_single.py` — 4 testy (brak importu/wywołania w run_daily.py, pojedyncza detekcja na symbol×interwał, zapis stanu raz na symbol, prezentacja zawiera symbole i interwały). Wszystkie używają `monkeypatch` i `tmp_path` — nie modyfikują produkcyjnego `output/`.
+- `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione.

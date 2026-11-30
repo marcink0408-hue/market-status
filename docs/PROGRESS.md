@@ -1096,3 +1096,24 @@ Ukończony
 ### Nierozwiązane ograniczenia
 - Brak rzeczywistych danych rynkowych w `output/` (wymaga uruchomienia `run_daily.py` z dostępem do sieci/yfinance).
 
+
+
+## 2026-11-30 — Etap 13F-8A.3: przywrócenie append_classic_patterns
+
+- Naprawiono blokadę importu `run_daily.py` przez przywrócenie funkcji `append_classic_patterns(results)` w `analysis/classic_patterns.py`.
+- Funkcja przyjmuje listę wyników `analyze_all()`, odczytuje dane OHLC z `results[*]["_charts"][timeframe]["candles"]`, odtwarza DataFrame'y (kolumny open/high/low/close, indeks DatetimeIndex UTC, sortowanie chronologiczne), odrzuca niepoprawne wiersze OHLC (brakujące pola, None, NaN, inf, niepoprawny czas), obsługuje wyłącznie interwały z `CLASSIC_PATTERN_TIMEFRAMES`, nie uruchamia detekcji jeśli po walidacji nie pozostały dane.
+- Korzysta z istniejącego `run_detection_all()` i `load_state()` — nie implementuje ponownie detektorów, zapisu JSON ani obsługi stanu.
+- `run_daily.py` importuje się poprawnie (ImportError usunięty).
+- **Kontrola podwójnego wywołania**: `analyze_symbol()` w `analysis/analyzer.py` (l. 670-689) już uruchamia detekcję formacji klasycznych inline i zapisuje `classic_patterns.json` oraz `classic_patterns_state.json`. `append_classic_patterns()` wywołuje `run_detection_all()` dokładnie raz w swoim zakresie — nie dodaje drugiego wywołania detekcji wewnątrz siebie. Podwójne przetwarzanie między `analyze_symbol()` a `append_classic_patterns()` wynika z istniejącej architektury i nie może zostać wyeliminowane bez modyfikacji `analyzer.py` (poza zakresem tego etapu).
+- Utworzone pliki: `tests/test_append_classic_patterns.py` — 16 testów (przekształcenie OHLC/UTC, sortowanie, filtrowanie niepoprawnych świec, ignorowanie nieobsługiwanych interwałów, puste wyniki, brak _charts/candles, wywołanie run_detection_all ze stanem, brak podwójnego wywołania). Wszystkie testy używają `tmp_path` — nie modyfikują produkcyjnego `output/`.
+
+### Zmienione pliki w tym etapie
+- `analysis/classic_patterns.py` — dodano `append_classic_patterns(results)`
+- `tests/test_append_classic_patterns.py` — nowe testy (16)
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmienione
+- `run_daily.py` — nienaruszone
+- `analysis/analyzer.py` — nienaruszone (detekcja inline w `analyze_symbol()` pozostaje)
+- `save_state()`, `save_presentation()` — nienaruszone
+- `tests/test_classic_patterns.py` — nienaruszone (38/38 testów przechodzi)

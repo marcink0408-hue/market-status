@@ -308,8 +308,9 @@ def _detect_wedge(
         slope_bot = (pl2 - pl1) / max(il2 - il1, 1)
 
         same_direction = (slope_top > 0 and slope_bot > 0) or (slope_top < 0 and slope_bot < 0)
+        # Klin: obie linie nachylone w tę samą stronę i zbieżne (górna szybciej w kierunku drugim).
         converging = (slope_top > 0 and slope_bot > 0 and slope_top < slope_bot) or \
-                     (slope_top < 0 and slope_bot < 0 and slope_top > slope_bot)
+                     (slope_top < 0 and slope_bot < 0 and slope_top < slope_bot)
 
         subtype = None
         if same_direction and converging and slope_top > 0:
@@ -427,9 +428,6 @@ def _detect_head_and_shoulders(
     results = []
     tol = atr[i_now] if not np.isnan(atr[i_now]) else 0.0
 
-    if len(highs) < 3 or len(lows) < 2:
-        return results
-
     h_recent = highs[-3:] if len(highs) >= 3 else highs
     if len(h_recent) == 3:
         (i1, p1), (i2, p2), (i3, p3) = h_recent
@@ -522,11 +520,13 @@ def _detect_channel(
 
         in_channel = True
         for (idx, px) in highs[-3:]:
-            if px > upper_now + tol:
+            upper_at_idx = ph2 + slope_top * (idx - ih2)
+            if px > upper_at_idx + tol:
                 in_channel = False
                 break
         for (idx, px) in lows[-3:]:
-            if px < lower_now - tol:
+            lower_at_idx = pl2 + slope_bot * (idx - il2)
+            if px < lower_at_idx - tol:
                 in_channel = False
                 break
 
@@ -689,6 +689,29 @@ STATUS_ORDER = {
 }
 
 
+def _created_at_sort_value(value: Any) -> float:
+    """Deterministyczna wartość sortowania created_at (większa = nowsza).
+
+    Obsługuje None, pusty tekst, int/float (timestamp) oraz ISO 8601.
+    Nie miesza różnych formatów dat — nieznane/niedeterministyczne wartości
+    dostają wartość minimalną (0.0).
+    """
+    if value is None or isinstance(value, bool):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        s = value.strip()
+        if not s:
+            return 0.0
+        try:
+            iso = s.replace("Z", "+00:00")
+            return datetime.fromisoformat(iso).timestamp()
+        except ValueError:
+            return 0.0
+    return 0.0
+
+
 def _status_can_transition(from_status: str, to_status: str) -> bool:
     return STATUS_ORDER.get(to_status, 0) >= STATUS_ORDER.get(from_status, 0)
 
@@ -704,18 +727,18 @@ def _check_breakout(
     boundary = pattern.get("boundary", {})
     upper = boundary.get("upper")
     lower = boundary.get("lower")
-    buf = CLASSIC_INVALIDATION_BUFFER_ATR_MULT * atr_val if atr_val else 0.0
 
+    # Wybicie potwierdzane na zamkniętej świecy poza granicą formacji (bez bufora invalidacji).
     if direction == "bullish" and upper is not None:
-        if close_price > upper + buf:
+        if close_price > upper:
             return True, upper
     elif direction == "bearish" and lower is not None:
-        if close_price < lower - buf:
+        if close_price < lower:
             return True, lower
     elif direction == "neutral":
-        if upper is not None and close_price > upper + buf:
+        if upper is not None and close_price > upper:
             return True, upper
-        if lower is not None and close_price < lower - buf:
+        if lower is not None and close_price < lower:
             return True, lower
 
     return False, None
@@ -813,7 +836,9 @@ def update_patterns_for_symbol_tf(
         updated_patterns.append(pat)
 
     active_order = {STATUS_FORMING: 0, STATUS_CONFIRMED: 1, STATUS_BREAKOUT: 2, STATUS_RETEST: 3}
-    updated_patterns.sort(key=lambda p: (active_order.get(p["status"], 99), -(p.get("created_at") or "")))
+    updated_patterns.sort(
+        key=lambda p: (active_order.get(p["status"], 99), -_created_at_sort_value(p.get("created_at")))
+    )
 
     active = [p for p in updated_patterns if p["status"] in (STATUS_FORMING, STATUS_CONFIRMED, STATUS_BREAKOUT, STATUS_RETEST)]
     inactive = [p for p in updated_patterns if p["status"] in (STATUS_INVALIDATED, STATUS_EXPIRED)]
@@ -917,3 +942,71 @@ def run_detection_all(
     save_presentation(all_presentations)
 
     return state, all_presentations
+
+
+def append_classic_patterns(results: list) -> None:
+    """
+    Adapter dla run_daily.py — przywraca zgodność interfejsu.
+
+    Przyjmuje listę wyników analyze_all(), odczytuje dane OHLC z
+    results[*]["_charts"][timeframe]["candles"], odtwarza DataFrame'y
+    i uruchamia detekcję formacji klasycznych przez run_detection_all().
+
+    Obsługuje wyłącznie interwały z CLASSIC_PATTERN_TIMEFRAMES.
+    Odrzuca niepoprawne wiersze OHLC (brakujące pola, None, NaN, inf,
+    niepoprawny czas). Nie uruchamia detekcji jeśli po walidacji nie
+    pozostały prawidłowe dane.
+
+    Nie implementuje ponownie detektorów, zapisu JSON ani obsługi stanu —
+    korzysta z istniejącego run_detection_all() i load_state().
+    """
+    data_by_symbol_tf: dict = {}
+
+    for item in results:
+        symbol = item.get("symbol")
+        if not symbol:
+            continue
+
+        charts = item.get("_charts") or {}
+        for tf_raw, frame in charts.items():
+            tf = "1D" if tf_raw == "Daily" else tf_raw
+            if tf not in CLASSIC_PATTERN_TIMEFRAMES:
+                continue
+
+            candles = frame.get("candles") or []
+            if not candles:
+                continue
+
+            rows = []
+            for c in candles:
+                try:
+                    t = c.get("time")
+                    if t is None:
+                        continue
+                    ts = pd.to_datetime(int(t), unit="s", utc=True)
+                    o = float(c["open"])
+                    h = float(c["high"])
+                    l = float(c["low"])
+                    cl = float(c["close"])
+                    if any(np.isnan(v) or np.isinf(v) for v in [o, h, l, cl]):
+                        continue
+                    if not (l <= o <= h and l <= cl <= h):
+                        continue
+                    rows.append(
+                        {"time": ts, "open": o, "high": h, "low": l, "close": cl}
+                    )
+                except (TypeError, ValueError, KeyError, OverflowError):
+                    continue
+
+            if not rows:
+                continue
+
+            df = pd.DataFrame(rows)
+            df = df.set_index("time").sort_index()
+            data_by_symbol_tf[(symbol, tf)] = df
+
+    if not data_by_symbol_tf:
+        return
+
+    state = load_state()
+    run_detection_all(data_by_symbol_tf, state)

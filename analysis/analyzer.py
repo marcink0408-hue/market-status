@@ -38,7 +38,11 @@ def analyze_tf(df, tf: str, symbol: str = "") -> dict:
             "evening_star", "evening_doji_star",
             "rising_three_methods", "falling_three_methods",
         }
+        # Kolejność kontraktu 13F-8A.2: pełny wynik detekcji → candles_partial → filtrowanie do candle_patterns.json
+        # candles_partial musi zachować FORMING oraz CONFIRMED z ośmiu rodzin delegowanych.
         candles_partial = [r for r in candle_patterns if r.get("pattern_id") in _DELEGATED_PATTERN_IDS]
+        # candle_patterns.json otrzymuje wyłącznie rekordy CONFIRMED; FORMING pozostaje wyłącznie w kolekcji częściowej.
+        candle_patterns_confirmed = [r for r in candle_patterns if r.get("status") == "CONFIRMED"]
         recent = df.tail(20)
         lcc = candle_analysis_summary(df, symbol=symbol, timeframe=canonical_tf)
         return {
@@ -47,7 +51,7 @@ def analyze_tf(df, tf: str, symbol: str = "") -> dict:
             "harmonics": harms,
             "candles": cands,
             "candles_partial": candles_partial,
-            "candle_patterns": candle_patterns,
+            "candle_patterns": candle_patterns_confirmed,
             "market_levels": {
                 "recent_high": float(recent["high"].max()),
                 "recent_low": float(recent["low"].min()),

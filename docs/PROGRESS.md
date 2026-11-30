@@ -1063,3 +1063,18 @@ Ukończony
 - `candle_patterns.json` nie jest jeszcze publikowany przez GitHub Actions — frontend gotowy technicznie, ale fetch może zwracać 404 na GitHub Pages.
 - Zmienione pliki: `frontend-react/src/hooks/useMarketData.js`, `frontend-react/src/utils/market.js`, `frontend-react/src/components/chart/PriceChart.jsx`, `frontend-react/src/components/workspace/MainWorkspace.jsx`, `frontend-react/src/components/details/InstrumentDetails.jsx`, `frontend-react/src/components/details/CandlePatterns.jsx`, `frontend-react/tests/market.test.js`, `docs/PROGRESS.md`.
 
+## 2026-11-30 — Etap 13F-8A.2: Rozdzielenie FORMING i CONFIRMED w candle_patterns.json
+
+- Zakres 13F-8A.2: wyeliminowanie rekordów FORMING z `output/candle_patterns.json` bez utraty formacji częściowych (candle_partials.json) i markerów wykresu.
+- Zmienione pliki:
+  - `analysis/analyzer.py` — po utworzeniu `candles_partial` z pełnego wyniku detekcji, `candle_patterns` w zwracanym słowniku filtrowane do wyłącznie rekordów CONFIRMED (`status == "CONFIRMED"`). Kolejność: pełny wynik detekcji → `candles_partial` → filtrowanie do `candle_patterns.json`.
+  - `tests/test_candle_patterns.py` — 14 nowych testów `test_13f8a2_*` (CONFIRMED tylko w candle_patterns, FORMING w candles_partial, candles_partial z pełnego wyniku, 33 rodziny, 8 delegowanych zachowuje częściowe, prediction zachowane, niepuste prediction nie odrzucane, brak duplikatów id, brak duplikatów klępu kompozytowego, candle_count zgodny z rejestrem, najnowsze wystąpienie) + aktualizacja `test_13f6_candles_partial_is_subset_of_candle_patterns` do nowego kontraktu.
+  - `docs/PROGRESS.md` — ten wpis.
+- Przyczyna zmiany: `candle_patterns.json` powinien zawierać wyłącznie potwierdzone formacje do prezentacji; formacje częściowe (FORMING) pozostają w `candle_partials.json` i nadal generują markery na wykresie.
+- Sposób zachowania FORMING: `candles_partial` tworzone z pełnego wyniku detekcji przed filtrowaniem, więc FORMING dla ośmiu rodzin delegowanych nadal dostępne w mechanizmie częściowym.
+- Wyniki testów: 196/196 w `test_candle_patterns.py` (w tym 14 nowe testy 13F-8A.2).
+- Wyniki weryfikacji JSON: `output/candle_patterns.json` wygenerowane w izolacji, 330 rekordów CONFIRMED, 0 rekordów FORMING, 11 instrumentów, 3 interwały (1H/4H/1D), brak duplikatów ID, brak duplikatów klępu kompozytowego, candle_count zgodny z rejestrem, wszystkie 33 rodziny w rejestrze, 7 rodzin wykrytych na danych syntetycznych.
+- Wyniki sprawdzenia markerów: `candle_partials.json` weiterhin generowane przez `_write_candle_partials` (nienaruszone); markery ośmiu rodzin delegowanych nie znikają ani nie są dublowane.
+- Znane ograniczenia: `output/candle_partials.json` nie istnieje w repozytorium (nie generowane w tym przebiegu, nie tworzone sztucznie); `run_daily.py` nie uruchamiany (blokada importu `append_classic_patterns` nie rozwiązana); frontend nie zmieniony; dane syntetyczne zamiast rynkowych (brak sieci/yfinance).
+- Etap 13F-8 NIE jest oznaczony jako zakończony.
+

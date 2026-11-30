@@ -1167,3 +1167,16 @@ Ukończony
   - `analysis/analyzer.py`, `run_daily.py`, `config.py`, `tests/test_classic_patterns.py`, `output/*.json`.
 - Testy: 106/106 przechodzi (6 nowe legacy + 10 nowe lifecycle + 11 idempotent + 14 append + 34 lifecycle 10C + 31 lifecycle 10D + 20 lifecycle 10A).
 - `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione; `tests/test_classic_patterns.py` pozostał nietknięty; pipeline produkcyjny nie został ponownie uruchomiony.
+
+## 2026-11-30 — Etap 13F-8B.3: Automatyczna publikacji danych przez GitHub Actions
+
+- Zakres 13F-8B.3: wdrożenie bezpiecznej publikacji output/candle_patterns.json i output/candle_partials.json (oraz pozostałych pięciu plików frontendowych) przez GitHub Pages, bez commitowania dużych JSON-ów do historii Git.
+- `.github/workflows/daily.yml` — usunięto kroki `git add/commit/push` plików `output/`; dodano krok walidacji `scripts/validate_output.py` przed uploadem; dodano `actions/upload-artifact@v4` z artefaktem `market-data` (7 plików, retention-days: 7); uprawnienia zminimalizowane do `contents: read` + `actions: write`.
+- `.github/workflows/deploy.yml` — dodano trigger `workflow_run` dla `Daily Analysis` (typy: completed); dodano trigger `push` do `main` i `workflow_dispatch` z wyszukiwaniem najnowszego zakończonego sukcesem uruchomienia `daily.yml` przez GitHub Actions API (`gh api`); pobieranie artefaktu wyłącznie przez `actions/download-artifact@v4` z dokładnym `run-id`; warunek `if` na jobie blokuje deploy po nieudanym `workflow_run`; zastąpiono `cp output/*.json` explícitnym kopiowaniem siedmiu wymaganych plików; czyszczenie `frontend-react/dist/output` przed kopiowaniem; weryfikacja obecności i poprawności JSON wszystkich siedmiu plików; uprawnienia: `contents: read`, `actions: read`, `pages: write`, `id-token: write`.
+- `.github/workflows/commit_log.yml` — usunięto kroki `git add/commit/push` oraz upload artefaktu `decisions-log`; workflow pozostaje jako ręczne wyzwolenie `run_daily.py` bez efektów ubocznych w Git; uprawnienia: `contents: read`, `actions: write`.
+- `scripts/validate_output.py` (nowy) — walidator siedmiu plików frontendowych: obecność, poprawność składni JSON, 11 instrumentów (z config.SYMBOLS), interwały 1H/4H/1D, brak timestampów z przyszłości, dozwolone statusy formacji, brak duplikatów `id` w `candle_patterns.json`; puste detekcje są dozwolone; nie wykrywa danych syntetycznych (brak wiarygodnego kryterium wyłącznie na podstawie struktury JSON); zwraca kod 0 przy sukcesie, 1 przy błędzie; nie modyfikuje żadnych plików.
+- Retencja artefaktu: 7 dni (dostępny do ręcznego redeployu).
+- `concurrency.group: pages` w `deploy.yml` zapobiega równoległym deployom.
+- Nie uruchomiono `run_daily.py`; nie zmieniono żadnych plików `output/*.json`; nie zmodyfikowano silnika Python ani frontendu.
+- Ograniczenie: brak wykrycia danych syntetycznych wyłącznie na podstawie struktury JSON (wymagałaby wiedzy o logice `run_daily.py` i źródłach OHLC).
+- Zmienione pliki: `.github/workflows/daily.yml`, `.github/workflows/deploy.yml`, `.github/workflows/commit_log.yml`, `scripts/validate_output.py`, `docs/PROGRESS.md`.

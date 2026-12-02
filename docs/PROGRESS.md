@@ -1213,3 +1213,14 @@ Ukończony
 - Build Vite: nie mógł zostać uruchomiony (brak `node_modules`, instrukcja zabrania instalowania pakietów).
 - `git diff --check` czysty (brak problemów ze spacjami/tabulatorami).
 - Zmienione pliki: `frontend-react/src/components/workspace/MainWorkspace.jsx`, `frontend-react/src/utils/market.js`, `frontend-react/tests/market.test.js`, `docs/PROGRESS.md`.
+
+## 2026-12-02 — ETAP 15A.2.3: naprawa deploy GitHub Pages (błąd kroku 6 w deploy.yml)
+
+- Przyczyna awarii: w kroku "Znajdź najnowsze udane uruchomienie daily.yml" w `.github/workflows/deploy.yml` adres URL do `gh api` był rozdzielony na dwie niecytowane linie zawierające `?branch=main&status=completed&per_page=100`. Bash interpretował `&` jako operatory uruchamiania procesów w tle, przez co `gh api` nie otrzymywał poprawnego URL-a, a flaga `--jq` była traktowana jako osobna komenda. Komunikat błędu: `--jq: command not found` i `accepts 1 arg(s), received 2`.
+- Poprawka: cały adres URL ujęty w cudzysłów jako pojedynczy argument do `gh api`:
+  `gh api "repos/${{ github.repository }}/actions/workflows/daily.yml/runs?branch=main&status=completed&per_page=100" --jq '.workflow_runs[] | select(.conclusion=="success") | .run_id' | head -1`
+- Zachowano istniejący sposób wyboru najnowszego udanego uruchomienia (filtrowanie po `conclusion=="success"`, `head -1`).
+- Obsługa pustego RUN_ID już istnieje (komunikat błędu + `exit 1`).
+- Nie zmieniono `daily.yml`, nie zmieniono konfiguracji GitHub Pages, nie zmieniono kodu React ani Python.
+- Nie zmieniono plików `output/*.json`; nie uruchomiono `run_daily.py`.
+- Zmienione pliki: `.github/workflows/deploy.yml`, `docs/PROGRESS.md`.

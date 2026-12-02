@@ -48,8 +48,8 @@ jobs:
         if: github.event_name != 'workflow_run'
         id: find_run
         run: |
-          RUN_ID=$(gh api repos/${{ github.repository }}/actions/workflows/daily.yml/runs \
-            ?branch=main&status=completed&per_page=100 \
+          RUN_ID=$(gh api \
+            "repos/${{ github.repository }}/actions/workflows/daily.yml/runs?branch=main&status=completed&per_page=100" \
             --jq '.workflow_runs[] | select(.conclusion=="success") | .run_id' | head -1)
           if [ -z "$RUN_ID" ]; then
             echo "BŁĄD: brak zakończonego sukcesem uruchomienia daily.yml na main"

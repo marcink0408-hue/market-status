@@ -240,18 +240,17 @@ def make_decision(
             reasons.append(f"Swieca: {c['name']} (potwierdzenie)")
         elif c and c.get("direction") == direction:
             reasons.append(f"Swieca: {c['name']} (slabsza)")
-        daily_align = 0
-        context_align = daily_align if daily_analysis is None and hourly_analysis is None else 0
-        base_conf = _confidence(has_harm, has_candle, h, c, contradiction, context_align)
-        mtf_adj, mtf_relations = _mtf_adjustment_for_side("LONG" if is_long else "SHORT", daily_analysis, hourly_analysis)
-        conf = int(min(max(round(base_conf + mtf_adj), 0), 100))
+        # B3: H4 podejmuje decyzję kierunkową wyłącznie na podstawie danych 4H (OHLC + formacje).
+        # D1 i H1 wpływają wyłącznie na readiness (gotowość setupu), nie na confidence decyzji 4H.
+        base_conf = _confidence(has_harm, has_candle, h, c, contradiction, 0)
+        conf = base_conf
         pillars = sum([has_harm, has_candle])
         min_conf = _min_conf_for_combo(has_harm, has_candle)
         return {
             "pillars": pillars, "conf": conf, "base_conf": base_conf, "min_conf": min_conf, "reasons": reasons,
             "h": h, "c": c, "has_renko": False, "has_harm": has_harm, "has_candle": has_candle,
-            "contradiction": contradiction, "daily_align": daily_align,
-            "mtf_adjustment": mtf_adj, "mtf_relations": mtf_relations,
+            "contradiction": contradiction, "daily_align": 0,
+            "mtf_adjustment": 0.0, "mtf_relations": {},
         }
 
     long_s = eval_side(True, daily_analysis, hourly_analysis)

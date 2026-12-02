@@ -51,8 +51,8 @@ def score_context_1d(bias: str | None, side: str) -> int:
         return 0
     if bias == side:
         return READINESS_WEIGHTS["context_1d"]
-    if bias == "neutral":
-        return 10
+    # B3: brak sprzeczności (neutral) nie jest traktowane jako pozytywne potwierdzenie.
+    # Kontekst 1D przyznaje punkty tylko przy zgodności z ocenianą stroną.
     return 0
 
 

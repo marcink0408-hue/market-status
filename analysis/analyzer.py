@@ -369,10 +369,11 @@ def analyze_symbol(symbol_key: str) -> dict:
 
     tf4 = result["timeframes"].get("4H")
     if tf4 and "error" not in tf4:
+        # B3: H4 podejmuje decyzję kierunkową wyłącznie na podstawie danych 4H.
+        # D1 i H1 nie wpływają na confidence decyzji 4H — oddziaływują tylko na readiness.
         dec = make_decision(
             data.get("4H"), tf4.get("renko") or {}, tf4.get("harmonics") or [],
-            tf4.get("candles") or [], daily_analysis=decisions.get("1D"),
-            hourly_analysis=decisions.get("1H"), timeframe="4H",
+            tf4.get("candles") or [], timeframe="4H",
         )
         if dec.get("levels_timeframe") == "1H" and decisions.get("1H"):
             hourly = decisions["1H"]
@@ -565,7 +566,8 @@ def analyze_symbol(symbol_key: str) -> dict:
                            "note": "Kontekst 1D: " + str((decisions.get("1D") or {}).get("decision", "BRAK"))},
             "structure_4h": {
                 "harmonic_active": harmonic_active,
-                "direction_match": True,
+                # B3: direction_match musi odzwierciedlać czy kierunek H4 jest zgodny z ocenianą stroną.
+                "direction_match": dec.get("decision") == "LONG",
                 "note": "Harmoniczna aktywna: " + str(harmonic_active),
             },
             "sr_position": sr_position_long,
@@ -581,7 +583,8 @@ def analyze_symbol(symbol_key: str) -> dict:
                            "note": "Kontekst 1D: " + str((decisions.get("1D") or {}).get("decision", "BRAK"))},
             "structure_4h": {
                 "harmonic_active": harmonic_active,
-                "direction_match": True,
+                # B3: direction_match musi odzwierciedlać czy kierunek H4 jest zgodny z ocenianą stroną.
+                "direction_match": dec.get("decision") == "SHORT",
                 "note": "Harmoniczna aktywna: " + str(harmonic_active),
             },
             "sr_position": sr_position_short,

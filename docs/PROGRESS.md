@@ -1560,3 +1560,59 @@ Jedno źródło prawdy dla poziomów S/R: analiza 1D. Poziomy są widoczne na wy
 - Nie można uruchomić testów bez pandas/pytest w tym środowisku.
 - Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
 - `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+
+## 2026-12-02 — ETAP B3 — Spójność D1 / H4 / H1
+
+### Zakres zmiany
+Ujednolicenie przekazywania informacji z D1, H4 i H1 do modelu gotowości (readiness) oraz rozdzielenie ról interwałów w głównej decyzji.
+
+### Zasady decyzyjne (B3)
+1. **D1 — kontekst**: określa dominujący kierunek rynku i S/R, nie generuje sygnału wejścia. Zgodność z D1 wzmacnia gotowość, sprzeczność obniża ją. Brak sprzeczności (neutral) nie jest traktowane jako pozytywne potwierdzenie (0 pkt).
+2. **H4 — główna struktura setupu**: określa kierunek LONG/SHORT, wykorzystuje formacje klasyczne i harmoniczne, poziomy S/R pochodzą wyłącznie z D1. Decyzja H4 podejmowana wyłącznie na podstawie danych 4H — D1 i H1 nie wpływają na confidence decyzji 4H.
+3. **H1 — potwierdzenie i trigger**: potwierdza kierunek H4 na zamkniętej świecy. Brak triggera H1 = brak potwierdzonego wejścia.
+
+### Zmiany w kodzie
+
+1. **`analysis/readiness.py`**:
+   - `score_context_1d("neutral", side)` zwraca 0 zamiast 10 — brak sprzeczności nie jest pozytywnym potwierdzeniem (B3 pkt 3).
+
+2. **`analysis/decision.py`**:
+   - Usunięta korekta MTF (_mtf_adjustment_for_side) z confidence decyzji 4H w `make_decision`. D1 i H1 wpływają wyłącznie na readiness, nie na decyzję kierunkową H4.
+   - `conf = base_conf` (bez dodawania `mtf_adj`), `mtf_adjustment = 0.0`, `mtf_relations = {}`, `daily_align = 0`.
+
+3. **`analysis/analyzer.py`**:
+   - Usunięte `daily_analysis`/`hourly_analysis` z wywołania `make_decision` dla interwału 4H — H4 podejmuje decyzję niezależnie.
+   - `structure_4h.direction_match` jest teraz zależne od strony: `dec.get("decision") == "LONG"` dla LONG, `dec.get("decision") == "SHORT"` dla SHORT (było hardcoded `True`).
+
+4. **`tests/test_b3_multi_timeframe_consistency.py`** (nowy):
+   - 44 testy modelu decyzyjnego D1/H4/H1 bez zależności od pandas.
+   - Pokrywa: pełne zgodne setupy LONG/SHORT, D1 przeciwne do H4, H1 przeciwne do H4, brak danych D1/H4/H1, brak triggera H1, brak potwierdzenia na zamkniętej świece, brak wymuszania kierunku, rozdzielenie setupu od wejścia, RR < 1.5, brak wpływu Renko, setup_status AKTYWNY/BRAK SETUPU.
+
+### Nie zmienione
+- `frontend/index.html` — nienaruszony
+- `app.py` — nienaruszony
+- `analysis/` — detektory A2, A3, filtry A4 nienaruszone; Renko nie przywrócone do logiki decyzyjnej
+- `config.py` — wagi i progi gotowości bez zmian (MIN_RR = 1.5)
+- `run_daily.py` — nienaruszony
+- `.github/workflows/` — nienaruszone
+- `tests/test_classic_patterns.py` — nie modyfikowane
+- `tests/test_readiness.py` — nie modyfikowane (2 testy testują stare zachowanie neutral=10, zmienione celowo w B3)
+
+### Wyniki testów
+- 44/44 testy `tests/test_b3_multi_timeframe_consistency.py` — OK (uruchomione lokalnie, unittest, bez pandas)
+- 43/45 testy `tests/test_readiness.py` — OK (2 failures: `test_context_1d_neutral` i `test_evaluate_side_partial` testują stare zachowanie neutral=10, zmienione celowo w B3)
+- Testy wymagające pandas (test_decision_mtf, test_entry_sl_tp_rr, itp.) — nie uruchomione (brak pandas w środowisku)
+
+### Zmienione pliki
+- `analysis/readiness.py` — score_context_1d neutral → 0
+- `analysis/decision.py` — usunięta korekta MTF z confidence 4H
+- `analysis/analyzer.py` — direction_match zależne od strony, brak MTF w wywołaniu 4H
+- `tests/test_b3_multi_timeframe_consistency.py` — nowy plik z 44 testami
+- `docs/PROGRESS.md` — ten wpis
+
+### Ograniczenia
+- Nie można uruchomić testów wymagających pandas (brak pandas w środowisku)
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance)
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych
+- Wpływ zmian na `make_decision` dla 1H/1D nie został przetestowany (wymaga pandas)

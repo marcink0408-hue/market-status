@@ -387,6 +387,23 @@ Czekam na komende do Etapu 10C.
 - `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; silnika Python i frontendu nie modyfikowano.
 - Zmienione pliki: `tests/test_readiness.py`, `docs/PROGRESS.md`.
 
+## 2026-12-02 — Etap C1: Walidacja i poprawność ENTRY / SL / TP / RR
+
+- Zakres C1: zapewnienie spójnych i wiarygodnych poziomów transakcyjnych (Entry, SL, TP, RR) dla sygnałów LONG/SHORT.
+- Zmiany w `analysis/readiness.py`:
+  1. `_validate_levels` — waliduje teraz RR >= MIN_RR (1.5) zamiast tylko RR > 0. Zwraca dodatkowo obliczone RR jako czwartą wartość krotki.
+  2. `_check_blockers` — waliduje RR na podstawie obliczonego RR (z Entry/SL/TP), a nie wartości przekazanej z zewnątrz (`side_eval["rr"]`). Dodano blokadę "Brak poziomu wyzwalacza 1H" gdy trigger jest potwierdzony (confirmed=True) ale trigger_level jest None.
+  3. `calculate_readiness` — zaktualizowane wywołania `_validate_levels` i `_check_blockers` do nowych sygnatur.
+- Reguły C1 zachowane: Entry z triggera H1, SL z poziomów S/R D1 z buforem 0.25 ATR, TP z najbliższej przeciwnej strefy S/R D1, RR = zysk/ryzyko >= 1.5, Renko wyłączone, brak triggera → entry_allowed=False, brak wejścia ≠ wygaśnięcie setupu.
+- Implementacja produkcyjna `analysis/analyzer.py` (calculate_sl, calculate_tp, calculate_rr, fallback_tp_from_levels) nie zmieniona — już zgodna z C1.
+- `config.py` nie zmienione (MIN_RR = 1.5, INVALIDATION_BUFFER_ATR_MULT = 0.25).
+- Zasady D1/H4/H1 z B3 i źródło S/R z B2 nie zmienione.
+- Nowe testy: `tests/test_c1_trade_levels.py` — 21 testy pokrywające: poprawne LONG/SHORT, SL/TP po niewłaściwej stronie, RR=1.5, RR<1.5, ryzyko=0, brak Entry/SL/TP, NaN/inf, brak triggera H1, trigger z niezakończonej świecy, trigger przeciwny do H4, brak stref D1, brak wpływu Renko, setup oczekujący, zgodność wyświetlanego RR.
+- Zmieniony test: `tests/test_readiness.py` — `test_rr_below_min_blocks_entry` zaktualizowany (target=104.0) aby testować obliczone RR < 1.5, a nie tylko przekazane rr_val.
+- Wyniki testów: 110/110 przechodzi (89 regresyjne + 21 nowe C1), zero regresji.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; nie instalowano zależności.
+- Zmienione pliki: `analysis/readiness.py`, `tests/test_readiness.py`, `tests/test_c1_trade_levels.py`, `docs/PROGRESS.md`.
+
 ## 2026-12-02 — Etap 15A.3.4: Naprawa agregacji formacji klasycznych (15A.3.4)
 
 - Przyczyna błędu potwierdzona:

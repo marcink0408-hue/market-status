@@ -300,6 +300,7 @@ class CalculateReadinessTests(unittest.TestCase):
 
     def test_rr_below_min_blocks_entry(self):
         data = self._full_side_data(rr_val=1.0)
+        data["rr"]["target"] = 104.0
         result = calculate_readiness(
             "gold", "4H", data, None,
             100.0, 1.0, True, False, False, False, False,

@@ -86,6 +86,10 @@ CLASSIC_FLAG_MIN_CONSOLIDATION_BARS = 4
 CLASSIC_FLAG_MAX_CONSOLIDATION_BARS = 20
 # Maksymalna liczba formacji prezentowanych na symbol/interwał.
 CLASSIC_MAX_PATTERNS_PER_TF = 5
+# Tolerancja geometryczna dla prostokąta (Rectangle) w wielokrotnościach ATR.
+CLASSIC_RECTANGLE_TOLERANCE_ATR_MULT = 0.3
+# Minimalna liczba dotknięć każdej granicy prostokąta (minimum 2 haute + 2 basse).
+CLASSIC_RECTANGLE_MIN_TOUCHES = 2
 # Limit historii (liczba świec) branych pod uwagę przy detekcji.
 CLASSIC_HISTORY_BARS = 500
 # Liczba świec wstecz sprawdzanych przy aktualizacji istniejących formacji.

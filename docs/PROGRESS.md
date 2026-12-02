@@ -1117,6 +1117,70 @@ Ukończony
 ### Nierozwiązane ograniczenia
 - Brak rzeczywistych danych rynkowych w `output/` (wymaga uruchomienia `run_daily.py` z dostępem do sieci/yfinance).
 
+## ETAP A2 — Poprawa detekcji formacji klasycznych (ukończony)
+
+### Zakres zmiany
+Naprawa i rozszerzenie detektorów formacji klasycznych w `analysis/classic_patterns.py` oraz dodanie detektora Rectangle (prostokąt). Celem było wykrywanie wszystkich obsługiwanych formacji klasycznych (nie tylko podwójnych szczytów), sprawiedliwy limit 5 formacji na symbol/interwał oraz eliminacja duplikatów geometrycznych.
+
+### Przyczyny i zmiany
+
+1. **Tolerancja NaN → 0 (krytyczne)** — `_safe_tol()` zastępuje bezpośrednie odwołanie `atr[i_now]` które mogło zwrócić `NaN` (wtedy `tol = 0.0`, odrzucające niemal wszystkie formacje). Nowa funkcja zwraca bezpieczną wartość domyślną (1.0) gdy ATR jest NaN, inf, <= 0 lub indeks poza zakresem.
+
+2. **Double Top / Double Bottom** — dodano wymóg poprzedniego trendu (wzrostowy dla double_top, spadkowy dla double_bottom) przez `_prior_trend_dir()`. Neckline musi być wyraźnie poza poziomem szczytów/dołków (co najmniej 1×ATR odległość). Powoduje to odrzucenie przypadkowych podobnych poziomów bez trendu precedującego.
+
+3. **Head and Shoulders / Inverse H&S** — sprawdzane są **wszystkie trójki pivotów**, nie tylko ostatnie 3. Dodano wymóg, że głowa musi być wyraźnie wyższa/niższa niż ramiona (co najmniej 0.5×ATR). Ramiona muszą być na podobnym poziomie (w tolerancji ATR).
+
+4. **Triangle / Wedge / Channel** — sprawdzane są **wszystkie pary pivotów** z ostatnich 6 pivotów każdej strony (nie tylko ostatnie 2-3). Poprawiona logika zbieżności i równoległości. Kanał wymaga, by wszystkie historyczne pivots mieściły się w kanale (porównanie z wartością linii trendu w danym indeksie, nie z aktualnym poziomem).
+
+5. **Flag / Pennant** — dodano sprawdzenie, że nachylenie konsolidacji jest przeciwne lub neutralne względem impulsu. Konsolidacja ograniczona do maks. 3×ATR szerokości.
+
+6. **Rectangle (prostokąt) — nowy detektor** — grupowanie pivotów w poziomy oporu i wsparcia (w ramach tolerancji `CLASSIC_RECTANGLE_TOLERANCE_ATR_MULT = 0.3 × ATR`), wymagane minimum `CLASSIC_RECTANGLE_MIN_TOUCHES = 2` dotknięć każdej granicy, cena ostatnia wewnątrz prostokąta, minimalna wysokość ≥ 1×ATR. Kierunek neutralny.
+
+7. **Sprawiedliwy limit 5 formacji** — zamiast obcinać listę do pierwszych 5 (co faworyzowało double_top jako pierwszy w kolejce), sloty rozdzielane są **round-robin między typami** formacji. Każdy typ otrzymuje co najmniej 1 slot, reszta rozdzielana po kolei.
+
+8. **Deduplikacja geometryczna** — patterny o tej samej geometrii (prawie identyczne punkty zwrotne w ramach 2×ATR i 2 indeksy świec) są scalane w jeden rekord, niezależnie od typu. Zachowywany jest ten z wyższym statusem.
+
+9. **Frontend** — `ClassicPatterns.jsx` obsługuje nowy typ `rectangle` (etykieta „Prostokąt”).
+
+### Nie zmieniono
+- `frontend/index.html`, `app.py`, `analysis/` (poza `classic_patterns.py`), `data/`, `config.py` (poza nowymi parametrami rectangle), `run_daily.py`, `.github/workflows/`, format JSON, kontrakty frontendu, Entry/SL/TP/RR, readiness, LONG/SHORT, Renko, S/R, harmoniczne, formacje świecowe.
+
+### Zmienione pliki
+- `analysis/classic_patterns.py` — `_safe_tol()`, `_prior_trend_dir()`, naprawa `_detect_double_top_bottom`, `_detect_head_and_shoulders`, `_detect_triangle`, `_detect_wedge`, `_detect_flag_pennant`, `_detect_channel`, nowy `_detect_rectangle`, fair-limit round-robin, deduplikacja geometryczna.
+- `config.py` — nowe parametry: `CLASSIC_RECTANGLE_TOLERANCE_ATR_MULT = 0.3`, `CLASSIC_RECTANGLE_MIN_TOUCHES = 2`.
+- `frontend-react/src/components/details/ClassicPatterns.jsx` — obsługa typu `rectangle`.
+- `tests/test_classic_patterns_a2.py` — nowe testy: pozytywne i negatywne dla każdego typu, brak duplikatów, współistnienie typów, sprawiedliwy limit.
+
+### Wyniki weryfikacji
+- `python3 -m py_compile analysis/classic_patterns.py` — OK
+- `python3 -m py_compile config.py` — OK
+- `python3 -m py_compile tests/test_classic_patterns_a2.py` — OK
+- `git diff --check` — czysty
+- Testy Pythona — **nie uruchomione** (brak działającego interpretera Python z pandas/numpy w tym środowisku; kod syntaktycznie poprawny, ale nie wykonany przez interpretera).
+- Nie uruchomiono `run_daily.py`. Nie wygenerowano danych produkcyjnych.
+
+### Drzewo etapów 11G–12E, 13B–13F-8A.2, A2
+11G — ukończony (naprawa podsumowania setupu i blokad)
+11H — ukończony (ograniczenie i poprawka rysowania stref S/R w PriceChart.jsx)
+11I — ukończony (ujednolicenie prezentacji zgodności interwałów w SetupSummary.jsx i TimeframeAlignment.jsx)
+11J — ukończony (propagacja poziomów Entry/SL/TP z 4H na 1H i 1D w getChartPayload())
+11K — ukończony (uzasadnienie sygnału na podstawie rzeczywistych danych)
+11L — ukończony (formacje liniowe i cenowe)
+11M — ukończony (dynamiczne rysowanie formacji podczas ich powstawania)
+11N — ukończony (integracja markerów formacji świecowych + korekta deduplikacji)
+12A — ukończony (walidacja integracji frontendu i danych)
+12A.1 — ukończony (wyjaśnienie rozbieżności danych: Entry/SL/TP źródło 4H, geometria harmoniczna)
+12A.2 — ukończony (plan naprawy źródeł danych)
+12A.3 — ukończony (naprawa źródeł Entry/SL/TP i ujednolicenie geometrii harmonicznych)
+12D.2 — ukończony (test rzeczywistego przepływu analyzera + źródło poziomów 4H)
+12E — ukończony (naprawa błędów classic patterns)
+13B — ukończony (opis ostatniej zamkniętej świecy)
+13D — ukończony (predykcja brakującej świecy, potwierdzenia i unieważnienia niepełnych formacji)
+13F-7 — ukończony (integracja 33 formacji świecowych z frontendem)
+13F-8A.2 — ukończony (rozdzielenie FORMING i CONFIRMED w candle_patterns.json)
+13F-8A.2 (naprawa) — ukończony (usunięcie syntetycznego candle_patterns.json z publikacji)
+A2 — ukończony (poprawa detekcji formacji klasycznych + Rectangle)
+
 
 
 ## 2026-11-30 — Etap 13F-8A.3: przywrócenie append_classic_patterns

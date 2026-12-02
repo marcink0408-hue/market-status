@@ -430,8 +430,9 @@ def analyze_symbol(symbol_key: str) -> dict:
                 "closed_at": frame_decision.get("closed_at"),
                 "signal_close_reason": frame_decision.get("signal_close_reason"),
             })
-        daily_r = (result["timeframes"].get("Daily") or {}).get("renko") or {}
-        result["daily_context"] = {"up": "wzrostowy", "down": "spadkowy"}.get(daily_r.get("direction"), "neutralny")
+        daily_dec = decisions.get("1D") or {}
+        daily_bias = daily_dec.get("decision", "BRAK")
+        result["daily_context"] = {"LONG": "wzrostowy", "SHORT": "spadkowy"}.get(daily_bias, "neutralny")
 
         # --- entry_readiness: model gotowości + cykl życia setupu ---
         import pandas as _pd
@@ -453,12 +454,8 @@ def analyze_symbol(symbol_key: str) -> dict:
             except Exception:
                 data_fresh = False
 
-        renko = tf4.get("renko") or {}
         harmonics = tf4.get("harmonics") or []
         harmonic_active = any(h.get("lifecycle") in ("forming", "active") for h in harmonics)
-        renko_dir = renko.get("direction", "unknown")
-        renko_aligned_long = bool(renko.get("local_low") or (renko.get("last_reversal") and renko_dir == "up"))
-        renko_aligned_short = bool(renko.get("local_high") or (renko.get("last_reversal") and renko_dir == "down"))
 
         sr_zones = tf4.get("sr_zones") or []
         sr_position_long = {"price_in_zone": False, "zone_distance_atr": None, "zone_type": None, "note": ""}
@@ -559,10 +556,9 @@ def analyze_symbol(symbol_key: str) -> dict:
             "context_1d": {"bias": (decisions.get("1D") or {}).get("decision", "BRAK"),
                            "note": "Kontekst 1D: " + str((decisions.get("1D") or {}).get("decision", "BRAK"))},
             "structure_4h": {
-                "renko_aligned": renko_aligned_long,
                 "harmonic_active": harmonic_active,
                 "direction_match": True,
-                "note": "Renko: " + str(renko_dir) + ", harmoniczna aktywna: " + str(harmonic_active),
+                "note": "Harmoniczna aktywna: " + str(harmonic_active),
             },
             "sr_position": sr_position_long,
             "trigger": {"confirmed": trigger_confirmed_long, "trigger_level": trigger_level_long,
@@ -576,10 +572,9 @@ def analyze_symbol(symbol_key: str) -> dict:
             "context_1d": {"bias": (decisions.get("1D") or {}).get("decision", "BRAK"),
                            "note": "Kontekst 1D: " + str((decisions.get("1D") or {}).get("decision", "BRAK"))},
             "structure_4h": {
-                "renko_aligned": renko_aligned_short,
                 "harmonic_active": harmonic_active,
                 "direction_match": True,
-                "note": "Renko: " + str(renko_dir) + ", harmoniczna aktywna: " + str(harmonic_active),
+                "note": "Harmoniczna aktywna: " + str(harmonic_active),
             },
             "sr_position": sr_position_short,
             "trigger": {"confirmed": trigger_confirmed_short, "trigger_level": trigger_level_short,

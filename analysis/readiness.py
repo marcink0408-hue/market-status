@@ -56,14 +56,11 @@ def score_context_1d(bias: str | None, side: str) -> int:
     return 0
 
 
-def score_structure_4h(renko_aligned: bool, harmonic_active: bool, direction_match: bool) -> int:
+def score_structure_4h(harmonic_active: bool, direction_match: bool) -> int:
     if not direction_match:
         return 0
-    matches = sum([bool(renko_aligned), bool(harmonic_active)])
-    if matches >= 2:
+    if bool(harmonic_active):
         return READINESS_WEIGHTS["structure_4h"]
-    if matches == 1:
-        return 12
     return 0
 
 
@@ -116,7 +113,6 @@ def evaluate_side(
 
     c_pts = score_context_1d(ctx.get("bias"), side)
     s_pts = score_structure_4h(
-        struct.get("renko_aligned", False),
         struct.get("harmonic_active", False),
         struct.get("direction_match", False),
     )

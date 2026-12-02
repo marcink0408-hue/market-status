@@ -1430,3 +1430,55 @@ Filtr ogranicza wyłącznie prezentację (renderowanie list, markerów, licznik�
 ### Nie zmieniono
 - `frontend/index.html`, `app.py`, `analysis/` (poza déjà istniejącym filtrowaniem w `chart_data.py`), `data/`, `config.py`, `run_daily.py`, `.github/workflows/` — bez zmian.
 - `tests/test_classic_patterns.py` — nie modyfikowane.
+
+## ETAP B1 — Odłączenie Renko od silnika decyzyjnego (ukończony)
+
+### Zakres zmiany
+Renko nie może uczestniczyć w żadnym obliczeniu ani decyzji głównego sygnału. Wszystkie obliczenia (kierunek LONG/SHORT, readiness, wynik punktowy, status setupu, potwierdzenie i trigger, Entry/SL/TP/RR, blokady wejścia i unieważnienie setupu) oparte są wyłącznie na standardowych świecach OHLC i danych pochodnych z tych świec.
+
+### Gdzie Renko było podłączone do decyzji
+1. **`analysis/decision.py`** — `make_decision()`:
+   - `renko_long`/`renko_short` determine direction signals
+   - `_renko_leg_strength()` feeds into confidence
+   - `_confidence()` gave +30 points for Renko + leg strength points
+   - `_min_conf_for_combo()` lowered thresholds when Renko present
+   - `_levels()` let Renko `last_close` override entry price
+   - Renko in contradiction check, pillars count, reasons, `renko_signal`
+   - `daily_renko` affected `daily_align` (MTF adjustment)
+2. **`analysis/analyzer.py`** — `analyze_symbol()`:
+   - `renko_aligned_long/short` fed into `structure_4h` readiness scoring
+   - `daily_context` used Renko direction
+3. **`analysis/readiness.py`** — `score_structure_4h()`:
+   - `renko_aligned` was one of two factors for 25-point structure score
+
+### Co zostało odłączone
+- Usunięto funkcję `_renko_leg_strength()` z `analysis/decision.py`
+- `_levels()` nie przyjmuje już parametru `renko` i nie nadpisuje entry ceną z Renko
+- `_confidence()` nie przyjmuje już `has_renko` i `renko_leg`; nie przyznaje 30 pkt za Renko
+- `_min_conf_for_combo()` nie przyjmuje już `has_renko`; próg 55 tylko gdy harmonia + świeca
+- `make_decision()` nie przyjmuje już `daily_renko`; `renko_long`/`renko_short` usunięte; `daily_align` z Renko usunięte; `has_renko` zawsze `False`; `modules.renko` zawsze `False`; `renko_signal` zawsze `"brak"`
+- `score_structure_4h()` nie przyjmuje już `renko_aligned`; punktacja tylko z `harmonic_active`
+- `evaluate_side()` nie przekazuje `renko_aligned` do `score_structure_4h`
+- `analyze_symbol()` nie oblicza `renko_aligned_long/short`; `structure_4h` bez `renko_aligned`; `daily_context` z OHLC-based daily decision zamiast Renko direction
+
+### Co zachowane
+- `analysis/renko.py` — nienaruszone, Renko nadal obliczane i dostępne w `output/` (dla wykresów i prezentacji)
+- `analyze_tf()` nadal zwraca `"renko": rstat` w danych timeframe
+- `make_decision()` nadal przyjmuje parametr `renko: dict` (backward compat), ale go nie używa
+- Pliki Renko nie zostały usunięte; prezentacja Renko w frontendzie nienaruszona
+- 5-dniowa ważność setupu niezmieniona
+
+### Zmienione pliki
+- `analysis/decision.py` — Renko usunięte z wszystkich obliczeń decyzyjnych
+- `analysis/analyzer.py` — Renko usunięte z readiness i daily_context
+- `analysis/readiness.py` — `score_structure_4h` bez parametru `renko_aligned`
+- `tests/test_readiness.py` — zaktualizowane testy `score_structure_4h` i `evaluate_side`
+- `tests/test_b1_renko_decoupling.py` — nowy plik z 16 testami
+- `docs/PROGRESS.md` — ten wpis
+
+### Wyniki testów
+- 45/45 testów `tests/test_readiness.py` — OK (uruchomione lokalnie)
+- 16/16 testów `tests/test_b1_renko_decoupling.py` — OK (uruchomione lokalnie)
+- Testy wymagające pandas (test_decision_mtf, test_entry_sl_tp_rr, test_candles, inne) — nie uruchomione (brak pandas w środowisku), ale zmiany są syntaktycznie spójne i nie łamią importów modułów bez pandas
+- `tests/test_classic_patterns.py` — nie modyfikowane
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych

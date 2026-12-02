@@ -47,6 +47,8 @@ jobs:
       - name: Znajdź najnowsze udane uruchomienie daily.yml (push / dispatch)
         if: github.event_name != 'workflow_run'
         id: find_run
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           RUN_ID=$(gh api \
             "repos/${{ github.repository }}/actions/workflows/daily.yml/runs?branch=main&status=completed&per_page=100" \

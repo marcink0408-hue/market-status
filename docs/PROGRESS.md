@@ -1223,4 +1223,5 @@ Ukończony
 - Obsługa pustego RUN_ID już istnieje (komunikat błędu + `exit 1`).
 - Nie zmieniono `daily.yml`, nie zmieniono konfiguracji GitHub Pages, nie zmieniono kodu React ani Python.
 - Nie zmieniono plików `output/*.json`; nie uruchomiono `run_daily.py`.
+- Dodatkowa poprawka: dodano `env: GH_TOKEN: ${{ github.token }}` do kroku 6, ponieważ `gh api` wymagał uwierzytelnienia (błąd: "To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable").
 - Zmienione pliki: `.github/workflows/deploy.yml`, `docs/PROGRESS.md`.

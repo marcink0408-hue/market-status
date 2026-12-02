@@ -279,21 +279,48 @@ export function normalizeCandlePattern(record) {
   return r;
 }
 
-export function getCandlePatterns(data, symbol, timeframe) {
+// Wspólna funkcja filtrująca formacje świecowe starsze niż 5 dni.
+// referenceTimeSec — czas odniesienia w sekundach Unixa (UTC).
+// Zwraca true gdy rekord jest w oknie 5 dni lub ma niepoprawną/brak datę (nie odrzucamy poprawnych rekordów z powodu formatu).
+export function isPatternRecent(record, referenceTimeSec) {
+  if (!record || typeof record !== 'object') return false;
+  const detected = record.detected_at ? Date.parse(String(record.detected_at)) : NaN;
+  if (!Number.isFinite(detected)) {
+    // Fallback na pole 'time' (używane w status.json timeframes.candles)
+    const t = record.time ? Date.parse(String(record.time).replace(' ', 'T')) : NaN;
+    if (!Number.isFinite(t)) return true; // niepoprawna/pusta data — nie crashujemy, zachowujemy rekord
+    const detectedSec = Math.floor(t / 1000);
+    const cutoff = referenceTimeSec - 5 * 86400;
+    return detectedSec >= cutoff;
+  }
+  const detectedSec = Math.floor(detected / 1000);
+  const cutoff = referenceTimeSec - 5 * 86400;
+  return detectedSec >= cutoff;
+}
+
+export function getCandlePatterns(data, symbol, timeframe, referenceTimeSec = null) {
   if (!data || !data.symbols) return [];
   const symData = data.symbols[symbol];
   if (!symData) return [];
   const tfKey = timeframe === '1D' ? '1D' : timeframe;
   const patterns = Array.isArray(symData[tfKey]) ? symData[tfKey] : [];
-  // ETAP A1: świecowe formacje starsze niż 5 dni nie są prezentowane jako bieżące sygnały.
-  const nowSec = Math.floor(Date.now() / 1000);
-  const cutoff = nowSec - 5 * 86400;
+
+  // Czas odniesienia: dane własne gdy dostępne, fallback do Date.now().
+  let refSec = referenceTimeSec;
+  if (refSec == null) {
+    const detectedTimes = patterns
+      .map((p) => (p.detected_at ? Date.parse(String(p.detected_at)) : NaN))
+      .filter((t) => Number.isFinite(t));
+    if (detectedTimes.length) {
+      refSec = Math.floor(Math.max(...detectedTimes) / 1000);
+    } else {
+      refSec = Math.floor(Date.now() / 1000);
+    }
+  }
+  const cutoff = refSec - 5 * 86400;
+
   return patterns
-    .filter((record) => {
-      const detected = record.detected_at ? Date.parse(String(record.detected_at)) : NaN;
-      if (!Number.isFinite(detected)) return true;
-      return Math.floor(detected / 1000) >= cutoff;
-    })
+    .filter((record) => isPatternRecent(record, refSec))
     .map(normalizeCandlePattern);
 }
 
@@ -307,17 +334,26 @@ function patternTimeSec(record) {
   return Number.isFinite(t) ? Math.floor(t / 1000) : null;
 }
 
-export function candlePatternMarkersFromPatterns(candlePatterns, symbol, timeframe, chartTimes) {
+export function candlePatternMarkersFromPatterns(candlePatterns, symbol, timeframe, chartTimes, referenceTimeSec = null) {
   const symbolKey = String(symbol || '').toLowerCase();
   const tfKey = timeframe === '1D' ? '1D' : timeframe;
   const symData = candlePatterns?.symbols?.[symbolKey];
   if (!symData || !Array.isArray(symData[tfKey])) return [];
+
+  // Czas odniesienia: najnowszy czas ze świec wykresu lub fallback do Date.now().
+  let refSec = referenceTimeSec;
+  if (refSec == null) {
+    const timesArray = Array.isArray(chartTimes) ? chartTimes : [...(chartTimes || [])];
+    refSec = timesArray.length ? Math.max(...timesArray) : Math.floor(Date.now() / 1000);
+  }
 
   // Grupuj po pattern_id, wybierz najnowsze wykrycie per rodzina (po detected_at, potem czasie świecy)
   const byFamily = new Map();
   symData[tfKey].forEach((record) => {
     if (!record || record.pattern_id == null) return;
     if (DELEGATED_PATTERN_IDS.has(String(record.pattern_id))) return;
+    // Filtruj formacje starsze niż 5 dni (wspólna funkcja)
+    if (!isPatternRecent(record, refSec)) return;
     const tSec = patternTimeSec(record);
     if (tSec === null) return;
     if (!(chartTimes instanceof Set) || !chartTimes.has(tSec)) return;

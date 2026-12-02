@@ -82,8 +82,11 @@ export default function PriceChart({ payload, candlePartials, candlePatterns }) 
 
     // Scal markery wszystkich źródeł w jednej tablicy — pojedyncze setMarkers
     const candleTimes = new Set(payload.candles.map((c) => c.time));
+    const latestCandleTime = payload.candles.length
+      ? Math.max(...payload.candles.map((c) => c.time))
+      : Math.floor(Date.now() / 1000);
     const prediction = candlePredictionMarkers(candlePartials, payload.symbol, payload.timeframe, candleTimes);
-    const patternMarkers = candlePatternMarkersFromPatterns(candlePatterns, payload.symbol, payload.timeframe, candleTimes);
+    const patternMarkers = candlePatternMarkersFromPatterns(candlePatterns, payload.symbol, payload.timeframe, candleTimes, latestCandleTime);
     const allMarkers = [...chartMarkers(payload), ...prediction.markers, ...patternMarkers];
     if (prediction.missingElement) {
       allMarkers.push(prediction.missingElement);

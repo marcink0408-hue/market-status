@@ -1387,3 +1387,46 @@ Wprowadzenie obowiązującej reguły 5-dniowej ważności setupu od momentu akty
 
 - Nie można uruchomić testów bez pandas/pytest w tym środowisku.
 - Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+
+## ETAP A4 — Aktualność formacji świecowych (ukończony)
+
+### Zakres zmiany
+Usunięcie z prezentacji historycznych formacji świecowych starszych niż 5 dni, licząc od czasu ich wystąpienia. Filtr stosowany spójnie we wszystkich miejscach prezentacji: listy formacji, markery na wykresach, liczniki i panele szczegółowe. Dane źródłowe w JSON nie są modyfikowane.
+
+### Zmienione pliki
+- `frontend-react/src/utils/market.js`:
+  - Nowa wspólna funkcja `isPatternRecent(record, referenceTimeSec)` — centralny filtr 5-dniowy. Obsługa pól `detected_at` i `time`, różne formaty dat i stref czasowe. Niepoprawna/brak daty → rekord zachowywany, bez wyjątku.
+  - `getCandlePatterns(data, symbol, timeframe, referenceTimeSec?)` — używa `isPatternRecent`; czas odniesienia z danych własnych (najnowsze `detected_at`) z fallbackem na `Date.now()`.
+  - `candlePatternMarkersFromPatterns(candlePatterns, symbol, timeframe, chartTimes, referenceTimeSec?)` — dodany filtr 5-dniowy; czas odniesienia z najnowszego czasu świecy na wykresie.
+- `frontend-react/src/components/chart/PriceChart.jsx` — przekazuje `latestCandleTime` (max czasu świec z `payload.candles`) jako `referenceTimeSec` do `candlePatternMarkersFromPatterns`.
+- `frontend-react/src/components/details/LatestCandles.jsx` — importuje `isPatternRecent`; filtruje formacje starsze niż 5 dni przed sortowaniem i limitem; czas odniesienia z `instrument.last_bar_time` lub `instrument.updated`, fallback na `Date.now()`.
+- `tests/test_a4_candle_recency.py` — nowy plik testowy, 20 testów (std library tylko, bez pandas).
+- `docs/PROGRESS.md` — ten wpis.
+
+### Miejsca zastosowania filtra 5 dni
+1. `getCandlePatterns` — lista formacji świecowych w `CandlePatterns.jsx` (panel szczegółów instrumentu).
+2. `candlePatternMarkersFromPatterns` — markery formacji świecowe na wykresie (`PriceChart.jsx`).
+3. `LatestCandles.jsx` — lista najnowszych formacji świecowych (panel szczegółów).
+4. `getChartPayload` w `market.js` — już filtruje klasyczne formacje starsze niż 5 dni (ETAP A1, niezmienione).
+5. `build_chart_payload` w `analysis/chart_data.py` — już filtruje markery formacji świecowych starsze niż 5 dni (ETAP A1, niezmienione).
+6. `candlePatternMarkers` w `frontend/index.html` — już filtruje formacje starsze niż 5 dni (ETAP A1, niezmienione).
+
+### Sposób obliczania liczników po filtracji
+Liczniki (np. liczba rodzin w nagłówku `CandlePatterns.jsx`, liczba wykryć w rodzinie) liczone są po przefiltrowaniu tablicy przez `isPatternRecent`. Oznacza to, że formacje starsze niż 5 dni nie są liczone w żadnym zestawieniu.
+
+### Potwierdzenie zachowania danych historycznych
+Filtr ogranicza wyłącznie prezentację (renderowanie list, markerów, liczników). Dane źródłowe w `output/status.json` i `output/ohlc.json` pozostają nienaruszone. Detektory w `analysis/` nie zostały zmienione. `tests/test_classic_patterns.py` nie modyfikowane.
+
+### Wyniki testów
+- 20/20 testów w `tests/test_a4_candle_recency.py` przechodzi (formacja młodsza niż 5 dni, granica 5 dni, starsza niż 5 dni, liczniki po filtracji, zgodność listy i markerów, różne formaty dat i stref czasowe, brak usuwania danych źródłowych, puste i niepoprawne daty bez awarii).
+- Testy nie wymagają pandas ani pytest (używają wyłącznie biblioteki standardowej).
+- JavaScriptowe testy w `frontend-react/tests/` nie mogły zostać uruchomione (brak Node.js w środowisku).
+
+### Ograniczenia
+- Nie można uruchomić testów JavaScriptowych (brak Node.js/npm).
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+### Nie zmieniono
+- `frontend/index.html`, `app.py`, `analysis/` (poza déjà istniejącym filtrowaniem w `chart_data.py`), `data/`, `config.py`, `run_daily.py`, `.github/workflows/` — bez zmian.
+- `tests/test_classic_patterns.py` — nie modyfikowane.

@@ -89,12 +89,16 @@ function candlePatternMarkers(statusData, symbol, timeframe, times) {
 
   const markers = [];
   const seenKeys = new Set();
+  // ETAP A1: formacje świecowe starsze niż 5 dni nie są prezentowane na wykresie.
+  const lastTime = times.size ? Math.max(...times) : 0;
+  const cutoff = lastTime ? lastTime - 5 * 86400 : 0;
 
   patterns.forEach((p) => {
     const t = Number(new Date(String(p.time || '').replace(' ', 'T')));
     if (!Number.isFinite(t)) return;
     const tSec = Math.floor(t / 1000);
     if (!times.has(tSec)) return;
+    if (cutoff && (tSec < cutoff || tSec > lastTime)) return;
 
     const dir = String(p.direction || '').toLowerCase();
     if (dir !== 'bullish' && dir !== 'bearish' && dir !== 'neutral') return;
@@ -213,11 +217,21 @@ export function getChartPayload(ohlc, statusData, selectedSymbol, timeframe = '4
   if (classicData) {
     const tfData = classicData.timeframes?.[timeframe] || classicData.timeframes?.[timeframe === '1D' ? 'Daily' : timeframe];
     const symPatterns = tfData?.symbols?.[symbol] || [];
-    classicPatterns = symPatterns.map((p) => ({
-      ...p,
-      timeframe,
-      symbol,
-    }));
+    // ETAP A1: klasyczne formacje starsze niż 5 dni nie są prezentowane jako bieżące.
+    const cutoff = lastTime ? lastTime - 5 * 86400 : 0;
+    classicPatterns = symPatterns
+      .filter((p) => {
+        const iso = p.created_at || p.time || "";
+        const t = Date.parse(String(iso));
+        if (!Number.isFinite(t)) return false;
+        const tSec = Math.floor(t / 1000);
+        return !cutoff || (tSec >= cutoff && tSec <= lastTime);
+      })
+      .map((p) => ({
+        ...p,
+        timeframe,
+        symbol,
+      }));
   }
 
   return {
@@ -271,7 +285,16 @@ export function getCandlePatterns(data, symbol, timeframe) {
   if (!symData) return [];
   const tfKey = timeframe === '1D' ? '1D' : timeframe;
   const patterns = Array.isArray(symData[tfKey]) ? symData[tfKey] : [];
-  return patterns.map(normalizeCandlePattern);
+  // ETAP A1: świecowe formacje starsze niż 5 dni nie są prezentowane jako bieżące sygnały.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const cutoff = nowSec - 5 * 86400;
+  return patterns
+    .filter((record) => {
+      const detected = record.detected_at ? Date.parse(String(record.detected_at)) : NaN;
+      if (!Number.isFinite(detected)) return true;
+      return Math.floor(detected / 1000) >= cutoff;
+    })
+    .map(normalizeCandlePattern);
 }
 
 function patternTimeSec(record) {

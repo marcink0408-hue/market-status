@@ -13,7 +13,13 @@ from analysis.decision import make_decision
 from analysis.lifecycle import evaluate_harmonic, evaluate_signal, harmonic_is_visible
 from analysis.sr_zones import compute_zones_for_symbol, zones_for_chart, validate_zones
 from analysis.readiness import calculate_readiness
-from analysis.setup_lifecycle import manage_lifecycle, OUTPUT_DIR, migrate_legacy_state
+from analysis.setup_lifecycle import (
+    manage_lifecycle,
+    SetupLifecycle,
+    OUTPUT_DIR,
+    migrate_legacy_state,
+    STATUS_WYGASŁY,
+)
 from analysis.chart_data import build_chart_payload
 from config import SYMBOLS, MAX_DATA_AGE, INVALIDATION_BUFFER_ATR_MULT
 from typing import Any
@@ -584,6 +590,17 @@ def analyze_symbol(symbol_key: str) -> dict:
                    "note": rr_short_note},
         }
 
+        # Stan cyklu życia utrwalony z poprzedniego przebiegu. Setup wygasły
+        # (5 dni od aktywacji) nie może być prezentowany jako aktywny ani
+        # otwierać drogi do wejścia — flaga trafia do gotowości jako blokada.
+        _lifecycle_probe = SetupLifecycle(
+            symbol_key, state_path=OUTPUT_DIR / f"setup_state_{symbol_key}.json"
+        )
+        _persisted_status = _lifecycle_probe.state.get("status")
+        _decision_direction = dec.get("decision")
+        long_expired = _persisted_status == STATUS_WYGASŁY and _decision_direction == "LONG"
+        short_expired = _persisted_status == STATUS_WYGASŁY and _decision_direction == "SHORT"
+
         entry_readiness = calculate_readiness(
             symbol=symbol_key,
             main_timeframe="4H",
@@ -594,8 +611,8 @@ def analyze_symbol(symbol_key: str) -> dict:
             data_fresh=data_fresh,
             long_invalidated=False,
             short_invalidated=False,
-            long_expired=False,
-            short_expired=False,
+            long_expired=long_expired,
+            short_expired=short_expired,
         )
 
         # Wybierz poziomy strony kierunkowej dla cyklu życia

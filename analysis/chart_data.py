@@ -27,10 +27,19 @@ def build_chart_payload(df, candles, harmonics, levels, symbol=None, timeframe="
                 rows.append({"time":_unix_seconds(stamp),"open":vals[0],"high":vals[1],"low":vals[2],"close":vals[3]})
     valid_times={x["time"] for x in rows}
     markers=[]
+    # ETAP A1: formacje świecowe starsze niż 5 dni nie są prezentowane na wykresie.
+    last_unix=None
+    if df is not None and not df.empty:
+        try:
+            last_unix=_unix_seconds(df.index[-1])
+        except Exception:
+            last_unix=None
+    cutoff=None if last_unix is None else last_unix - 5 * 86400
     for p in candles or []:
         try: t=_unix_seconds(p.get("time"))
         except Exception: continue
         if t not in valid_times: continue
+        if cutoff is not None and t < cutoff: continue
         bull=p.get("direction")=="bullish"
         short_name = str(p.get("name","Świeca")).replace("Engulfing", "Eng.").replace("Shooting Star", "Shooting ★").replace("Morning Star", "Morning ★").replace("Evening Star", "Evening ★")
         markers.append({"time":t,"position":"belowBar" if bull else "aboveBar","color":"#22c55e" if bull else "#ef4444","shape":"arrowUp" if bull else "arrowDown","text":short_name[:24]})

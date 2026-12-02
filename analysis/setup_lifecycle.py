@@ -10,9 +10,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from config import CONFIRMED_VALID_BARS, SETUP_EXPIRY_BARS, SYMBOLS
+from config import SYMBOLS
 
 logger = logging.getLogger(__name__)
+
+# Maksymalna ważność setupu w dniach od momentu aktywacji (ETAP A1).
+SETUP_VALIDITY_DAYS = 5
 
 OUTPUT_DIR = Path(__file__).resolve().parents[1] / "output"
 STATE_PATH = OUTPUT_DIR / "setup_state.json"
@@ -147,6 +150,7 @@ class SetupLifecycle:
             "conditions_missing": [],
             "next_check_time": None,
             "expires_at": None,
+            "activated_at": None,
             "last_setup_bar_index": -1,
             "setup_confirmed_at": None,
             "status_history": [],
@@ -204,6 +208,7 @@ class SetupLifecycle:
         df_1h: Any = None,
         next_check_time: str | None = None,
         data_fresh: bool = True,
+        now_utc: datetime | None = None,
     ) -> dict[str, Any]:
         current_status = self.state.get("status")
 
@@ -243,7 +248,7 @@ class SetupLifecycle:
             self._save_state()
             return self.get_state()
 
-        expiry_reason = self._check_expiry(df_4h, closed_bar_index, current_status)
+        expiry_reason = self._check_expiry(current_status, now_utc)
         if expiry_reason:
             self.state["last_setup_bar_index"] = closed_bar_index
             self._set_status(STATUS_WYGASŁY, expiry_reason)
@@ -371,9 +376,6 @@ class SetupLifecycle:
         else:
             status = STATUS_AKTYWNY if 30 <= (readiness_pct or 0) <= 54 else STATUS_OCZEKUJĄCY
 
-        # Liczba świec do wygaśnięcia dla tego statusu.
-        bars_needed = CONFIRMED_VALID_BARS if status == STATUS_POTWIERDZONY else SETUP_EXPIRY_BARS
-
         # Znacznik czasu świecy na której utworzono setup (nie czas zegara).
         created_candle_iso = None
         try:
@@ -387,17 +389,13 @@ class SetupLifecycle:
             created_candle_iso = now_iso
 
         # expires_at tylko dla kompatybilności wstecznej — nie używane w logice wygasania.
+        # Termin ważności wynosi SETUP_VALIDITY_DAYS dni od momentu aktywacji (created_at = activated_at).
         expires_at = None
         try:
-            target_idx = current_bar_index + bars_needed
-            if df_4h is not None and not df_4h.empty:
-                idx = min(target_idx, len(df_4h) - 1)
-                tb = df_4h.index[idx]
-                if hasattr(tb, "tz_convert"):
-                    tb = tb.tz_convert("UTC")
-                elif hasattr(tb, "tz_localize"):
-                    tb = tb.tz_localize("UTC")
-                expires_at = tb.strftime("%Y-%m-%dT%H:%M:%SZ")
+            base = datetime.fromisoformat(created_candle_iso.replace("Z", "+00:00"))
+            expires_at = (
+                base + timedelta(days=SETUP_VALIDITY_DAYS)
+            ).strftime("%Y-%m-%dT%H:%M:%SZ")
         except Exception:
             expires_at = None
 
@@ -415,6 +413,7 @@ class SetupLifecycle:
             "conditions_missing": [] if trigger_confirmed else ["Brak potwierdzonego wyzwalacza 1H"],
             "next_check_time": next_check_time,
             "expires_at": expires_at,
+            "activated_at": created_candle_iso,
             "last_setup_bar_index": current_bar_index,
             "setup_confirmed_at": created_candle_iso if status == STATUS_POTWIERDZONY else None,
             "status_history": [{"from": None, "to": status, "reason": "Nowy setup", "at": now_iso}],
@@ -500,58 +499,30 @@ class SetupLifecycle:
         except Exception:
             return None
 
-    def _count_bars_after(self, df_4h, reference_iso: str | None, current_bar_index: int | None = None) -> int | None:
-        """Licz rzeczywiste zamknięte świece 4H po podanym znaczniku czasu.
+    def _check_expiry(self, current_status: str | None, now_utc: datetime | None = None) -> str | None:
+        """Sprawdza czy setup wygasł po SETUP_VALIDITY_DAYS dniach od aktywacji.
 
-        Zwraca liczbę świec w df_4h z indeksem czasowym większym niż reference_iso,
-        licząc wyłącznie świece do pozycji current_bar_index (brak lookahead).
-        Zwraca None jeśli nie można wiarygodnie ustalić liczby.
+        Czas liczony jest od zapisanego momentu aktywacji (state["activated_at"]),
+        a nie od utworzenia setupu ani osiągnięcia Entry. Osiągnięcie Entry
+        (przejście w status POTWIERDZONY) nie resetuje okresu ważności —
+        activated_at pozostaje niezmieniony. Setupy terminalne (UNIEWAŻNIONY,
+        WYGASŁY) nie podlegają ponownemu wygaszaniu.
         """
-        if df_4h is None or df_4h.empty or reference_iso is None:
-            return None
-        try:
-            ref_dt = datetime.fromisoformat(reference_iso.replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            return None
-        # Ogranicz do danych dostępnych do current_bar_index (brak lookahead w przyszłe dane)
-        if current_bar_index is not None:
-            df_4h = df_4h.iloc[:current_bar_index + 1]
-        count = 0
-        for stamp in df_4h.index:
-            try:
-                ts = stamp.tz_convert("UTC") if stamp.tzinfo else stamp.tz_localize("UTC")
-            except Exception:
-                continue
-            if ts > ref_dt:
-                count += 1
-        return count
-
-    def _check_expiry(self, df_4h, current_bar_index: int, current_status: str | None) -> str | None:
         if current_status in TERMINAL_STATUSES:
             return None
         if current_status not in (STATUS_AKTYWNY, STATUS_OCZEKUJĄCY, STATUS_POTWIERDZONY):
             return None
-        if df_4h is None or df_4h.empty:
-            return None
-
-        if current_status == STATUS_POTWIERDZONY:
-            reference = self.state.get("setup_confirmed_at")
-            required = CONFIRMED_VALID_BARS
-        else:
-            reference = self.state.get("created_at")
-            required = SETUP_EXPIRY_BARS
-
+        reference = self.state.get("activated_at")
         if reference is None:
             return None
-
-        bars_after = self._count_bars_after(df_4h, reference, current_bar_index)
-        if bars_after is None:
+        try:
+            ref_dt = datetime.fromisoformat(reference.replace("Z", "+00:00"))
+        except (ValueError, TypeError):
             return None
-        if bars_after >= required:
-            if current_status == STATUS_POTWIERDZONY:
-                return "Setup potwierdzony wygasł po CONFIRMED_VALID_BARS świecach"
-            else:
-                return "Setup niepotwierdzony wygasł po SETUP_EXPIRY_BARS świecach"
+        if now_utc is None:
+            now_utc = datetime.now(timezone.utc)
+        if now_utc - ref_dt >= timedelta(days=SETUP_VALIDITY_DAYS):
+            return f"Setup wygasł po {SETUP_VALIDITY_DAYS} dniach od aktywacji"
         return None
 
     def get_state(self) -> dict[str, Any]:

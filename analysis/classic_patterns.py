@@ -44,6 +44,9 @@ STATUS_RETEST = "RETEST"
 STATUS_INVALIDATED = "UNIEWAŻNIONA"
 STATUS_EXPIRED = "WYGASŁA"
 
+# Maksymalny wiek formacji prezentowanej jako bieżąca (dni od utworzenia/wykrycia).
+CLASSIC_PRESENTATION_MAX_DAYS = 5
+
 
 
 
@@ -716,6 +719,36 @@ def _status_can_transition(from_status: str, to_status: str) -> bool:
     return STATUS_ORDER.get(to_status, 0) >= STATUS_ORDER.get(from_status, 0)
 
 
+def _pattern_time_iso(pattern: dict) -> str | None:
+    """Zwraca najbardziej wiarygodny czas powstania/wykrycia formacji (ISO 8601 UTC)."""
+    if not isinstance(pattern, dict):
+        return None
+    for key in ("created_at", "time", "detected_at"):
+        value = pattern.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return None
+
+
+def is_pattern_recent(pattern: dict, reference_iso: str, days: int = CLASSIC_PRESENTATION_MAX_DAYS) -> bool:
+    """Czy formacja pochodzi z ostatnich `days` dni względem `reference_iso`.
+
+    Granica `days` jest włączona: formacja sprzed dokładnie `days` dni wciąż
+    uznaje się za bieżącą. Formacje bez rozpoznawalnego czasu lub z
+    nieprawidłowym czasem nie są prezentowane jako bieżące.
+    """
+    value = _pattern_time_iso(pattern)
+    if value is None:
+        return False
+    try:
+        ref = datetime.fromisoformat(reference_iso.replace("Z", "+00:00"))
+        pat = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return False
+    delta = ref - pat
+    return timedelta(0) <= delta <= timedelta(days=days)
+
+
 def _check_breakout(
     close_price: float,
     high_price: float,
@@ -759,10 +792,12 @@ def update_patterns_for_symbol_tf(
     df: pd.DataFrame,
     candidates: list,
     state: dict,
+    reference_time: str | None = None,
 ) -> tuple:
     sym_state = _get_symbol_state(state, symbol, timeframe)
     existing_patterns = sym_state.get("patterns", [])
     now_iso = _utc_now_iso()
+    effective_reference = reference_time or now_iso
     i_now = len(df) - 1 if df is not None and len(df) > 0 else 0
 
     close_price = float(df["close"].iloc[i_now]) if df is not None and len(df) > 0 else 0.0
@@ -850,6 +885,13 @@ def update_patterns_for_symbol_tf(
     sym_state["updated"] = now_iso
 
 
+    # Prezentacja: wyłącznie formacje z ostatnich CLASSIC_PRESENTATION_MAX_DAYS dni.
+    # Stan trwały (sym_state["patterns"] / classic_patterns_state.json) zachowuje
+    # pełną historię dla lifecycle i diagnostyki — nie usuwa nic ze źródła.
+    presentation_patterns = [
+        p for p in updated_patterns if is_pattern_recent(p, effective_reference)
+    ]
+
     presentation = {
         "schema_version": CLASSIC_SCHEMA_VERSION,
         "timeframe": timeframe,
@@ -878,7 +920,7 @@ def update_patterns_for_symbol_tf(
                     "invalidated_at": p.get("invalidated_at"),
                     "expired_at": p.get("expired_at"),
                 }
-                for p in updated_patterns
+                for p in presentation_patterns
             ]
         },
     }

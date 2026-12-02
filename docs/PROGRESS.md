@@ -1247,3 +1247,39 @@ Ukończony
 - Dodatkowa poprawka: dodano `env: GH_TOKEN: ${{ github.token }}` do kroku 6, ponieważ `gh api` wymagał uwierzytelnienia (błąd: "To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable").
 - Zastąpiono `gh api` przez `gh run list --workflow="Daily Analysis" --branch=main --status=completed --json databaseId,conclusion --jq '.[] | select(.conclusion=="success") | .databaseId' | head -1`, ponieważ `gh api` nie zwracało poprawnych wyników w środowisku GitHub Actions (pusty RUN_ID mimo ustawionego GH_TOKEN), a pole `run_id` nie istnieje w `gh run list --json` (dostępne jest `databaseId`). Nowa komenda nadal używa `gh` CLI z flagą `--jq`.
 - Zmienione pliki: `.github/workflows/deploy.yml`, `docs/PROGRESS.md`.
+
+
+## 2026-12-02 — ETAP A1 — Aktualność setupów i formacji (5 dni)
+
+### Zakres zmiany
+Wprowadzenie obowiązującej reguły 5-dniowej ważności setupu od momentu aktywacji oraz ukrywanie formacji starszych niż 5 dni z głównego widoku i wykresów.
+
+### Reguły (ETAP A1)
+1. Maksymalna ważność setupu wynosi 5 dni od zapisanego momentu aktywacji (`activated_at`), a nie od utworzenia setupu ani osiągnięcia Entry.
+2. Osiągnięcie Entry (przejście w status POTWIERDZONY) nie rozpoczyna nowego okresu ważności — `activated_at` pozostaje niezmieniony.
+3. Po upływie 5 dni setup otrzymuje status WYGASŁY i nie może być prezentowany jako AKTYWNY ani jako nowa okazja.
+4. Wcześniejsze unieważnienie oraz osiągnięcie celu kończą aktywność odpowiednim statusem (statusy terminalne nie podlegają ponownemu wygaszaniu).
+5. Na głównym widoku i wykresach pokazuje wyłącznie formacje świecowe i klasyczne z ostatnich 5 dni (granica włączona).
+6. Nie usuwa formacji z historii ani ze źródłowych danych — stan trwały klasycznych formacji (`classic_patterns_state.json`) zachowuje pełną historię dla lifecycle i diagnostyki.
+7. Nie zmieniono detektorów ani ich progów, logiki LONG/SHORT, punktacji gotowości, Entry/SL/TP/RR, Renko, stref S/R ani wykresów frontendowych.
+
+### Zmienione pliki
+- `analysis/setup_lifecycle.py` — setup ważny 5 dni od `activated_at`; Entry nie resetuje okresu; WYGASŁY po 5 dniach; usunięto przestarły helper `_count_bars_after`; `update()` przyjmuje opcjonalny `now_utc`.
+- `analysis/analyzer.py` — flaga `long_expired`/`short_expired` przekazywana do `calculate_readiness` na podstawie utrwalonego stanu lifecycle (wygasły setup = blokada wejścia, setup_status BRAK SETUPU).
+- `analysis/chart_data.py` — markery formacji świecowe starsze niż 5 dni nie trafiają do `ohlc.json` (wykresy).
+- `analysis/classic_patterns.py` — prezentacja formacji klasycznych ograniczona do ostatnich 5 dni (`created_at`/`time`, `reference_time` do testów); stan i historia nienaruszone.
+- `frontend-react/src/utils/market.js` — filtry prezentacji: klasyczne w `getChartPayload`, markery świecowe w `candlePatternMarkers`, lista świecowa w `getCandlePatterns`.
+- `tests/test_setup_lifecycle_expiry.py` — nowe (9 testów: <5 dni, granica 5 dni, >5 dni, Entry bez resetu, wcześniejsze unieważnienie, wygaśnięcie przez `update()`, nowy okres po re-aktywacji).
+- `tests/test_classic_presentation_recency.py` — nowe (ukrywanie >5 dni, zachowanie aktualnych, w tym FORMUJĄCA SIĘ; wymagają pandas).
+- `tests/test_chart_payload_candles_recency.py` — nowe (markery wykresowe; wymagają pandas).
+- `docs/PROGRESS.md` — ten wpis.
+
+### Wyniki testów
+- 9/9 nowe testy `tests/test_setup_lifecycle_expiry.py` — uruchomione lokalnie (stdlib), OK.
+- 47/47 regresja `tests/test_readiness.py` — uruchomione lokalnie, OK.
+- `git diff --check` czysty.
+- `tests/test_classic_patterns.py` nie modyfikowane.
+- `run_daily.py` nie był uruchamiany; nie commitowano wcześniejszych niezwiązanych zmian.
+
+### Ograniczenia
+- Brak pandas/pytest/node w tym środowisku — testy formacji (`test_classic_presentation_recency.py`, `test_chart_payload_candles_recency.py`) oraz testy frontendowe nie zostały uruchomione lokalnie; `run_daily.py` nie był uruchamiany (brak sieci/yfinance).

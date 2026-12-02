@@ -1,6 +1,6 @@
 import { createChart, LineStyle } from 'lightweight-charts';
 import { useEffect, useRef } from 'react';
-import { chartMarkers, candlePredictionMarkers, candlePatternMarkersFromPatterns, getPricePrecision, formatPrice, harmonicLinePoints } from '../../utils/market';
+import { chartMarkers, candlePredictionMarkers, candlePatternMarkersFromPatterns, dedupMarkers, getPricePrecision, formatPrice, harmonicLinePoints } from '../../utils/market';
 
 function classicColor(direction) {
   return direction === 'bullish' ? '#35d07f' : direction === 'bearish' ? '#ff4d42' : '#bb86fc';
@@ -87,7 +87,7 @@ export default function PriceChart({ payload, candlePartials, candlePatterns }) 
       : Math.floor(Date.now() / 1000);
     const prediction = candlePredictionMarkers(candlePartials, payload.symbol, payload.timeframe, candleTimes);
     const patternMarkers = candlePatternMarkersFromPatterns(candlePatterns, payload.symbol, payload.timeframe, candleTimes, latestCandleTime);
-    const allMarkers = [...chartMarkers(payload), ...prediction.markers, ...patternMarkers];
+    const allMarkers = dedupMarkers([...chartMarkers(payload), ...prediction.markers, ...patternMarkers]);
     if (prediction.missingElement) {
       allMarkers.push(prediction.missingElement);
     }
@@ -304,7 +304,7 @@ export default function PriceChart({ payload, candlePartials, candlePatterns }) 
       overlaySeries.forEach((series) => chart.removeSeries(series));
       chart.remove();
     };
-  }, [payload, candlePartials]);
+  }, [payload, candlePartials, candlePatterns]);
 
   return (
     <div

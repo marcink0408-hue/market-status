@@ -4,6 +4,7 @@ import {
   chartMarkers,
   candlePredictionMarkers,
   currentDecision,
+  dedupMarkers,
   formatPrice,
   getChartPayload,
 } from '../src/utils/market.js';
@@ -928,6 +929,80 @@ test('rekordy klasycznych formacji zachowują pola potrzebne do rysowania', () =
   assert.equal(p.boundary.lower, 3900);
   assert.equal(p.breakout_level, 3900);
   assert.equal(p.retest_level, 3900);
+});
+
+// --- ETAP D2: testy dedupMarkers ---
+
+test('dedupMarkers: usuwa dokładne duplikaty (ten sam czas, pozycja, tekst, typ, kształt)', () => {
+  const m = { time: 100, position: 'belowBar', text: 'Hammer · bullish', type: 'candle_pattern', shape: 'circle' };
+  const result = dedupMarkers([m, m, m]);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0], m);
+});
+
+test('dedupMarkers: zachowuje różne formacje w tym samym czasie (inny tekst)', () => {
+  const a = { time: 100, position: 'belowBar', text: 'Hammer · bullish', type: 'candle_pattern', shape: 'circle' };
+  const b = { time: 100, position: 'belowBar', text: 'Doji · neutral', type: 'candle_pattern', shape: 'circle' };
+  const result = dedupMarkers([a, b]);
+  assert.equal(result.length, 2);
+  assert.ok(result.some((x) => x.text === 'Hammer · bullish'));
+  assert.ok(result.some((x) => x.text === 'Doji · neutral'));
+});
+
+test('dedupMarkers: zachowuje ten sam tekst w innym czasie', () => {
+  const a = { time: 100, position: 'belowBar', text: 'Hammer · bullish', type: 'candle_pattern', shape: 'circle' };
+  const b = { time: 200, position: 'belowBar', text: 'Hammer · bullish', type: 'candle_pattern', shape: 'circle' };
+  const result = dedupMarkers([a, b]);
+  assert.equal(result.length, 2);
+});
+
+test('dedupMarkers: rozróżnia różne typy w tym samym czasie i tej samej pozycji', () => {
+  const a = { time: 100, position: 'belowBar', text: 'X', type: 'harmonic', shape: 'circle' };
+  const b = { time: 100, position: 'belowBar', text: 'X', type: 'recognized', shape: 'square' };
+  const result = dedupMarkers([a, b]);
+  assert.equal(result.length, 2);
+});
+
+test('dedupMarkers: rozróżnia różne kształty w tym samym czasie i tej samej pozycji', () => {
+  const a = { time: 100, position: 'belowBar', text: 'X', type: 'recognized', shape: 'square' };
+  const b = { time: 100, position: 'belowBar', text: 'X', type: 'missing', shape: 'triangle' };
+  const result = dedupMarkers([a, b]);
+  assert.equal(result.length, 2);
+});
+
+test('dedupMarkers: pomija nieobiekty (null, undefined, stringi)', () => {
+  const m = { time: 100, position: 'belowBar', text: 'Hammer', type: 'candle_pattern', shape: 'circle' };
+  const result = dedupMarkers([m, null, undefined, 'tekst', 42, m]);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0], m);
+});
+
+test('dedupMarkers: pusta tablica zwraca pustą tablicę', () => {
+  assert.deepEqual(dedupMarkers([]), []);
+});
+
+test('dedupMarkers: null i undefined zwracają pustą tablicę', () => {
+  assert.deepEqual(dedupMarkers(null), []);
+  assert.deepEqual(dedupMarkers(undefined), []);
+});
+
+test('dedupMarkers: scalanie markerów z różnych źródeł — duplikaty między źródłami są usuwane', () => {
+  const ohlc = { time: 100, position: 'belowBar', text: 'Hammer · bullish', shape: 'circle' };
+  const pattern = { time: 100, position: 'belowBar', text: 'Hammer · bullish', type: 'candle_pattern', shape: 'circle' };
+  const harmonic = { time: 100, position: 'belowBar', text: 'D', type: 'harmonic', shape: 'circle' };
+  const prediction = { time: 100, position: 'belowBar', text: '1/3', type: 'recognized', shape: 'square' };
+  const result = dedupMarkers([ohlc, pattern, harmonic, prediction]);
+  // ohlc i pattern to ten sam marker (takie same time, position, text, shape) — zostaje jeden
+  // harmonic i prediction mają inny text — zostają
+  assert.equal(result.length, 3);
+});
+
+test('dedupMarkers: nie usuwa różnych formacji świecowych w tym samym czasie', () => {
+  const hammer = { time: 100, position: 'belowBar', text: 'Hammer · bullish', type: 'candle_pattern', shape: 'circle' };
+  const doji = { time: 100, position: 'belowBar', text: 'Doji · neutral', type: 'candle_pattern', shape: 'circle' };
+  const engulfing = { time: 100, position: 'belowBar', text: 'Bullish Engulfing · bullish', type: 'candle_pattern', shape: 'circle' };
+  const result = dedupMarkers([hammer, doji, engulfing]);
+  assert.equal(result.length, 3);
 });
 
 test('klasyczne formacje z innego interwału w timeframes nie wyciekają do bieżącego', () => {

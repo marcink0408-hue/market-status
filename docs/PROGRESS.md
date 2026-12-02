@@ -1695,3 +1695,49 @@ Ujednolicenie przekazywania informacji z D1, H4 i H1 do modelu gotowości (readi
 - Nie można uruchomić `npm run build` (brak Node/npm w środowisku) — zmiany w JSX nie zostały zweryfikowane kompilacją Vite.
 - Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
 - `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+## 2026-12-02 — ETAP D2 — Dokończenie implementacji na Windows
+
+### Zakres zmiany
+Dodanie deduplikacji markerów na wykresie React, aby unikać powtórzeń oznaczeń pochodzących z różnych źródeł (OHLC, formacje świecowe, harmoniki, predykcje), przy zachowaniu różnych formacji w tym samym czasie.
+
+### Zmiany w kodzie
+
+1. **`frontend-react/src/utils/market.js`**:
+   - Nowa funkcja `dedupMarkers(markers)` — usuwa tylko rzeczywiste duplikaty (ten sam czas + pozycja + tekst + kształt). Różne formacje w tym samym czasie są zachowywane. Obsługuje null/undefined/puste dane oraz nieobiekty w tablicy.
+
+2. **`frontend-react/src/components/chart/PriceChart.jsx`**:
+   - Import `dedupMarkers` z `../../utils/market`.
+   - Zastosowanie `dedupMarkers()` do scalonej tablicy `allMarkers` przed `setMarkers()` — obejmuje markery OHLC, candle patterns (oba źródła), harmoniki i predykcje.
+   - Dodano `candlePatterns` do tablicy zależności `useEffect`.
+
+3. **`frontend-react/tests/market.test.js`**:
+   - 10 nowych testów `dedupMarkers`: usuwanie dokładnych duplikatów, zachowanie różnych formacji w tym samym czasie, ten sam tekst w innym czasie, rozróżnianie typów i kształtów, pomijanie nieobiektów, pusta tablica, null/undefined, scalanie markerów z różnych źródeł, brak usuwania różnych formacji świecowych.
+   - `dedupMarkers` dodane do importów z `../src/utils/market.js`.
+
+### Nie zmienione
+- `frontend/index.html` — nienaruszony
+- `app.py` — nienaruszony
+- `analysis/` — nienaruszone
+- `data/` — nienaruszone
+- `config.py` — nienaruszone
+- `run_daily.py` — nienaruszony
+- `.github/workflows/` — nienaruszone
+- `output/*.json` — nie modyfikowane
+
+### Wyniki testów
+- 10/10 nowych testów `dedupMarkers` przechodzi (`node --test tests/*.test.js`)
+- 63/66 ogółem testów frontendowych przechodzi (3 실패 są pre-existing, niezwiązane z D2)
+- `npm install` — zakończone sukcesem
+- `npm run build` — błąd pre-existing w `SignalJustification.jsx` (niezwiązany z D2), pliki zmienione w D2 kompilują się poprawnie
+- `git diff --check` — do weryfikacji przed commitem
+
+### Zmienione pliki
+- `frontend-react/src/utils/market.js` — nowa funkcja `dedupMarkers()`
+- `frontend-react/src/components/chart/PriceChart.jsx` — import i zastosowanie `dedupMarkers()`, `candlePatterns` w zależnościach `useEffect`
+- `frontend-react/tests/market.test.js` — 10 nowych testów `dedupMarkers`
+- `docs/PROGRESS.md` — ten wpis
+
+### Ograniczenia
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.

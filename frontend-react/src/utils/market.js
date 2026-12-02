@@ -416,6 +416,20 @@ export function chartMarkers(payload) {
   return markers.sort((a, b) => Number(a.time) - Number(b.time));
 }
 
+export function dedupMarkers(markers) {
+  if (!Array.isArray(markers)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const m of markers) {
+    if (!m || typeof m !== 'object') continue;
+    const key = `${Number(m.time) || 0}|${m.position || ''}|${m.text || ''}|${m.shape || ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(m);
+  }
+  return result;
+}
+
 function toValidPriceLevel(value) {
   if (value === null || value === undefined) return null;
   const num = Number(value);

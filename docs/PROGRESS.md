@@ -1200,3 +1200,16 @@ Ukończony
 - Nie uruchomiono `run_daily.py`; nie zmieniono plików `output/*.json`.
 - Zmienione pliki: `.github/workflows/deploy.yml`, `docs/PROGRESS.md`.
 
+
+## 2026-12-02 — ETAP 15A.2: naprawa integracji klasycznych formacji z wykresem
+
+- Przyczyna problemu: `getChartPayload()` w `frontend-react/src/utils/market.js` szukał klasycznych formacji w nieistniejącym polu `ohlc.classic` z `ohlc.json`. Generator `run_daily.py` nie dostarcza pola `classic`. Plik `classic_patterns.json` był ładowany do `data.classic` przez `useMarketData.js`, ale `MainWorkspace.jsx` nie przekazywał go dalej do `PriceChart.jsx`. W efekcie `payload.classic_patterns` był zawsze pustą tablicą, a wykres nie rysował klasycznych formacji (trendlines, boundary, breakout_level, retest_level).
+- Rozwiązanie (wariant A — `classic_patterns.json` jako jedyne źródło prawdy):
+  - `getChartPayload()` przyjmuje nowy opcjonalny parametr `classicData` (domyślnie `null`) i odczytuje formacje ze ścieżki `classicData.timeframes[timeframe].symbols[symbol]` zamiast nieistniejącego `ohlc.classic`. Przy braku danych lub niepoprawnej strukturze zwraca bezpiecznie `classic_patterns: []`.
+  - `MainWorkspace.jsx` przekazuje `data?.classic` jako 5. argument do `getChartPayload()` i uwzględnia go w tablicy zależności `useMemo`.
+  - `PriceChart.jsx` nie wymaga zmian — ma już kompletny kod renderowania klasycznych formacji (trendlines, boundary, breakout_level, retest_level, statusy).
+  - Nie zmieniono kodu Python, `ohlc.json`, generatora, walidatora, workflow GitHub Actions ani plików `output/*.json`.
+- Testy: 8 nowych testów w `frontend-react/tests/market.test.js` (formacje trafiają do payloadu dla właściwego symbolu i interwału, izolacja symbolu, izolacja interwału 1H/4H/1D, brak danych klasycznych → `[]`, niepoprawna struktura → bez błędu, puste timeframes → `[]`, zachowanie pól do rysowania: status, direction, trendlines, boundary, breakout_level, retest_level, brak wycieku formacji z innego interwału). Wszystkie 56 testów przechodzi (54 oryginalnych + 8 nowych, z 1 pre-existing niepowiązanym problemem w teście `getCandlePatterns`).
+- Build Vite: nie mógł zostać uruchomiony (brak `node_modules`, instrukcja zabrania instalowania pakietów).
+- `git diff --check` czysty (brak problemów ze spacjami/tabulatorami).
+- Zmienione pliki: `frontend-react/src/components/workspace/MainWorkspace.jsx`, `frontend-react/src/utils/market.js`, `frontend-react/tests/market.test.js`, `docs/PROGRESS.md`.

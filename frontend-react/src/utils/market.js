@@ -139,7 +139,7 @@ function validCandles(candles) {
   return [...byTime.values()].sort((a, b) => a.time - b.time);
 }
 
-export function getChartPayload(ohlc, statusData, selectedSymbol, timeframe = '4H') {
+export function getChartPayload(ohlc, statusData, selectedSymbol, timeframe = '4H', classicData = null) {
   // Wsteczna kompatybilność: getChartPayload(ohlc, symbol, timeframe)
   if (!Array.isArray(statusData)) {
     timeframe = selectedSymbol;
@@ -209,10 +209,9 @@ export function getChartPayload(ohlc, statusData, selectedSymbol, timeframe = '4
     effectiveLevelsTimeframe = '4H';
   }
 
-  const classicAll = ohlc?.classic;
   let classicPatterns = [];
-  if (classicAll) {
-    const tfData = classicAll.timeframes?.[timeframe] || classicAll.timeframes?.[timeframe === '1D' ? 'Daily' : timeframe];
+  if (classicData) {
+    const tfData = classicData.timeframes?.[timeframe] || classicData.timeframes?.[timeframe === '1D' ? 'Daily' : timeframe];
     const symPatterns = tfData?.symbols?.[symbol] || [];
     classicPatterns = symPatterns.map((p) => ({
       ...p,

@@ -791,4 +791,164 @@ test('candlePatternMarkersFromPatterns: nie nadpisuje istniejących grup marker�
   const markers = candlePatternMarkersFromPatterns(candlePatternsData, 'eurusd', '4H', chartTimes);
   assert.ok(markers.every(m => m.type === 'candle_pattern'), 'wszystkie markery powinny mieć typ candle_pattern');
 });
+
+// --- ETAP 15A.2: testy klasycznych formacji na wykresie ---
+
+const classicPatternRecord = {
+  id: 'test-double-top-001',
+  symbol: 'w20',
+  timeframe: '4H',
+  type: 'double_top',
+  subtype: 'reversal',
+  direction: 'bearish',
+  status: 'POTWIERDZONA',
+  boundary: { upper: 4100, lower: 3900 },
+  breakout_level: 3900,
+  retest_level: 3900,
+  measured_move: 200,
+  trendlines: [
+    { role: 'resistance', points: [{ time: 100, value: 4100 }, { time: 200, value: 4100 }] },
+    { role: 'neckline', points: [{ time: 150, value: 3900 }, { time: 200, value: 3900 }] },
+  ],
+  pivots: [{ role: 'high', time: '2026-01-01T10:00:00Z', price: 4100, bar: 0 }],
+};
+
+function classicDataFor(symbol, tfPatterns) {
+  return {
+    schema_version: 2,
+    timeframe: '4H',
+    updated: '2026-11-27T03:47:12Z',
+    timeframes: {
+      '4H': {
+        updated: '2026-11-27T03:47:12Z',
+        symbols: { [symbol]: tfPatterns },
+      },
+      '1H': {
+        updated: '2026-11-27T03:47:12Z',
+        symbols: { [symbol]: [] },
+      },
+    },
+    symbols: { [symbol]: [{ type: 'should_not_be_used' }] },
+  };
+}
+
+const ohlcW20 = {
+  symbols: {
+    w20: {
+      timeframes: {
+        '4H': {
+          symbol: 'w20',
+          timeframe: '4H',
+          candles: [
+            { time: 100, open: 4000, high: 4100, low: 3950, close: 4050 },
+            { time: 200, open: 4050, high: 4150, low: 4000, close: 4100 },
+            { time: 300, open: 4100, high: 4200, low: 4050, close: 4150 },
+          ],
+        },
+      },
+    },
+  },
+};
+
+test('klasyczne formacje z timeframes[4H].symbols[w20] trafiają do payloadu', () => {
+  const cd = classicDataFor('w20', [classicPatternRecord]);
+  const result = getChartPayload(ohlcW20, [], 'w20', '4H', cd);
+  assert.ok(result, 'payload nie powinien być null');
+  assert.equal(result.classic_patterns.length, 1);
+  assert.equal(result.classic_patterns[0].id, 'test-double-top-001');
+  assert.equal(result.classic_patterns[0].symbol, 'w20');
+  assert.equal(result.classic_patterns[0].timeframe, '4H');
+});
+
+test('klasyczne formacje w20 nie trafiają do payloadu us500', () => {
+  const cd = classicDataFor('w20', [classicPatternRecord]);
+  const result = getChartPayload(ohlcW20, [], 'us500', '4H', cd);
+  assert.ok(result === null || result.classic_patterns.length === 0);
+});
+
+test('klasyczne formacje z 4H nie trafiają do payloadu 1H', () => {
+  const cd = classicDataFor('w20', [classicPatternRecord]);
+  const ohlcWith1H = {
+    symbols: {
+      w20: {
+        timeframes: {
+          '4H': {
+            symbol: 'w20', timeframe: '4H',
+            candles: [
+              { time: 100, open: 4000, high: 4100, low: 3950, close: 4050 },
+              { time: 200, open: 4050, high: 4150, low: 4000, close: 4100 },
+            ],
+          },
+          '1H': {
+            symbol: 'w20', timeframe: '1H',
+            candles: [
+              { time: 1000, open: 4000, high: 4100, low: 3950, close: 4050 },
+              { time: 2000, open: 4050, high: 4150, low: 4000, close: 4100 },
+            ],
+          },
+        },
+      },
+    },
+  };
+  const result = getChartPayload(ohlcWith1H, [], 'w20', '1H', cd);
+  assert.ok(result, 'payload 1H nie powinien być null');
+  assert.equal(result.classic_patterns.length, 0, 'formacje 4H nie powinny pojawić się na wykresie 1H');
+});
+
+test('brak danych klasycznych nie powoduje błędu i daje pustą tablicę', () => {
+  const result = getChartPayload(ohlcW20, [], 'w20', '4H', null);
+  assert.ok(result);
+  assert.deepEqual(result.classic_patterns, []);
+});
+
+test('niepoprawna struktura classicData jest bezpiecznie obsługiwana', () => {
+  const result = getChartPayload(ohlcW20, [], 'w20', '4H', { not_a_timeframe_structure: true });
+  assert.ok(result);
+  assert.deepEqual(result.classic_patterns, []);
+});
+
+test('puste timeframes w classicData jest bezpiecznie obsługiwane', () => {
+  const cd = { schema_version: 2, timeframes: {} };
+  const result = getChartPayload(ohlcW20, [], 'w20', '4H', cd);
+  assert.ok(result);
+  assert.deepEqual(result.classic_patterns, []);
+});
+
+test('rekordy klasycznych formacji zachowują pola potrzebne do rysowania', () => {
+  const cd = classicDataFor('w20', [classicPatternRecord]);
+  const result = getChartPayload(ohlcW20, [], 'w20', '4H', cd);
+  assert.ok(result);
+  const p = result.classic_patterns[0];
+  assert.equal(p.status, 'POTWIERDZONA');
+  assert.equal(p.direction, 'bearish');
+  assert.ok(Array.isArray(p.trendlines));
+  assert.equal(p.trendlines.length, 2);
+  assert.ok(p.trendlines[0].points.every(pt => Number.isFinite(pt.time) && Number.isFinite(pt.value)));
+  assert.equal(p.boundary.upper, 4100);
+  assert.equal(p.boundary.lower, 3900);
+  assert.equal(p.breakout_level, 3900);
+  assert.equal(p.retest_level, 3900);
+});
+
+test('klasyczne formacje z innego interwału w timeframes nie wyciekają do bieżącego', () => {
+  const cd = {
+    schema_version: 2,
+    timeframe: '4H',
+    updated: '2026-11-27T03:47:12Z',
+    timeframes: {
+      '1H': {
+        updated: '2026-11-27T03:47:12Z',
+        symbols: { w20: [classicPatternRecord] },
+      },
+      '4H': {
+        updated: '2026-11-27T03:47:12Z',
+        symbols: { w20: [] },
+      },
+    },
+    symbols: {},
+  };
+  const result = getChartPayload(ohlcW20, [], 'w20', '4H', cd);
+  assert.ok(result);
+  assert.equal(result.classic_patterns.length, 0, 'formacje 1H nie powinny pojawić się na wykresie 4H');
+});
 });

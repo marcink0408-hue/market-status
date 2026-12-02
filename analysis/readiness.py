@@ -362,6 +362,8 @@ def calculate_readiness(
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
+    # Kryteria gotowości zawsze dostępne dla obu stron — nie tylko wybranej.
+    # Umożliwia frontowi pokazanie rozbicia punktów nawet przy BRAK KIERUNKU.
     return {
         "symbol": symbol,
         "main_timeframe": main_timeframe,
@@ -377,7 +379,9 @@ def calculate_readiness(
             + (long_blockers if direction == "LONG" else short_blockers if direction == "SHORT" else [])
             + (long_blockers + short_blockers if direction == "NONE" else [])
         )),
-        "criteria": (selected["criteria"] if selected else []),
+        "criteria": (selected["criteria"] if selected else long_eval["criteria"]),
+        "criteria_long": long_eval["criteria"],
+        "criteria_short": short_eval["criteria"],
         "scores": {
             "LONG": {"readiness_pct": long_readiness, "blockers": long_blockers},
             "SHORT": {"readiness_pct": short_readiness, "blockers": short_blockers},

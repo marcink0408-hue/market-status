@@ -1,14 +1,27 @@
 import { formatDate, formatPrice } from '../../utils/market';
 
-const numOrDash = (v) => (v == null || !Number.isFinite(Number(v)) ? 'Brak danych' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 6 }));
+const numOrDash = (v) => (v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 6 }));
 
-const statusTag = (kind) => {
-  switch (kind) {
-    case 'confirmed': return <span className="text-xs font-bold text-green-400">Fakt potwierdzony</span>;
-    case 'failed': return <span className="text-xs font-bold text-red-400">Warunek niespełniony</span>;
-    default: return <span className="text-xs font-bold text-[var(--text-muted)]">Brak danych</span>;
-  }
+const CRITERIA_MAX = {
+  context_1d: 15,
+  structure_4h: 25,
+  sr_position: 20,
+  trigger: 30,
+  rr: 10,
 };
+
+const CRITERIA_LABELS = {
+  context_1d: 'Kontekst 1D',
+  structure_4h: 'Struktura 4H',
+  sr_position: 'Położenie względem S/R',
+  trigger: 'Wyzwalacz 1H',
+  rr: 'Stosunek zysk/ryzyko (R:R)',
+};
+
+const dirLabel = (d) => (d === 'LONG' ? '↑ LONG' : d === 'SHORT' ? '↓ SHORT' : '— BRAK KIERUNKU');
+const dirClass = (d) => (d === 'LONG' ? 'text-green-400' : d === 'SHORT' ? 'text-red-400' : 'text-[var(--text-muted)]');
+
+const findCriterion = (criteria, id) => criteria.find((c) => c.id === id);
 
 export default function SignalJustification({ instrument, symbol }) {
   const sym = symbol || instrument?.symbol;
@@ -17,78 +30,239 @@ export default function SignalJustification({ instrument, symbol }) {
   const timeframes = instrument?.timeframes || {};
   const tf4h = timeframes['4H'] || {};
   const tf1h = timeframes['1H'] || {};
-  const tf1d = timeframes['1D'] || timeframes['Daily'] || {};
-  const criteria = Array.isArray(er.criteria) ? er.criteria : [];
-  const blockers = Array.isArray(er.blockers) ? er.blockers : [];
-  const missing = Array.isArray(er.missing) ? er.missing : [];
-  const direction = er.direction || 'NONE';
+
+  const direction = er.direction || instrument?.decision || 'NONE';
   const entry = er.entry ?? instrument?.entry;
   const stop = er.stop ?? instrument?.stop;
   const target = er.target ?? instrument?.target;
   const rr = er.rr ?? instrument?.rr;
 
+  const criteria = Array.isArray(er.criteria) ? er.criteria : [];
+  const criteriaLong = Array.isArray(er.criteria_long) ? er.criteria_long : [];
+  const criteriaShort = Array.isArray(er.criteria_short) ? er.criteria_short : [];
+  const activeCriteria = direction === 'SHORT' ? criteriaShort : criteriaLong || criteria;
+  const blockers = Array.isArray(er.blockers) ? er.blockers : [];
+  const missing = Array.isArray(er.missing) ? er.missing : [];
+
+  const align1d = tfAlignment['1D'] || {};
+  const d1Bias = align1d.bias || 'BRAK';
+  const d1Status = align1d.status || 'missing';
+  const d1Supports =
+    direction === 'LONG' && d1Bias === 'LONG'
+    || direction === 'SHORT' && d1Bias === 'SHORT';
+  const d1Conflicts =
+    direction === 'LONG' && d1Bias === 'SHORT'
+    || direction === 'SHORT' && d1Bias === 'LONG';
+
+  const structCrit = findCriterion(activeCriteria, 'structure_4h');
+  const harmonics = Array.isArray(tf4h.harmonics) ? tf4h.harmonics : [];
+  const activeHarmonic = harmonics.find(
+    (h) => h.direction === (direction === 'LONG' ? 'bullish' : 'bearish')
+      && ['forming', 'active', 'completed'].includes(h.lifecycle || h.status || ''),
+  );
+  const h4Candles = Array.isArray(tf4h.candles) ? tf4h.candles : [];
+  const lastH4Candle = h4Candles.length ? h4Candles[h4Candles.length - 1] : null;
+
+  const triggerCrit = findCriterion(activeCriteria, 'trigger');
+  const triggerConfirmed = er.trigger_level != null && triggerCrit ? triggerCrit.points === CRITERIA_MAX.trigger : false;
+  const triggerLevel = er.trigger_level;
+  const h1Candles = Array.isArray(tf1h.candles) ? tf1h.candles : [];
+  const lastH1Candle = h1Candles.length ? h1Candles[h1Candles.length - 1] : null;
+
+  const entryCrit = findCriterion(activeCriteria, 'rr');
+  const ctxCrit = findCriterion(activeCriteria, 'context_1d');
+
+  const totalReadiness = er.readiness_pct ?? 0;
+  const totalMax = 100;
+
   return (
-    <div className="border border-border rounded-lg bg-panel2 p-4">
-      <div className="flex items-center gap-2 mb-3">
+    <div className="border border-border rounded-lg bg-panel2 p-4 space-y-4">
+      <div className="flex items-center gap-2 mb-2">
         <span className="text-sm font-semibold">🧭 Uzasadnienie sygnału</span>
-        <span className={`ml-auto text-xs ${direction === 'LONG' ? 'text-green-400' : direction === 'SHORT' ? 'text-red-400' : 'text-[var(--text-muted)]'}`}>
-          Kierunek: {direction}
+        <span className={`ml-auto text-xs font-bold ${dirClass(direction)}`}>
+          Kierunek: {dirLabel(direction)}
         </span>
       </div>
-      <div className="mb-3">
+
+      <section className="border-t border-border pt-3 space-y-2">
         <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-bold text-blue-400">1. Kontekst 1D</span>
-          {statusTag('data')}
+          <span className="text-xs font-bold text-blue-400">1. Kontekst D1</span>
+          <span className={`ml-auto text-xs ${d1Supports ? 'text-green-400' : d1Conflicts ? 'text-red-400' : 'text-[var(--text-muted)]'}`}>
+            {d1Supports ? 'Wspiera kierunek' : d1Conflicts ? 'Konflikt z kierunkiem' : 'Neutralny / brak danych'}
+          </span>
         </div>
-        <p className="text-sm text-muted">{instrument?.timeframe_alignment?.['1D'] ? `${instrument.timeframe_alignment['1D'].bias || 'BRAK'} (${instrument.timeframe_alignment['1D'].status || '—'})` : 'Brak danych'}</p>
-      </div>
-      <div className="mb-3">
+        <p className="text-sm text-muted">
+          Kierunek 1D: <span className="font-mono">{dirLabel(d1Bias)}</span> · status: {d1Status === 'confirms' ? 'zgadza się z 4H' : d1Status === 'conflict' ? 'sprzeczny z 4H' : d1Status === 'neutral' ? 'neutralny' : 'brak danych'}{' · '}
+          {ctxCrit ? `ocena: ${ctxCrit.points}/${ctxCrit.max} pkt` : 'brak oceny'}
+        </p>
+        <p className="text-[0.65rem] text-[var(--text-muted)]">
+          {ctxCrit ? ctxCrit.note || `Kontekst 1D: ${d1Bias === 'BRAK' ? 'brak jednoznacznego trendu dziennego' : d1Bias === 'LONG' ? 'trend dzienny wzrostowy' : d1Bias === 'SHORT' ? 'trend dzienny spadkowy' : 'brak danych'}` : 'Brak danych kontekstu 1D.'}
+          {d1Conflicts && direction !== 'NONE' && <span className="text-red-400 ml-1 font-bold">UWAGA: neutralny D1 nie jest potwierdzeniem kierunku.</span>}
+        </p>
+      </section>
+      <section className="border-t border-border pt-3 space-y-2">
         <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-bold text-blue-400">2. Struktura 4H</span>
-          {statusTag('data')}
+          <span className="text-xs font-bold text-blue-400">2. Struktura H4 i setup</span>
+          <span className={`ml-auto text-xs ${structCrit ? structCrit.points === CRITERIA_MAX.structure_4h ? 'text-green-400' : 'text-amber-400' : 'text-[var(--text-muted)]'}`}>
+            {structCrit ? `${structCrit.points}/${structCrit.max} pkt` : 'brak danych'}
+          </span>
         </div>
-        <p className="text-sm text-muted">{criteria.find((c) => c.id === 'structure_4h') ? `${criteria.find((c) => c.id === 'structure_4h').points}/${criteria.find((c) => c.id === 'structure_4h').max} pkt` : 'Brak danych'}</p>
-      </div>
-      <div className="mb-3">
+        <p className="text-sm text-muted">
+          Kierunek setupu 4H: <span className={`font-mono ${dirClass(direction)}`}>{dirLabel(direction)}</span>{' · '}
+          Stan struktury: {structCrit ? (structCrit.points === CRITERIA_MAX.structure_4h ? 'zgodna z kierunkiem, formacja aktywna' : 'częściowa lub brak formacji') : 'brak danych'}
+        </p>
+        {activeHarmonic && (
+          <p className="text-sm text-muted">
+            Formacja harmoniczna: <span className="font-mono">{activeHarmonic.name || '—'}</span> · kierunek: {dirLabel(activeHarmonic.direction === 'bullish' ? 'LONG' : 'SHORT')}{' · '}
+            status: {activeHarmonic.status || '—'}{' · '}
+            czas wykrycia: {activeHarmonic.created_at || activeHarmonic.time_D || '—'}
+          </p>
+        )}
+        {!activeHarmonic && (
+          <p className="text-sm text-muted text-[var(--text-muted)]">
+            Brak aktualnej formacji harmonicznej wspierającej kierunek {dirLabel(direction)}.
+          </p>
+        )}
+        {lastH4Candle && (
+          <p className="text-[0.65rem] text-[var(--text-muted)]">
+            Ostatnia zamknięta świeca 4H: {formatDate(lastH4Candle.time, true)} · close {numOrDash(lastH4Candle.close)}
+          </p>
+        )}
+        {structCrit && structCrit.note && (
+          <p className="text-[0.65rem] text-[var(--text-muted)]">{structCrit.note}</p>
+        )}
+      </section>
+      <section className="border-t border-border pt-3 space-y-2">
         <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-bold text-blue-400">3. Potwierdzenie 1H (wyzwalacz)</span>
-          {statusTag('data')}
+          <span className="text-xs font-bold text-blue-400">3. Potwierdzenie H1 i trigger</span>
+          <span className={`ml-auto text-xs ${triggerConfirmed ? 'text-green-400' : 'text-red-400'}`}>
+            {triggerConfirmed ? 'Trigger potwierdzony' : 'Brak potwierdzenia triggera'}
+          </span>
         </div>
-        <p className="text-sm text-muted">{criteria.find((c) => c.id === 'trigger') ? `${criteria.find((c) => c.id === 'trigger').points}/${criteria.find((c) => c.id === 'trigger').max} pkt` : 'Brak danych'}</p>
-        {er.trigger_level != null && <p className="text-[0.65rem] text-[var(--text-muted)] mt-1">Poziom wyzwalacza 1H: {formatPrice(er.trigger_level, sym)}</p>}
-      </div>
+        <p className="text-sm text-muted">
+          Kierunek potwierdzenia 1H: <span className={`font-mono ${dirClass(direction)}`}>{dirLabel(direction)}</span>{' · '}
+          {triggerConfirmed ? 'Wyzwalacz potwierdzony na zamkniętej świecy 1H' : 'Wyzwalacz nie został potwierdzony — brak zamkniętej świecy spełniającej warunki wejścia'}
+        </p>
+        {triggerLevel != null && (
+          <p className="text-sm text-muted">Poziom wyzwalacza 1H: <span className="font-mono">{formatPrice(triggerLevel, sym)}</span></p>
+        )}
+        {lastH1Candle && (
+          <p className="text-[0.65rem] text-[var(--text-muted)]">
+            Zamknięta świeca triggera 1H: {formatDate(lastH1Candle.time, true)} · close {numOrDash(lastH1Candle.close)}
+          </p>
+        )}
+        {triggerCrit && triggerCrit.note && (
+          <p className="text-[0.65rem] text-[var(--text-muted)]">{triggerCrit.note}</p>
+        )}
+        {!triggerConfirmed && direction !== 'NONE' && (
+          <p className="text-[0.65rem] text-red-400">
+            UWAGA: brak potwierdzonego wyzwalacza 1H — setup nie może przejść do statusu gotowego do wejścia.
+          </p>
+        )}
+      </section>
 
       <div className="mb-3">
         <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-bold text-blue-400">4. Formacje świecowe (1H · 4H · 1D)</span>
+          <span className="text-xs font-bold text-blue-400">4. Entry / SL / TP / RR — pochodzenie</span>
         </div>
-        <p className="text-sm text-muted">1H: {tf1h.candles && tf1h.candles.length ? `O ${numOrDash(tf1h.candles[tf1h.candles.length-1].open)} C ${numOrDash(tf1h.candles[tf1h.candles.length-1].close)}` : 'Brak danych'}</p>
-        <p className="text-sm text-muted">4H: {tf4h.candles && tf4h.candles.length ? `O ${numOrDash(tf4h.candles[tf4h.candles.length-1].open)} C ${numOrDash(tf4h.candles[tf4h.candles.length-1].close)}` : 'Brak danych'}</p>
-        <p className="text-sm text-muted">1D: {tf1d.candles && tf1d.candles.length ? `O ${numOrDash(tf1d.candles[tf1d.candles.length-1].open)} C ${numOrDash(tf1d.candles[tf1d.candles.length-1].close)}` : 'Brak danych'}</p>
-      </div>
-      <div className="mb-3">
-        <div className="text-xs font-bold text-blue-400 mb-1">5. Strefy S/R (4H)</div>
-        <p className="text-sm text-muted">{Array.isArray(tf4h.sr_zones) && tf4h.sr_zones.length ? tf4h.sr_zones.slice(0, 6).map((z) => `${z.type === 'SUPPORT' ? 'Wsparcie' : 'Opor'} ${numOrDash(z.center)}`).join(' · ') : 'Brak danych'}</p>
-      </div>
-      <div className="mb-3">
-        <div className="text-xs font-bold text-blue-400 mb-1">6. Entry / SL / TP / RR (źródło: setup 4H)</div>
-        <div className="grid gap-1 md:grid-cols-4 text-sm">
-          <div className="px-2 py-1 rounded border border-border bg-panel2"><div className="text-[0.65rem] text-[var(--text-muted)]">ENTRY</div><div className="font-bold">{entry != null ? formatPrice(entry, sym) : 'Brak danych'}</div></div>
-          <div className="px-2 py-1 rounded border border-border bg-panel2"><div className="text-[0.65rem] text-[var(--text-muted)]">STOP LOSS</div><div className="font-bold">{stop != null ? formatPrice(stop, sym) : 'Brak danych'}</div></div>
-          <div className="px-2 py-1 rounded border border-border bg-panel2"><div className="text-[0.65rem] text-[var(--text-muted)]">TAKE PROFIT</div><div className="font-bold">{target != null ? formatPrice(target, sym) : 'Brak danych'}</div></div>
-          <div className="px-2 py-1 rounded border border-border bg-panel2"><div className="text-[0.65rem] text-[var(--text-muted)]">R:R</div><div className="font-bold">{rr != null ? `1:${Number(rr).toFixed(2)}` : 'Brak danych'}</div></div>
+        <div className="grid gap-2 md:grid-cols-4 text-sm">
+          <div className="px-2 py-2 rounded border border-border bg-panel2">
+            <div className="text-[0.65rem] text-[var(--text-muted)]">ENTRY</div>
+            <div className="font-bold">{entry != null ? formatPrice(entry, sym) : 'Brak danych'}</div>
+            <div className="text-[0.6rem] text-[var(--text-muted)] mt-1">z triggera 1H</div>
+          </div>
+          <div className="px-2 py-2 rounded border border-border bg-panel2">
+            <div className="text-[0.65rem] text-[var(--text-muted)]">STOP LOSS</div>
+            <div className="font-bold">{stop != null ? formatPrice(stop, sym) : 'Brak danych'}</div>
+            <div className="text-[0.6rem] text-[var(--text-muted)] mt-1">ze strefy S/R 1D + bufor 0.25 ATR</div>
+          </div>
+          <div className="px-2 py-2 rounded border border-border bg-panel2">
+            <div className="text-[0.65rem] text-[var(--text-muted)]">TAKE PROFIT</div>
+            <div className="font-bold">{target != null ? formatPrice(target, sym) : 'Brak danych'}</div>
+            <div className="text-[0.6rem] text-[var(--text-muted)] mt-1">ze środka strefy S/R 1D</div>
+          </div>
+          <div className="px-2 py-2 rounded border border-border bg-panel2">
+            <div className="text-[0.65rem] text-[var(--text-muted)]">R:R</div>
+            <div className="font-bold">{rr != null ? `1:${Number(rr).toFixed(2)}` : 'Brak danych'}</div>
+            <div className="text-[0.6rem] text-[var(--text-muted)] mt-1">min. 1.5 (walidacja C1)</div>
+          </div>
         </div>
-      </div>
-      <div className="mb-3">
-        <div className="text-xs font-bold text-blue-400 mb-1">7. Blokady i brakujące warunki</div>
-        <div className="space-y-1 text-sm">
-          {blockers.length ? (<><p className="text-red-400">Blokady:</p><ul className="list-disc list-inside space-y-1 text-sm text-red-300/80">{[...new Set(blockers)].map((b, i) => <li key={i}>{b}</li>)}</ul></>) : (<p className="text-[var(--text-muted)]">Brak blokad wejścia.</p>)}
-          {missing.length ? (<><p className="text-amber-400 mt-2">Brakujące warunki:</p><ul className="list-disc list-inside space-y-1 text-sm text-amber-300/80">{[...new Set(missing)].map((m, i) => <li key={i}>{m}</li>)}</ul></>) : (<p className="text-[var(--text-muted)] mt-2">Brak brakujących warunków.</p>)}
+        <p className="text-[0.65rem] text-[var(--text-muted)]">
+          Entry: {entry != null ? formatPrice(entry, sym) : 'brak danych'} — wyprowadzone z poziomu wyzwalacza 1H ({triggerLevel != null ? formatPrice(triggerLevel, sym) : 'brak triggera'}).{' · '}
+          SL: {stop != null ? formatPrice(stop, sym) : 'brak danych'} — poziom unieważnienia ze strefy S/R 1D z buforem 0.25 ATR.{' · '}
+          TP: {target != null ? formatPrice(target, sym) : 'brak danych'} — środek najbliższej przeciwnej strefy S/R 1D.{' · '}
+          RR: {rr != null ? `1:${Number(rr).toFixed(2)}` : 'brak danych'} — zgodne z walidacją readiness C1.
+          {entryCrit && entryCrit.note && <span className="block mt-1">{entryCrit.note}</span>}
+        </p>
+      </section>
+      <section className="border-t border-border pt-3 space-y-2">
+        <div className="flex items-center gap-2 mb-1">
+          <span className="text-xs font-bold text-blue-400">5. Gotowość setupu i blokady</span>
+          <span className={`ml-auto text-xs font-bold ${totalReadiness >= 80 ? 'text-green-400' : totalReadiness >= 30 ? 'text-amber-400' : 'text-red-400'}`}>
+            {totalReadiness}%
+          </span>
         </div>
-      </div>
-      <p className="mt-3 text-[0.65rem] text-[var(--text-muted)] leading-relaxed">
-        Gotowość setupu to stopień spełnienia warunków, nie szansa na zysk. Brak harmonicznej ani formacji świecowej nie jest traktowane automatycznie jako blokada.
-      </p>
+        <p className="text-[0.65rem] text-[var(--text-muted)]">
+          Gotowość oznacza stopień spełnienia warunków setupu, nie szansę na zysk ani prawdopodobieństwo sukcesu.
+        </p>
+
+        <div className="space-y-1 mt-2">
+          {['context_1d', 'structure_4h', 'sr_position', 'trigger', 'rr'].map((id) => {
+            const c = findCriterion(activeCriteria, id);
+            const max = CRITERIA_MAX[id];
+            const pts = c ? c.points : 0;
+            const note = c ? c.note : 'Brak danych';
+            const met = pts === max;
+            return (
+              <div key={id} className="text-sm border-b border-border/50 pb-1 last:border-0">
+                <div className="flex justify-between mb-0.5">
+                  <span className="text-[var(--text-muted)]">{CRITERIA_LABELS[id]}</span>
+                  <span className={`font-mono ${met ? 'text-green-400' : 'text-red-400'}`}>{pts}/{max} pkt</span>
+                </div>
+                <p className="text-[0.65rem] text-[var(--text-muted)]">{note}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 pt-3 border-t border-border">
+          <div className="flex justify-between text-sm mb-1">
+            <span className="font-bold">Łączna gotowość:</span>
+            <span className={`font-mono font-bold ${totalReadiness >= 80 ? 'text-green-400' : totalReadiness >= 30 ? 'text-amber-400' : 'text-red-400'}`}>
+              {totalReadiness} / {totalMax}
+            </span>
+          </div>
+          {blockers.length > 0 && (
+            <div className="mt-2 space-y-1">
+              <p className="text-xs font-bold text-red-400">Blokady wejścia:</p>
+              <ul className="list-disc list-inside text-xs text-red-300/80 space-y-0.5">
+                {[...new Set(blockers)].map((b, i) => <li key={i}>{b}</li>)}
+              </ul>
+            </div>
+          )}
+          {missing.length > 0 && (
+            <div className="mt-2 space-y-1">
+              <p className="text-xs font-bold text-amber-400">Brakujące warunki:</p>
+              <ul className="list-disc list-inside text-xs text-amber-300/80 space-y-0.5">
+                {[...new Set(missing)].map((m, i) => <li key={i}>{m}</li>)}
+              </ul>
+            </div>
+          )}
+          {blockers.length === 0 && missing.length === 0 && (
+            <p className="text-xs text-[var(--text-muted)]">Brak blokad i brakujących warunków.</p>
+          )}
+        </div>
+
+        <p className="text-[0.65rem] text-[var(--text-muted)] mt-2">
+          Status setupu: <span className="font-mono">{er.setup_status || 'BRAK SETUPU'}</span> · wejście dozwolone: <span className={`font-mono ${er.entry_allowed ? 'text-green-400' : 'text-red-400'}`}>{er.entry_allowed ? 'tak' : 'nie'}</span>
+        </p>
+      </section>
+      <section className="border-t border-border pt-3 space-y-1">
+        <p className="text-[0.6rem] text-[var(--text-muted)]">
+          Uzasadnienie korzysta z tych samych obiektów wynikowych (entry_readiness, timeframe_alignment, timeframes) co główny sygnał 4H.{' '}
+          <span className="font-mono">Symbol: {sym} · interwał główny: 4H · wygenerowano: {er.generated_at || '—'}</span>
+        </p>
+      </section>
     </div>
   );
 }

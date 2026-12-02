@@ -1646,3 +1646,28 @@ Ujednolicenie przekazywania informacji z D1, H4 i H1 do modelu gotowości (readi
 - Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance)
 - `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych
 - Wpływ zmian na `make_decision` dla 1H/1D nie został przetestowany (wymaga pandas)
+
+## 2026-12-02 — Etap C2: Pełne uzasadnienie głównego sygnału
+
+- Zakres C2: kompletne, spójne i możliwe do prześledzenia uzasadnienie dla każdego głównego sygnału LONG/SHORT oraz BRAK KIERUNKU.
+- Zmiany w `analysis/readiness.py`:
+  1. `calculate_readiness` — zawsze zwraca kryteria gotowości dla obu stron (criteria_long, criteria_short), nie tylko dla wybranej strony. Gdy direction=NONE, criteria zawiera kryteria LONG (fallback). Nowe pola: criteria_long, criteria_short. Umożliwia frontowi pokazanie rozbicia punktów nawet przy BRAK KIERUNKU.
+- Zmiany w `frontend-react/src/components/details/SignalJustification.jsx`:
+  1. Pełna przebudowa komponentu uzasadnienia zgodnie z wymaganiami C2:
+     - Sekcja 1: Kontekst D1 (kierunek, trend, status, wsparcie/konflikt/neutralny, uwaga że neutralny D1 nie jest potwierdzeniem)
+     - Sekcja 2: Struktura H4 i setup (kierunek, forma harmoniczna z nazwą/kierunkiem/statusem/czasem wykrycia, ostatnia świeca 4H)
+     - Sekcja 3: Potwierdzenie H1 i trigger (kierunek, status potwierdzenia, poziom wyzwalacza, czas zamkniętej świecy 1H)
+     - Sekcja 4: Entry/SL/TP/RR — pochodzenie (wartości, źródło: trigger 1H / S/R z 1D + bufor 0.25 ATR / środek strefy S/R, walidacja C1)
+     - Sekcja 5: Gotowość setupu i blokady (rozbicie 5 kryteriów z punktami/max/uwagi, łączna gotowość, blokady, brakujące warunki, status, wejście dozwolone)
+     - Sekcja 6: Spójność danych (odniesienie do tych samych obiektów wynikowych co główny sygnał)
+  2. Używa wyłącznie entry_readiness, timeframe_alignment i timeframes z status.json — nie tworzy niezależnego silnika obliczeniowego.
+  3. Brak wartości domyślnych maskujących brak danych — używa '—' / None zamiast 'Brak danych' gdy dane nie istnieją.
+- Nowe testy: `tests/test_c2_signal_explanation.py` — 20 testów pokrywające: kompletne LONG, kompletne SHORT, BRAK KIERUNKU, neutralny D1 nie jest potwierdzeniem, konflikt D1/H4, brak triggera H1, trigger przeciwny do H4, czas zamkniętej świecy triggera, formacja świecowa jako dodatkowe potwierdzenie, brak aktualnej formacji, historyczna nie jako aktualna, pochodzenie Entry/SL/TP/RR, zgodność RR z C1, rozbicie punktów readiness, kompletne przyczyny blokad, brak rozbieżności panel/dane, brak maskowania wartościami domyślnymi, spójność instrumentu i cyklu.
+- Wyniki testów: 20/20 testów C2 przechodzi; 86/86 łącznie (readiness + C1 + C2), zero regresji.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; nie instalowano zależności.
+- Zmienione pliki: `analysis/readiness.py`, `frontend-react/src/components/details/SignalJustification.jsx`, `tests/test_c2_signal_explanation.py`, `docs/PROGRESS.md`.
+
+### Ograniczenia
+- Nie można uruchomić `npm run build` (brak Node/npm w środowisku) — zmiany w JSX nie zostały zweryfikowane kompilacją Vite.
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.

@@ -1482,3 +1482,81 @@ Renko nie może uczestniczyć w żadnym obliczeniu ani decyzji głównego sygna�
 - Testy wymagające pandas (test_decision_mtf, test_entry_sl_tp_rr, test_candles, inne) — nie uruchomione (brak pandas w środowisku), ale zmiany są syntaktycznie spójne i nie łamią importów modułów bez pandas
 - `tests/test_classic_patterns.py` — nie modyfikowane
 - `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych
+
+
+## 2026-12-02 — ETAP B2 — Jedno źródło wsparcia i oporu: 1D (w toku)
+
+### Zakres zmiany
+Wszystkie poziomy wsparcia i oporu (S/R) wyznaczane są wyłącznie na analizie standardowych świec OHLC na interwale 1D (dziennym). Interwały 4H i 1H nie wyznaczają własnych stref S/R — otrzymują te same poziomy pochodzące z 1D.
+
+### Cel
+Jedno źródło prawdy dla poziomów S/R: analiza 1D. Poziomy są widoczne na wykresach wszystkich trzech interwałów (1D, 4H, 1H), ale wyznaczane wyłącznie z danych dziennych.
+
+### Gdzie wcześniej wyznaczano S/R
+1. `analysis/analyzer.py` `analyze_symbol()` — `compute_zones_for_symbol()` obliczało strefy niezależnie dla każdego interwału (1H, 4H, 1D) z własnych danych OHLC.
+2. `evaluate_trigger_1h()` używało `sr_zones_1h` (własne strefy 1H) do wariantu A i B wyzwalacza 1H.
+3. `calculate_sl()` / `calculate_tp()` używały `sr_zones_4h` (własne strefy 4H) do wyznaczania Stop Loss i Take Profit.
+4. `sr_position_long` / `sr_position_short` używały `tf4.get("sr_zones")` (strefy 4H) do oceny odległości ceny od wsparcia/oporu.
+5. `build_chart_payload()` otrzymywało `sr_zones` per interwał i `sr_zones_timeframe` ustawiane na czas bieżącego interwału.
+
+### Jak wymuszono jedno źródło 1D
+1. **`analysis/analyzer.py`**:
+   - Import dodano: `_atr` z `analysis.sr_zones`.
+   - Sekcja obliczania stref S/R: zastąpione obliczaniem wyłącznie z danych 1D (`Daily`). Wynik `sr_zones_1d` przypisywany do wszystkich ramek czasowych (1H, 4H, 1D) z `sr_zones_timeframe = "1D"`.
+   - Brak danych 1D → `sr_zones_1d = []` (pusta lista), brak fallbacku na 4H/1H (wymaganie B2 pkt 8).
+   - `evaluate_trigger_1h()` wywoływane z `sr_zones_1d` i `atr_1d` (zamiast `sr_zones_1h` i `atr_1h`).
+   - `calculate_sl()` / `calculate_tp()` wywoływane z `sr_zones_1d` (zamiast `sr_zones_4h`).
+   - Ocena pozycji S/R (`sr_position_long/short`) używa `sr_zones_1d`.
+   - Wszystkie payloady wykresów (`build_chart_payload`) otrzymują `sr_zones_1d` dla wszystkich interwałów.
+
+2. **`analysis/chart_data.py`**:
+   - `build_chart_payload()` otrzymał nowy parametr `sr_zones_timeframe="1D"` (domyślnie "1D", bo strefy pochodzą z 1D).
+   - Zwracane pole `"sr_zones_timeframe"` używa tego parametru zamiast `timeframe`.
+
+3. **`frontend-react/src/utils/market.js`**:
+   - Brak zmian wymaganych — `source.sr_zones` i `source.sr_zones_timeframe` pochodzą z JSON (ustawione przez Python jako "1D" dla wszystkich interwałów).
+
+4. **`frontend-react/src/components/chart/PriceChart.jsx`**:
+   - Brak zmian wymaganych — już renderuje strefy S/R z payloadu dla wszystkich interwałów.
+
+### Co dzieje się przy braku danych 1D
+`sr_zones_1d` pozostaje pustą listą `[]`. Wszystkie interwały (1H, 4H, 1D) otrzymują puste strefy. Brak fallbacku na strefy z 4H/1H. Funkcje `calculate_sl`, `calculate_tp`, `evaluate_trigger_1h` zwracają `None`/`False` gdy brak stref.
+
+### Zachowanie kierunków poziomów
+- Wsparcie (SUPPORT): poniżej ceny (center < current_price)
+- Opor (RESISTANCE): powyżej ceny (center > current_price)
+- `filter_top_zones()` już rozdziela strefy powyżej i poniżej ceny — nienaruszone.
+- `calculate_sl()` waliduje stronę (SL poniżej Entry dla LONG, powyżej Entry dla SHORT).
+- `calculate_tp()` waliduje stronę (TP powyżej Entry dla LONG, poniżej Entry dla SHORT).
+
+### Brak look-ahead
+- `detect_swings()` wymaga potwierdzenia z obu stron (SWING_CONFIRMATION_BARS=3) — ostatnie niedostatecznie potwierdzone świece nie są swingami.
+- `evaluate_trigger_1h()` używa wyłącznie ostatniej zamkniętej świecy 1H (`is_closed`).
+- Nie używamy niezamkniętej świecy dziennej do wyznaczania poziomów.
+
+### Zmienione pliki
+- `analysis/analyzer.py` — S/R wyłącznie z 1D, przekazywane do wszystkich interwałów
+- `analysis/chart_data.py` — parametr `sr_zones_timeframe="1D"`
+- `tests/test_b2_daily_sr_only.py` — nowy plik z 14 testami
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmienione
+- `frontend/index.html` — nienaruszony
+- `app.py` — nienaruszony
+- `analysis/sr_zones.py` — nienaruszone (detektory swingów, grupowanie, ranking, walidacja)
+- `analysis/decision.py` — nienaruszone
+- `analysis/backtest.py` — usunięte wcześniej (etap 5 anulowany)
+- `config.py` — nienaruszone (parametry S/R bez zmian)
+- `run_daily.py` — nienaruszone
+- `.github/workflows/` — nienaruszone
+- `tests/test_classic_patterns.py` — nie modyfikowane
+
+### Wyniki testów
+- Testy nie zostały uruchomione lokalnie (brak pandas/pytest w środowisku).
+- Składnia wszystkich zmienionych plików zweryfikowana (`py_compile` OK).
+- `git diff --check` — do weryfikacji przed commitem.
+
+### Ograniczenia
+- Nie można uruchomić testów bez pandas/pytest w tym środowisku.
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.

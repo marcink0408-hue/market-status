@@ -18,7 +18,7 @@ def _num(value):
     except (TypeError,ValueError):
         return None
 
-def build_chart_payload(df, candles, harmonics, levels, symbol=None, timeframe="4H", levels_timeframe=None, signal_status=None, can_enter=False, sr_zones=None, current_price=None):
+def build_chart_payload(df, candles, harmonics, levels, symbol=None, timeframe="4H", levels_timeframe=None, signal_status=None, can_enter=False, sr_zones=None, current_price=None, sr_zones_timeframe="1D"):
     rows=[]
     if df is not None and not df.empty:
         for stamp,row in df.iterrows():
@@ -102,6 +102,6 @@ def build_chart_payload(df, candles, harmonics, levels, symbol=None, timeframe="
         "can_enter": bool(can_enter),
         "levels": {k: _num((levels or {}).get(k)) for k in ("entry","stop","target")},
         "sr_zones": zones,
-        "sr_zones_timeframe": timeframe,
+        "sr_zones_timeframe": sr_zones_timeframe,
         "sr_zones_current_price": _num(current_price),
     }

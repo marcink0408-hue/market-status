@@ -11,7 +11,7 @@ from analysis.candle_patterns import detect_candle_patterns
 from analysis.classic_patterns import detect_for_symbol_tf, update_patterns_for_symbol_tf, save_state, save_presentation, load_state
 from analysis.decision import make_decision
 from analysis.lifecycle import evaluate_harmonic, evaluate_signal, harmonic_is_visible
-from analysis.sr_zones import compute_zones_for_symbol, zones_for_chart, validate_zones
+from analysis.sr_zones import compute_zones_for_symbol, zones_for_chart, validate_zones, _atr
 from analysis.readiness import calculate_readiness
 from analysis.setup_lifecycle import (
     manage_lifecycle,
@@ -330,27 +330,32 @@ def analyze_symbol(symbol_key: str) -> dict:
     if "Daily" in result["timeframes"]:
         result["timeframes"]["1D"] = result["timeframes"]["Daily"]
 
-    # --- Strefy S/R per interwał ---
-    sr_data_by_tf = {}
-    for raw_tf, df in data.items():
-        canonical = "1D" if raw_tf == "Daily" else raw_tf
-        frame = result["timeframes"].get(canonical)
-        if df is not None and not df.empty and frame and "error" not in frame:
-            sr_data_by_tf[canonical] = {
-                "df": df,
-                "current_price": frame.get("last_close"),
-                "atr": frame.get("atr"),
+    # --- Strefy S/R wyłącznie z 1D (ETAP B2) ---
+    # Poziomy wsparcia/oporu wyznaczane są wyłącznie na danych dziennych (1D).
+    # 4H i 1H nie wyznaczają własnych stref — otrzymują te same poziomy z 1D.
+    sr_zones_1d: list[dict] = []
+    sr_zones_timeframe_1d = "1D"
+    daily_df = data.get("Daily")
+    daily_frame = result["timeframes"].get("1D")
+    if daily_df is not None and not daily_df.empty and daily_frame and "error" not in daily_frame:
+        sr_data_1d = {
+            "1D": {
+                "df": daily_df,
+                "current_price": daily_frame.get("last_close"),
+                "atr": daily_frame.get("atr"),
             }
-    if sr_data_by_tf:
-        all_zones = compute_zones_for_symbol(sr_data_by_tf, symbol_key)
-        for tf, zones in all_zones.items():
-            if tf == "MULTITF":
-                continue
-            raw_tf = "Daily" if tf == "1D" else tf
-            frame = result["timeframes"].get(raw_tf)
-            if frame:
-                frame["sr_zones"] = validate_zones(zones)
-                frame["sr_zones_timeframe"] = tf
+        }
+        all_zones_1d = compute_zones_for_symbol(sr_data_1d, symbol_key)
+        zones_1d = all_zones_1d.get("1D", [])
+        sr_zones_1d = validate_zones(zones_1d)
+    # Jeśli dane 1D są niedostępne — sr_zones_1d pozostaje pusty (brak fallbacku na 4H/1H).
+    # Te same poziomy 1D dla wszystkich interwałów (1H, 4H, 1D).
+    for raw_tf in ("1H", "4H", "Daily"):
+        canonical = "1D" if raw_tf == "Daily" else raw_tf
+        frame = result["timeframes"].get(raw_tf)
+        if frame:
+            frame["sr_zones"] = sr_zones_1d
+            frame["sr_zones_timeframe"] = sr_zones_timeframe_1d
 
     decisions = {}
     for tf, canonical in (("1H", "1H"), ("Daily", "1D")):
@@ -457,7 +462,7 @@ def analyze_symbol(symbol_key: str) -> dict:
         harmonics = tf4.get("harmonics") or []
         harmonic_active = any(h.get("lifecycle") in ("forming", "active") for h in harmonics)
 
-        sr_zones = tf4.get("sr_zones") or []
+        sr_zones = sr_zones_1d
         sr_position_long = {"price_in_zone": False, "zone_distance_atr": None, "zone_type": None, "note": ""}
         sr_position_short = {"price_in_zone": False, "zone_distance_atr": None, "zone_type": None, "note": ""}
         if current_price is not None and atr_val:
@@ -502,8 +507,8 @@ def analyze_symbol(symbol_key: str) -> dict:
             frame_decision = decisions.get(canonical)
             if df is None or not frame or not frame_decision:
                 continue
-            # 4H: własne poziomy 4H; 1H i 1D: poziomy z 4H.
-            # Poziomy dopuszczane tylko gdy decyzja 4H ma status PENDING lub ACTIVE.
+            # Wszystkie interwały (1H, 4H, 1D) otrzymują te same poziomy S/R z 1D (ETAP B2).
+            # Poziomy entry/stop/target dopuszczane tylko gdy decyzja 4H ma status PENDING lub ACTIVE.
             own_levels = levels_4h_raw if levels_4h_active else {}
             visible_harmonics = [h for h in (frame.get("harmonics") or []) if harmonic_is_visible(h, df)]
             charts[canonical] = build_chart_payload(
@@ -512,20 +517,24 @@ def analyze_symbol(symbol_key: str) -> dict:
                 levels_timeframe=("4H" if levels_4h_active else canonical),
                 signal_status=frame_decision.get("signal_status"),
                 can_enter=frame_decision.get("can_enter", False),
-                sr_zones=(frame or {}).get("sr_zones", []),
+                sr_zones=sr_zones_1d,
                 current_price=frame.get("last_close"),
             )
-        # --- Prawdziwy wyzwalacz 1H (Etap 10A) ---
+        # --- Prawdziwy wyzwalacz 1H (Etap 10A) — używa stref S/R z 1D (ETAP B2) ---
         df_1h = data.get("1H")
-        frame_1h = result["timeframes"].get("1H") or {}
-        sr_zones_1h = frame_1h.get("sr_zones") or []
-        atr_1h = frame_1h.get("atr")
+        # ATR z danych 1D dla oceny bliskości stref S/R (wariant B w evaluate_trigger_1h)
+        atr_1d = None
+        if daily_df is not None and not daily_df.empty and len(daily_df) >= 15:
+            try:
+                atr_1d = _atr(daily_df)
+            except Exception:
+                atr_1d = None
 
         trigger_confirmed_long, trigger_level_long = evaluate_trigger_1h(
-            df_1h, sr_zones_1h, atr_1h, "LONG"
+            df_1h, sr_zones_1d, atr_1d, "LONG"
         )
         trigger_confirmed_short, trigger_level_short = evaluate_trigger_1h(
-            df_1h, sr_zones_1h, atr_1h, "SHORT"
+            df_1h, sr_zones_1d, atr_1d, "SHORT"
         )
 
         # --- Etap 10B: Entry, SL, TP, RR osobno dla LONG i SHORT ---
@@ -533,19 +542,18 @@ def analyze_symbol(symbol_key: str) -> dict:
         atr_for_levels = _atr_value(atr_val) if atr_val is not None else None
         invalidation_buffer = (atr_for_levels * INVALIDATION_BUFFER_ATR_MULT) if atr_for_levels else None
 
-        sr_zones_4h = tf4.get("sr_zones") or [] if tf4 else []
-
+        # SL/TP wyznaczane z poziomów S/R z 1D (ETAP B2)
         entry_long = float(trigger_level_long) if (trigger_confirmed_long and trigger_level_long is not None) else None
         entry_short = float(trigger_level_short) if (trigger_confirmed_short and trigger_level_short is not None) else None
 
-        stop_long = calculate_sl("LONG", entry_long, sr_zones_4h, current_price, invalidation_buffer)
-        stop_short = calculate_sl("SHORT", entry_short, sr_zones_4h, current_price, invalidation_buffer)
+        stop_long = calculate_sl("LONG", entry_long, sr_zones_1d, current_price, invalidation_buffer)
+        stop_short = calculate_sl("SHORT", entry_short, sr_zones_1d, current_price, invalidation_buffer)
 
-        tp_long = calculate_tp("LONG", entry_long, sr_zones_4h)
+        tp_long = calculate_tp("LONG", entry_long, sr_zones_1d)
         if tp_long is None:
             tp_long = fallback_tp_from_levels("LONG", entry_long, dec)
 
-        tp_short = calculate_tp("SHORT", entry_short, sr_zones_4h)
+        tp_short = calculate_tp("SHORT", entry_short, sr_zones_1d)
         if tp_short is None:
             tp_short = fallback_tp_from_levels("SHORT", entry_short, dec)
 

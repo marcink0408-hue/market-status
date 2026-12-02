@@ -40,7 +40,19 @@ export default function SignalJustification({ instrument, symbol }) {
   const criteria = Array.isArray(er.criteria) ? er.criteria : [];
   const criteriaLong = Array.isArray(er.criteria_long) ? er.criteria_long : [];
   const criteriaShort = Array.isArray(er.criteria_short) ? er.criteria_short : [];
-  const activeCriteria = direction === 'SHORT' ? criteriaShort : criteriaLong || criteria;
+  // activeCriteria odpowiada wybranemu kierunkowi głównego sygnału.
+  // Przy BRAK KIERUNKU nie podstawiamy kryteriów LONG jako fallbacku —
+  // pokazujemy obie strony jako porównanie bez sugerowania wyboru.
+  const activeCriteria =
+    direction === 'SHORT' && criteriaShort.length > 0
+      ? criteriaShort
+      : direction === 'LONG' && criteriaLong.length > 0
+        ? criteriaLong
+        : criteria;
+  const criteriaForDisplay =
+    direction === 'NONE' && (criteriaLong.length > 0 || criteriaShort.length > 0)
+      ? null
+      : activeCriteria;
   const blockers = Array.isArray(er.blockers) ? er.blockers : [];
   const missing = Array.isArray(er.missing) ? er.missing : [];
 
@@ -154,7 +166,7 @@ export default function SignalJustification({ instrument, symbol }) {
         {triggerCrit && triggerCrit.note && (
           <p className="text-[0.65rem] text-[var(--text-muted)]">{triggerCrit.note}</p>
         )}
-        {!triggerConfirmed && direction !== 'NONE' && (
+        {!triggerConfirmed && (
           <p className="text-[0.65rem] text-red-400">
             UWAGA: brak potwierdzonego wyzwalacza 1H — setup nie może przejść do statusu gotowego do wejścia.
           </p>
@@ -206,24 +218,72 @@ export default function SignalJustification({ instrument, symbol }) {
           Gotowość oznacza stopień spełnienia warunków setupu, nie szansę na zysk ani prawdopodobieństwo sukcesu.
         </p>
 
-        <div className="space-y-1 mt-2">
-          {['context_1d', 'structure_4h', 'sr_position', 'trigger', 'rr'].map((id) => {
-            const c = findCriterion(activeCriteria, id);
-            const max = CRITERIA_MAX[id];
-            const pts = c ? c.points : 0;
-            const note = c ? c.note : 'Brak danych';
-            const met = pts === max;
-            return (
-              <div key={id} className="text-sm border-b border-border/50 pb-1 last:border-0">
-                <div className="flex justify-between mb-0.5">
-                  <span className="text-[var(--text-muted)]">{CRITERIA_LABELS[id]}</span>
-                  <span className={`font-mono ${met ? 'text-green-400' : 'text-red-400'}`}>{pts}/{max} pkt</span>
+        {direction !== 'NONE' && (
+          <div className="space-y-1 mt-2">
+            {['context_1d', 'structure_4h', 'sr_position', 'trigger', 'rr'].map((id) => {
+              const c = findCriterion(activeCriteria, id);
+              const max = CRITERIA_MAX[id];
+              const pts = c ? c.points : 0;
+              const note = c ? c.note : 'Brak danych';
+              const met = pts === max;
+              return (
+                <div key={id} className="text-sm border-b border-border/50 pb-1 last:border-0">
+                  <div className="flex justify-between mb-0.5">
+                    <span className="text-[var(--text-muted)]">{CRITERIA_LABELS[id]}</span>
+                    <span className={`font-mono ${met ? 'text-green-400' : 'text-red-400'}`}>{pts}/{max} pkt</span>
+                  </div>
+                  <p className="text-[0.65rem] text-[var(--text-muted)]">{note}</p>
                 </div>
-                <p className="text-[0.65rem] text-[var(--text-muted)]">{note}</p>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
+        {direction === 'NONE' && criteriaLong.length > 0 && criteriaShort.length === 0 && (
+          <div className="space-y-1 mt-2">
+            {['context_1d', 'structure_4h', 'sr_position', 'trigger', 'rr'].map((id) => {
+              const c = findCriterion(criteriaLong, id);
+              const max = CRITERIA_MAX[id];
+              const pts = c ? c.points : 0;
+              const note = c ? c.note : 'Brak danych';
+              const met = pts === max;
+              return (
+                <div key={`long-${id}`} className="text-sm border-b border-border/50 pb-1 last:border-0">
+                  <div className="flex justify-between mb-0.5">
+                    <span className="text-[var(--text-muted)]">{CRITERIA_LABELS[id]}</span>
+                    <span className={`font-mono ${met ? 'text-green-400' : 'text-red-400'}`}>{pts}/{max} pkt</span>
+                  </div>
+                  <p className="text-[0.65rem] text-[var(--text-muted)]">{note}</p>
+                </div>
+              );
+            })}
+            <p className="text-[0.65rem] text-[var(--text-muted)] mt-1">
+              Uwaga: dostępne są tylko kryteria LONG — nie są one potwierdzeniem kierunku przy BRAK KIERUNKU.
+            </p>
+          </div>
+        )}
+        {direction === 'NONE' && criteriaShort.length > 0 && criteriaLong.length === 0 && (
+          <div className="space-y-1 mt-2">
+            {['context_1d', 'structure_4h', 'sr_position', 'trigger', 'rr'].map((id) => {
+              const c = findCriterion(criteriaShort, id);
+              const max = CRITERIA_MAX[id];
+              const pts = c ? c.points : 0;
+              const note = c ? c.note : 'Brak danych';
+              const met = pts === max;
+              return (
+                <div key={`short-${id}`} className="text-sm border-b border-border/50 pb-1 last:border-0">
+                  <div className="flex justify-between mb-0.5">
+                    <span className="text-[var(--text-muted)]">{CRITERIA_LABELS[id]}</span>
+                    <span className={`font-mono ${met ? 'text-green-400' : 'text-red-400'}`}>{pts}/{max} pkt</span>
+                  </div>
+                  <p className="text-[0.65rem] text-[var(--text-muted)]">{note}</p>
+                </div>
+              );
+            })}
+            <p className="text-[0.65rem] text-[var(--text-muted)] mt-1">
+              Uwaga: dostępne są tylko kryteria SHORT — nie są one potwierdzeniem kierunku przy BRAK KIERUNKU.
+            </p>
+          </div>
+        )}
 
         <div className="mt-3 pt-3 border-t border-border">
           <div className="flex justify-between text-sm mb-1">
@@ -252,6 +312,64 @@ export default function SignalJustification({ instrument, symbol }) {
             <p className="text-xs text-[var(--text-muted)]">Brak blokad i brakujących warunków.</p>
           )}
         </div>
+
+        {direction === 'NONE' && criteriaLong.length > 0 && criteriaShort.length > 0 && (
+          <div className="mt-4 pt-3 border-t border-border space-y-3">
+            <h3 className="text-xs font-bold text-[var(--text-muted)] uppercase">Porównanie kryteriów LONG i SHORT (brak kierunku głównego)</h3>
+            <div className="grid gap-2 md:grid-cols-2">
+              <div className="space-y-1">
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="font-bold text-green-400">LONG — gotowość: {er.scores?.LONG?.readiness_pct ?? '—'}/100</span>
+                </div>
+                {['context_1d', 'structure_4h', 'sr_position', 'trigger', 'rr'].map((id) => {
+                  const c = findCriterion(criteriaLong, id);
+                  const max = CRITERIA_MAX[id];
+                  const pts = c ? c.points : 0;
+                  const note = c ? c.note : 'Brak danych';
+                  const met = pts === max;
+                  return (
+                    <div key={`long-${id}`} className="text-sm border-b border-border/50 pb-1 last:border-0">
+                      <div className="flex justify-between mb-0.5">
+                        <span className="text-[var(--text-muted)]">{CRITERIA_LABELS[id]}</span>
+                        <span className={`font-mono ${met ? 'text-green-400' : 'text-red-400'}`}>{pts}/{max} pkt</span>
+                      </div>
+                      <p className="text-[0.65rem] text-[var(--text-muted)]">{note}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="font-bold text-red-400">SHORT — gotowość: {er.scores?.SHORT?.readiness_pct ?? '—'}/100</span>
+                </div>
+                {['context_1d', 'structure_4h', 'sr_position', 'trigger', 'rr'].map((id) => {
+                  const c = findCriterion(criteriaShort, id);
+                  const max = CRITERIA_MAX[id];
+                  const pts = c ? c.points : 0;
+                  const note = c ? c.note : 'Brak danych';
+                  const met = pts === max;
+                  return (
+                    <div key={`short-${id}`} className="text-sm border-b border-border/50 pb-1 last:border-0">
+                      <div className="flex justify-between mb-0.5">
+                        <span className="text-[var(--text-muted)]">{CRITERIA_LABELS[id]}</span>
+                        <span className={`font-mono ${met ? 'text-green-400' : 'text-red-400'}`}>{pts}/{max} pkt</span>
+                      </div>
+                      <p className="text-[0.65rem] text-[var(--text-muted)]">{note}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <p className="text-[0.65rem] text-[var(--text-muted)] mt-2">
+              Gotowość głównego sygnału: <span className="font-mono">{totalReadiness} / {totalMax}</span> — odpowiada kierunkowi BRAK KIERUNKU (brak wyboru LONG/SHORT).
+            </p>
+          </div>
+        )}
+        {direction === 'NONE' && (criteriaLong.length === 0 || criteriaShort.length === 0) && (
+          <p className="text-[0.65rem] text-[var(--text-muted)] mt-2">
+            Gotowość głównego sygnału: <span className="font-mono">{totalReadiness} / {totalMax}</span> — brak kryteriów LONG/SHORT do porównania. Kierunek: BRAK KIERUNKU.
+          </p>
+        )}
 
         <p className="text-[0.65rem] text-[var(--text-muted)] mt-2">
           Status setupu: <span className="font-mono">{er.setup_status || 'BRAK SETUPU'}</span> · wejście dozwolone: <span className={`font-mono ${er.entry_allowed ? 'text-green-400' : 'text-red-400'}`}>{er.entry_allowed ? 'tak' : 'nie'}</span>

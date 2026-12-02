@@ -479,6 +479,30 @@ Wszystkie istniejÄ…ce funkcjonalnoĹ›ci zachowane bez zmian:
 
 UsuniÄ™te w ramach rezygnacji z backtestĂłw:
 - `analysis/backtest.py` â€” generator backtestĂłw (nie byĹ‚ importowany przez inne moduĹ‚y)
+
+## 2026-12-02 — ETAP D1: Spójność i czytelność głównego panelu
+
+- Zakres D1: dopasowanie prezentacji głównego sygnału i panelu uzasadnienia (BRAK KIERUNKU, readiness, status setupu, Entry/SL/TP/RR, blokady wejścia) w frontendzie React.
+- Zmieniono `frontend-react/src/components/details/SignalJustification.jsx`:
+  1. Przy `direction=NONE` nie traktuje `criteria` (fallback LONG) jako wybranego kierunku — pokazuje obie strony (LONG i SHORT) jako porównanie bez sugerowania wyboru.
+  2. Gotowość głównego sygnału odpowiada rzeczywistemu kierunkowi, nie fallbackowi LONG.
+  3. Przy `direction=NONE` i obecności `criteria_long` oraz `criteria_short` renderuje osobne rozbicie punktów dla obu stron z gotowościami z `scores.LONG.readiness_pct` i `scores.SHORT.readiness_pct`.
+  4. Przy `direction=NONE` i tylko jednej stronie pokazuje uwagę, że kryteria nie są potwierdzeniem kierunku.
+  5. Uwaga o braku potwierdzonego wyzwalacza 1H pokazana również dla `direction=NONE`.
+- Zmieniono `frontend-react/src/components/details/SetupSummary.jsx`:
+  1. Przy `direction=NONE` i obu stronach z readiness pokazuje osobno gotowość LONG i SHORT oraz główną (BRAK KIERUNKU).
+  2. Przy `direction=NONE` z blokadami pokazuje osobno blokady LONG i SHORT.
+  3. Gotowość wybranego kierunku (LONG/SHORT) obliczana wyłącznie z kryteriów tej strony; niekompletne kryteria przeciwnej strony nie obniżają gotowości.
+- Zmieniono `tests/test_c2_signal_explanation.py`:
+  1. Poprawiono `test_brak_kierunku_readiness_not_long_fallback` — oba strony niecomplete → `direction=NONE`, `readiness_pct = max(long, short)`, `entry_allowed=False`, poziomy `None`.
+  2. Poprawiono `test_readiness_long_direction` — dodano `price_in_zone`, `zone_distance_atr`, `sr_zone_type` → `readiness_pct=100`.
+  3. Poprawiono `test_readiness_short_direction` — dodano `price_in_zone`, `zone_distance_atr`, `sr_zone_type` → `readiness_pct=100`.
+  4. Poprawiono `test_readiness_none_direction_is_max_of_both` — oba strony niecomplete → `direction=NONE`, `readiness_pct=max(long, short)`, `entry_allowed=False`.
+  5. Zastąpiono `test_entry_allowed_false_does_not_show_levels_as_active` przez `test_entry_allowed_false_levels_not_presented_as_active` — przypadek `direction=LONG` i `entry_allowed=False` jest niemożliwy w kontrakcie `calculate_readiness()` (entry_allowed zawsze true gdy direction != NONE); nowy test sprawdza, że przy `direction=NONE` poziomy nie są prezentowane jako aktywne wejście.
+- Wyniki testów: 40/40 w `tests/test_c2_signal_explanation.py` — wszystkie przechodzą, zero regresji.
+- Nie zmieniono: `analysis/readiness.py`, `config.py`, reguł silnika, wag readiness, Entry/SL/TP/RR, filtrów aktualności formacji, Renko, innych paneli, `frontend/index.html`, `app.py`, `analysis/`, `data/`, `run_daily.py`, `.github/workflows/`, `output/*.json`.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; nie instalowano zależności.
+- Zmienione pliki: `frontend-react/src/components/details/SignalJustification.jsx`, `frontend-react/src/components/details/SetupSummary.jsx`, `tests/test_c2_signal_explanation.py`, `docs/PROGRESS.md`.
 - `output/backtest_results.json` â€” plik wynikĂłw backtestu
 - `frontend-react/src/components/stats/Statistics.jsx` â€” komponent statystyk backtestu w React
 

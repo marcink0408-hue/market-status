@@ -425,5 +425,306 @@ class TestC2SymbolAndCycleConsistency(unittest.TestCase):
         self.assertEqual(result["main_timeframe"], "4H")
 
 
+class TestC2BrakKierunkuWithCriteriaComparison(unittest.TestCase):
+    """21. BRAK KIERUNKU z criteria_long i criteria_short — brak sugerowania LONG."""
+
+    def test_brak_kierunku_shows_both_criteria(self):
+        long_data = _side_data("LONG", context_bias="BRAK",
+                               structure_direction_match=False, harmonic_active=False,
+                               trigger_confirmed=False, trigger_level=None, rr_val=None,
+                               entry=None, stop=None, target=None, invalidation_level=None)
+        short_data = _side_data("SHORT", context_bias="BRAK",
+                                structure_direction_match=False, harmonic_active=False,
+                                trigger_confirmed=False, trigger_level=None, rr_val=None,
+                                entry=None, stop=None, target=None, invalidation_level=None)
+        result = _run_readiness(long_data=long_data, short_data=short_data)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertFalse(result["entry_allowed"])
+        self.assertIsNotNone(result.get("criteria_long"))
+        self.assertIsNotNone(result.get("criteria_short"))
+        self.assertIsInstance(result["criteria_long"], list)
+        self.assertIsInstance(result["criteria_short"], list)
+        self.assertEqual(len(result["criteria_long"]), 5)
+        self.assertEqual(len(result["criteria_short"]), 5)
+
+    def test_brak_kierunku_readiness_not_long_fallback(self):
+        """Przy NONE gotowość głównego to max(long, short) — nie jest to gotowość LONG ani SHORT jako wybranego kierunku."""
+        long_data = _side_data("LONG", context_bias="BRAK",
+                               structure_direction_match=False, harmonic_active=False,
+                               trigger_confirmed=False, trigger_level=None, rr_val=None,
+                               entry=None, stop=None, target=None, invalidation_level=None)
+        short_data = _side_data("SHORT", context_bias="BRAK",
+                                structure_direction_match=False, harmonic_active=False,
+                                trigger_confirmed=False, trigger_level=None, rr_val=None,
+                                entry=None, stop=None, target=None, invalidation_level=None)
+        result = _run_readiness(long_data=long_data, short_data=short_data)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertFalse(result["entry_allowed"])
+        # readiness_pct przy NONE to max(long_readiness, short_readiness) — nie wybiera strony jako kierunku
+        self.assertEqual(result["readiness_pct"], max(result["scores"]["LONG"]["readiness_pct"], result["scores"]["SHORT"]["readiness_pct"]))
+        self.assertIsNone(result["entry"])
+        self.assertIsNone(result["stop"])
+        self.assertIsNone(result["target"])
+        self.assertIsNone(result["rr"])
+        # Obie strony są obecne jako porównanie, nie jako wybrany kierunek
+        self.assertIsNotNone(result.get("criteria_long"))
+        self.assertIsNotNone(result.get("criteria_short"))
+
+    def test_brak_kierunku_shows_why_no_direction(self):
+        long_data = _side_data("LONG", context_bias="BRAK",
+                               structure_direction_match=False, harmonic_active=False,
+                               trigger_confirmed=False, trigger_level=None, rr_val=None,
+                               entry=None, stop=None, target=None, invalidation_level=None)
+        short_data = _side_data("SHORT", context_bias="BRAK",
+                                structure_direction_match=False, harmonic_active=False,
+                                trigger_confirmed=False, trigger_level=None, rr_val=None,
+                                entry=None, stop=None, target=None, invalidation_level=None)
+        result = _run_readiness(long_data=long_data, short_data=short_data)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertGreater(len(result["blockers"]), 0)
+        self.assertIn("RR poniżej 1.5 lub nieznane", result["blockers"])
+
+
+class TestC2ReadinessMatchesSelectedDirection(unittest.TestCase):
+    """22. Gotowość głównego panelu odpowiada rzeczywistemu kierunkowi."""
+
+    def test_readiness_long_direction(self):
+        result = _run_readiness(
+            long_data=_side_data("LONG", context_bias="LONG",
+                                 structure_direction_match=True, harmonic_active=True,
+                                 price_in_zone=True, zone_distance_atr=0.0,
+                                 sr_zone_type="SUPPORT",
+                                 trigger_confirmed=True, trigger_level=100.0,
+                                 entry=100.0, stop=95.0, target=110.0,
+                                 invalidation_level=94.0, rr_val=2.0),
+            short_data=_side_data("SHORT", context_bias="BRAK",
+                                  structure_direction_match=False, harmonic_active=False,
+                                  trigger_confirmed=False, trigger_level=None, rr_val=None),
+        )
+        self.assertEqual(result["direction"], "LONG")
+        self.assertEqual(result["readiness_pct"], 100)
+        self.assertEqual(result["entry"], 100.0)
+        self.assertEqual(result["stop"], 95.0)
+        self.assertEqual(result["target"], 110.0)
+        self.assertEqual(result["rr"], 2.0)
+
+    def test_readiness_short_direction(self):
+        result = _run_readiness(
+            long_data=_side_data("LONG", context_bias="BRAK",
+                                 structure_direction_match=False, harmonic_active=False,
+                                 trigger_confirmed=False, trigger_level=None, rr_val=None,
+                                 entry=None, stop=None, target=None, invalidation_level=None),
+            short_data=_side_data("SHORT", context_bias="SHORT",
+                                  structure_direction_match=True, harmonic_active=True,
+                                  price_in_zone=True, zone_distance_atr=0.0,
+                                  sr_zone_type="RESISTANCE",
+                                  trigger_confirmed=True, trigger_level=100.0,
+                                  entry=100.0, stop=105.0, target=90.0,
+                                  invalidation_level=106.0, rr_val=2.0),
+        )
+        self.assertEqual(result["direction"], "SHORT")
+        self.assertEqual(result["readiness_pct"], 100)
+        self.assertEqual(result["entry"], 100.0)
+        self.assertEqual(result["stop"], 105.0)
+        self.assertEqual(result["target"], 90.0)
+        self.assertEqual(result["rr"], 2.0)
+
+    def test_readiness_none_direction_is_max_of_both(self):
+        """Przy NONE żadna strona nie jest kierunkiem. readiness_pct to max(long, short) — nie gotowość wybranej strony."""
+        long_data = _side_data("LONG", context_bias="BRAK",
+                               structure_direction_match=False, harmonic_active=False,
+                               trigger_confirmed=False, trigger_level=None, rr_val=None,
+                               entry=None, stop=None, target=None, invalidation_level=None)
+        short_data = _side_data("SHORT", context_bias="BRAK",
+                                structure_direction_match=False, harmonic_active=False,
+                                trigger_confirmed=False, trigger_level=None, rr_val=None,
+                                entry=None, stop=None, target=None, invalidation_level=None)
+        result = _run_readiness(long_data=long_data, short_data=short_data)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertEqual(result["readiness_pct"], max(result["scores"]["LONG"]["readiness_pct"], result["scores"]["SHORT"]["readiness_pct"]))
+        self.assertFalse(result["entry_allowed"])
+        self.assertIsNone(result["entry"])
+
+
+class TestC2SetupStatusConsistency(unittest.TestCase):
+    """23. Zgodność statusu setupu między panelem a uzasadnieniem."""
+
+    def test_setup_status_active_when_direction_long(self):
+        result = _run_readiness(
+            long_data=_side_data("LONG", context_bias="LONG",
+                                 structure_direction_match=True, harmonic_active=True,
+                                 trigger_confirmed=True, trigger_level=100.0,
+                                 entry=100.0, stop=95.0, target=110.0,
+                                 invalidation_level=94.0, rr_val=2.0),
+        )
+        self.assertEqual(result["direction"], "LONG")
+        self.assertEqual(result["setup_status"], "AKTYWNY")
+
+    def test_setup_status_brak_setupu_when_none(self):
+        result = _run_readiness(long_data=None, short_data=None)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertEqual(result["setup_status"], "BRAK SETUPU")
+
+    def test_setup_status_brak_setupu_when_readiness_low(self):
+        result = _run_readiness(
+            long_data=_side_data("LONG", context_bias="BRAK",
+                                 structure_direction_match=False, harmonic_active=False,
+                                 trigger_confirmed=False, trigger_level=None, rr_val=None,
+                                 entry=None, stop=None, target=None, invalidation_level=None),
+        )
+        self.assertEqual(result["direction"], "NONE")
+        self.assertEqual(result["setup_status"], "BRAK SETUPU")
+
+
+class TestC2EntrySlTpRrConsistency(unittest.TestCase):
+    """24. Zgodność Entry/SL/TP/RR między panelem a uzasadnieniem."""
+
+    def test_levels_match_between_panel_and_justification(self):
+        entry, stop, target = 100.0, 95.0, 110.0
+        result = _run_readiness(
+            long_data=_side_data("LONG", context_bias="LONG",
+                                 structure_direction_match=True, harmonic_active=True,
+                                 trigger_confirmed=True, trigger_level=100.0,
+                                 entry=entry, stop=stop, target=target,
+                                 invalidation_level=94.0, rr_val=2.0),
+        )
+        self.assertEqual(result["entry"], entry)
+        self.assertEqual(result["stop"], stop)
+        self.assertEqual(result["target"], target)
+        self.assertEqual(result["rr"], 2.0)
+
+    def test_levels_none_when_no_direction(self):
+        result = _run_readiness(long_data=None, short_data=None)
+        self.assertIsNone(result["entry"])
+        self.assertIsNone(result["stop"])
+        self.assertIsNone(result["target"])
+        self.assertIsNone(result["rr"])
+        self.assertIsNone(result["trigger_level"])
+        self.assertIsNone(result["invalidation_level"])
+
+
+class TestC2EntryAllowedFalse(unittest.TestCase):
+    """25. entry_allowed = False — nie prezentuje setupu jako dozwolonego wejścia."""
+
+    def test_entry_allowed_false_shows_blockers(self):
+        result = _run_readiness(
+            long_data=_side_data("LONG", context_bias="LONG",
+                                 structure_direction_match=True, harmonic_active=True,
+                                 trigger_confirmed=False, trigger_level=None, rr_val=None,
+                                 entry=None, stop=None, target=None, invalidation_level=None),
+        )
+        self.assertFalse(result["entry_allowed"])
+        self.assertGreater(len(result["blockers"]), 0)
+        self.assertIn("Brak potwierdzonego wyzwalacza 1H", result["blockers"])
+
+    def test_entry_allowed_false_levels_not_presented_as_active(self):
+        """Przy entry_allowed=False (direction=NONE) poziomy nie są präsentowane jako aktywne wejście."""
+        long_data = _side_data("LONG", context_bias="LONG",
+                               structure_direction_match=True, harmonic_active=True,
+                               trigger_confirmed=False, trigger_level=None, rr_val=None,
+                               entry=100.0, stop=95.0, target=110.0, invalidation_level=94.0)
+        result = _run_readiness(long_data=long_data)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertFalse(result["entry_allowed"])
+        # Przy NONE poziomy nie są prezentowane jako aktywne wejście (są None w wyniku)
+        self.assertIsNone(result["entry"])
+        self.assertIsNone(result["stop"])
+        self.assertIsNone(result["target"])
+        self.assertIsNone(result["rr"])
+
+
+class TestC2MissingDataWithoutDefaults(unittest.TestCase):
+    """26. Brak danych bez wartości domyślnej."""
+
+    def test_no_entry_readiness_shows_brak_danych(self):
+        result = _run_readiness(long_data=None, short_data=None)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertIsNone(result["entry"])
+        self.assertIsNone(result["stop"])
+        self.assertIsNone(result["target"])
+        self.assertIsNone(result["rr"])
+        self.assertIsNone(result["trigger_level"])
+        self.assertIsNone(result["invalidation_level"])
+
+    def test_partial_data_no_default_masking(self):
+        long_data = {
+            "context_1d": {"bias": "LONG", "note": "Kontekst 1D: LONG"},
+        }
+        result = _run_readiness(long_data=long_data)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertFalse(result["entry_allowed"])
+        self.assertIsNone(result["entry"])
+        self.assertIsNone(result["stop"])
+        self.assertIsNone(result["target"])
+
+
+class TestC2BrakDanychVsNeutralny(unittest.TestCase):
+    """27. Rozróżnienie BRAK DANYCH i NEUTRALNY."""
+
+    def test_brak_danych_is_not_neutral(self):
+        result = _run_readiness(long_data=None, short_data=None)
+        self.assertEqual(result["direction"], "NONE")
+        self.assertEqual(result["setup_status"], "BRAK SETUPU")
+
+    def test_neutral_1d_is_not_confirmation(self):
+        self.assertEqual(score_context_1d("neutral", "LONG"), 0)
+        self.assertEqual(score_context_1d("neutral", "SHORT"), 0)
+
+
+class TestC2OczekujacyVsWygasly(unittest.TestCase):
+    """28. Rozróżnienie OCZEKUJĄCY i WYGASŁY."""
+
+    def test_setup_status_values(self):
+        result = _run_readiness(long_data=None, short_data=None)
+        self.assertEqual(result["setup_status"], "BRAK SETUPU")
+
+        result = _run_readiness(
+            long_data=_side_data("LONG", context_bias="LONG",
+                                 structure_direction_match=True, harmonic_active=True,
+                                 trigger_confirmed=True, trigger_level=100.0,
+                                 entry=100.0, stop=95.0, target=110.0,
+                                 invalidation_level=94.0, rr_val=2.0),
+        )
+        self.assertEqual(result["setup_status"], "AKTYWNY")
+
+    def test_all_supported_statuses(self):
+        result_none = _run_readiness(long_data=None, short_data=None)
+        self.assertEqual(result_none["direction"], "NONE")
+        self.assertEqual(result_none["setup_status"], "BRAK SETUPU")
+
+        result_long = _run_readiness(
+            long_data=_side_data("LONG", context_bias="LONG",
+                                 structure_direction_match=True, harmonic_active=True,
+                                 trigger_confirmed=True, trigger_level=100.0,
+                                 entry=100.0, stop=95.0, target=110.0,
+                                 invalidation_level=94.0, rr_val=2.0),
+        )
+        self.assertEqual(result_long["setup_status"], "AKTYWNY")
+        self.assertFalse(result_none["entry_allowed"])
+
+
+class TestC2D1H4H1Consistency(unittest.TestCase):
+    """29. Zgodne informacje z D1, H4 i H1."""
+
+    def test_d1_h4_h1_alignment_shown(self):
+        result = _run_readiness(
+            long_data=_side_data("LONG", context_bias="LONG",
+                                 structure_direction_match=True, harmonic_active=True,
+                                 trigger_confirmed=True, trigger_level=100.0,
+                                 entry=100.0, stop=95.0, target=110.0,
+                                 invalidation_level=94.0, rr_val=2.0),
+        )
+        self.assertEqual(result["direction"], "LONG")
+        ctx_crit = next((c for c in result["criteria"] if c["id"] == "context_1d"), None)
+        self.assertIsNotNone(ctx_crit)
+        self.assertEqual(ctx_crit["max"], 15)
+        struct_crit = next((c for c in result["criteria"] if c["id"] == "structure_4h"), None)
+        self.assertIsNotNone(struct_crit)
+        self.assertEqual(struct_crit["max"], 25)
+        trigger_crit = next((c for c in result["criteria"] if c["id"] == "trigger"), None)
+        self.assertIsNotNone(trigger_crit)
+        self.assertEqual(trigger_crit["max"], 30)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -683,7 +683,14 @@ def analyze_symbol(symbol_key: str) -> dict:
             _, presentation, classic_state = update_patterns_for_symbol_tf(
                 symbol_key, canonical, df, candidates, classic_state
             )
-            all_presentations[canonical] = presentation
+            if canonical not in all_presentations:
+                all_presentations[canonical] = {
+                    "schema_version": presentation.get("schema_version"),
+                    "timeframe": canonical,
+                    "updated": presentation.get("updated"),
+                    "symbols": {},
+                }
+            all_presentations[canonical]["symbols"][symbol_key] = presentation["symbols"][symbol_key]
         save_state(classic_state)
         save_presentation(all_presentations)
     except Exception as _e:

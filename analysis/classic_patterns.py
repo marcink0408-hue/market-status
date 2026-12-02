@@ -915,8 +915,20 @@ def save_presentation(all_presentations: dict) -> None:
     if not isinstance(existing.get("symbols"), dict):
         existing["symbols"] = {}
     for tf, pres in all_presentations.items():
-        existing["timeframes"][tf] = pres
+        if tf not in existing["timeframes"]:
+            existing["timeframes"][tf] = {
+                "schema_version": pres.get("schema_version", CLASSIC_SCHEMA_VERSION),
+                "timeframe": tf,
+                "updated": pres.get("updated"),
+                "symbols": {},
+            }
+        tf_entry = existing["timeframes"][tf]
+        tf_entry["updated"] = pres.get("updated", tf_entry.get("updated"))
         for sym, pats in (pres.get("symbols") or {}).items():
+            # Zastąp wyłącznie listę tego symbolu kompletnym wynikiem z bieżącej prezentacji.
+            # Nie scalaj z poprzednią listą, nie usuwaj danych innych symboli ani innych interwałów.
+            tf_entry["symbols"][sym] = pats
+            # Top-level symbols: dotychczasowa logika scalania bez zmian.
             existing_list = existing["symbols"].setdefault(sym, [])
 
             # Index nowych rekordów po id (ostatnia wersja wygrywa w pats)
@@ -984,7 +996,14 @@ def run_detection_all(
             continue
         candidates = detect_for_symbol_tf(df, symbol, timeframe)
         _, presentation, state = update_patterns_for_symbol_tf(symbol, timeframe, df, candidates, state)
-        all_presentations[timeframe] = presentation
+        if timeframe not in all_presentations:
+            all_presentations[timeframe] = {
+                "schema_version": presentation.get("schema_version", CLASSIC_SCHEMA_VERSION),
+                "timeframe": timeframe,
+                "updated": presentation.get("updated"),
+                "symbols": {},
+            }
+        all_presentations[timeframe]["symbols"][symbol] = presentation["symbols"][symbol]
 
     save_state(state)
     save_presentation(all_presentations)

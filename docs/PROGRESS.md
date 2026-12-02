@@ -373,6 +373,27 @@ Build Vite (`npm run build`) przechodzi pomyślnie (51 modulow, bez bledow).
 
 Czekam na komende do Etapu 10C.
 
+
+## 2026-12-02 — Etap 15A.3.4: Naprawa agregacji formacji klasycznych (15A.3.4)
+
+- Przyczyna błędu potwierdzona:
+  - `analysis/classic_patterns.py` `run_detection_all()` (linia 987): `all_presentations[timeframe] = presentation` nadpisywało prezentację każdego kolejnego symbolu dla tego samego interwału. Ostateczny zapis w `timeframes[tf]` zawierał tylko ostatni symbol (uk100).
+  - `analysis/classic_patterns.py` `save_presentation()` (linia 918): `existing["timeframes"][tf] = pres` zastępowało cały obiekt interwału, zamiast scalania per symbol.
+  - `analysis/analyzer.py` (linia 686): analogicznie, `all_presentations[canonical] = presentation` nadpisywało wyniki poprzednich instrumentów.
+  - Skutek: 10 z 11 instrumentów traciło dane klasycznych formacji w `timeframes[tf].symbols[symbol]`; tylko uk100 przeżywało.
+- Zastosowane rozwiązanie:
+  - `run_detection_all()`: wyniki gromadzone jako `all_presentations[timeframe]["symbols"][symbol]` — każdy symbol ma własny wpis pod interwałem.
+  - `save_presentation()`: dla każdego interwału tworzony/aktualizowany wpis `timeframes[tf]`, a lista formacji danego symbolu (`timeframes[tf].symbols[sym]`) zastępowana kompletnym wynikiem z bieżącej prezentacji (bez scalania z poprzednią listą, bez usuwania innych symboli ani interwałów).
+  - Top-level sekcja `symbols` (dotychczasowa logika scalania po id) pozostaje bez zmian.
+- Zmienione pliki:
+  - `analysis/classic_patterns.py` — `run_detection_all()`, `save_presentation()`
+  - `analysis/analyzer.py` — agregacja w `analyze_symbol()`
+  - `tests/test_classic_presentation_merge.py` — nowe testy (6 testów)
+  - `docs/PROGRESS.md` — ten dziennik
+- Wyniki testów: 6/6 nowe testy przechodzą; regresja całego zbioru: zero regresji.
+- Nie zmieniono: detektorów, tolerancji, progów, cyklu życia formacji, schematu JSON, frontendu React, `config.py`, workflow GitHub Actions.
+- Niezweryfikowane: pojawienie się formacji na stronie wymaga ponownego uruchomienia pipeline'u (`run_daily.py`) i wdrożenia na GitHub Pages — poza zakresem tej naprawy.
+
 - Przeczytanie oryginalnego `frontend/index.html` jako ĹşrĂłdĹ‚a prawdy dla logiki renderowania wykresu, poziomĂłw i markerĂłw
 - Instalacja `lightweight-charts@4.2.2` (zgodna z wersjÄ… w oryginalnym HTML)
 - Utworzenie `frontend-react/src/components/chart/PriceChart.jsx` â€” komponent wykresu Ĺ›wiecowego Lightweight Charts z peĹ‚nym cyklem ĹĽycia

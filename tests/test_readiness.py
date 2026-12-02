@@ -31,8 +31,8 @@ class Context1DTests(unittest.TestCase):
         self.assertEqual(score_context_1d("LONG", "SHORT"), 0)
 
     def test_context_1d_neutral(self):
-        self.assertEqual(score_context_1d("neutral", "LONG"), 10)
-        self.assertEqual(score_context_1d("neutral", "SHORT"), 10)
+        self.assertEqual(score_context_1d("neutral", "LONG"), 0)
+        self.assertEqual(score_context_1d("neutral", "SHORT"), 0)
 
     def test_context_1d_none_brak(self):
         self.assertEqual(score_context_1d(None, "LONG"), 0)
@@ -128,7 +128,7 @@ class EvaluateSideTests(unittest.TestCase):
             {"rr": 1.0, "entry": 100.0, "stop": 95.0, "target": 101.0},
             100.0, 1.0,
         )
-        self.assertEqual(result["readiness_pct"], 20)
+        self.assertEqual(result["readiness_pct"], 10)
 
 
 class ReadinessStageLabelTests(unittest.TestCase):

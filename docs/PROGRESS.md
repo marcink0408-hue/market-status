@@ -374,6 +374,19 @@ Build Vite (`npm run build`) przechodzi pomyślnie (51 modulow, bez bledow).
 Czekam na komende do Etapu 10C.
 
 
+## 2026-12-02 — B3: Korekta testów gotowości do reguły neutralnego kontekstu 1D
+
+- Zakres B3: dostosowanie dwóch testów w `tests/test_readiness.py` do obowiązującej reguły
+  `score_context_1d("neutral", side) == 0` (kontekst 1D przyznaje punkty tylko przy zgodności z ocenianą stroną; neutral nie jest potwierdzeniem).
+- Zmienione testy:
+  - `test_context_1d_neutral`: oczekiwany wynik `score_context_1d("neutral", "LONG"/"SHORT")` zmieniony z 10 na 0.
+  - `test_evaluate_side_partial`: `readiness_pct` zmienione z 20 na 10 (brak punktów za kontekst 1D neutral; pozostałe kryteria bez zmian: S/R blisko strefy 0.3 ATR = 10 pkt).
+- Implementacja produkcyjna (`analysis/readiness.py`) oraz wagi readiness w `config.py` pozostają niezmienione — już zgodne z regułą B3.
+- Testy `tests/test_b3_multi_timeframe_consistency.py` już zgodne z regułą B3 — bez zmian.
+- Wyniki testów: 89/89 pytest/unittest przechodzi (test_readiness + test_b3_multi_timeframe_consistency), zero regresji.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; silnika Python i frontendu nie modyfikowano.
+- Zmienione pliki: `tests/test_readiness.py`, `docs/PROGRESS.md`.
+
 ## 2026-12-02 — Etap 15A.3.4: Naprawa agregacji formacji klasycznych (15A.3.4)
 
 - Przyczyna błędu potwierdzona:

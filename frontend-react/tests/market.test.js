@@ -6,6 +6,7 @@ import {
   currentDecision,
   dedupMarkers,
   formatPrice,
+  formatSymbolName,
   getChartPayload,
 } from '../src/utils/market.js';
 
@@ -1025,5 +1026,403 @@ test('klasyczne formacje z innego interwału w timeframes nie wyciekają do bie�
   const result = getChartPayload(ohlcW20, [], 'w20', '4H', cd);
   assert.ok(result);
   assert.equal(result.classic_patterns.length, 0, 'formacje 1H nie powinny pojawić się na wykresie 4H');
+});
+
+// --- ETAP D3: testy izolacji danych między 11 instrumentami ---
+
+const ALL_SYMBOLS = ['w20', 'us500', 'gold', 'silver', 'eurpln', 'eurusd', 'usdpln', 'usdjpy', 'copper', 'eu50', 'uk100'];
+
+function makeOhlcForSymbol(symbol, candles, markers = [], harmonics = [], levels = {}) {
+  return {
+    symbols: {
+      [symbol]: {
+        symbol,
+        timeframe: '4H',
+        candles,
+        markers,
+        harmonics,
+        levels,
+        levels_timeframe: '4H',
+        signal_status: null,
+        decision: 'LONG',
+        confidence: 75,
+        entry: 100,
+        stop: 95,
+        target: 110,
+        rr: 3,
+        sr_zones: [],
+        sr_zones_timeframe: '4H',
+        sr_zones_current_price: 100,
+      },
+    },
+  };
+}
+
+function makeStatusForSymbol(symbol, decision = 'LONG', confidence = 75, signal_status = null) {
+  return [{
+    symbol,
+    name: symbol.toUpperCase(),
+    decision,
+    confidence,
+    signal_status,
+    can_enter: true,
+    entry_readiness: {
+      symbol,
+      main_timeframe: '4H',
+      direction: decision,
+      readiness_pct: confidence,
+      stage: 'OBSERWUJ',
+      setup_status: 'AKTYWNY',
+      entry_allowed: true,
+      entry: 100,
+      stop: 95,
+      target: 110,
+      rr: 3,
+      invalidation_level: 95,
+      next_check_time: null,
+      data_as_of: '2026-11-25T15:00:00Z',
+      generated_at: '2026-11-25T15:00:00Z',
+      blockers: [],
+      missing: [],
+      scores: {},
+    },
+    timeframe_alignment: {
+      '1D': { available: true, bias: decision, status: 'main', confidence: 75 },
+      '4H': { available: true, bias: decision, status: 'main', confidence: 75 },
+      '1H': { available: true, bias: decision, status: 'confirms', confidence: 75 },
+    },
+    timeframes: {
+      '4H': {
+        symbol,
+        timeframe: '4H',
+        candles: [
+          { time: 100, open: 100, high: 110, low: 95, close: 105 },
+          { time: 200, open: 105, high: 115, low: 100, close: 110 },
+        ],
+        harmonics: [],
+        markers: [],
+        levels: { entry: 100, stop: 95, target: 110 },
+        levels_timeframe: '4H',
+        sr_zones: [],
+        sr_zones_timeframe: '4H',
+        sr_zones_current_price: 100,
+        last_closed_candle: {
+          time: 200, open: 105, high: 115, low: 100, close: 110,
+          body_direction: 'bullish', body_class: 'medium',
+          upper_wick_class: 'short', lower_wick_class: 'short',
+          close_location: 'upper', close_position: 0.8,
+          closed_at: '2026-11-25T15:00:00Z',
+          description: 'Test candle',
+        },
+      },
+    },
+  }];
+}
+
+function makeCandlePartialsForSymbol(symbol, patterns = []) {
+  return {
+    symbols: {
+      [symbol]: {
+        '4H': patterns,
+      },
+    },
+  };
+}
+
+function makeCandlePatternsForSymbol(symbol, patterns = []) {
+  return {
+    symbols: {
+      [symbol]: {
+        '4H': patterns,
+      },
+    },
+  };
+}
+
+test('D3: getChartPayload izoluje dane per symbol — W20 nie zawiera danych GOLD', () => {
+  const w20Candles = [{ time: 100, open: 4000, high: 4100, low: 3950, close: 4050 }];
+  const goldCandles = [{ time: 100, open: 3500, high: 3550, low: 3450, close: 3520 }];
+  const ohlc = {
+    symbols: {
+      w20: { symbol: 'w20', timeframe: '4H', candles: w20Candles, markers: [], harmonics: [], levels: {}, signal_status: null },
+      gold: { symbol: 'gold', timeframe: '4H', candles: goldCandles, markers: [], harmonics: [], levels: {}, signal_status: null },
+    },
+  };
+  const w20Result = getChartPayload(ohlc, [], 'w20', '4H', null);
+  const goldResult = getChartPayload(ohlc, [], 'gold', '4H', null);
+  assert.ok(w20Result);
+  assert.ok(goldResult);
+  assert.equal(w20Result.candles[0].close, 4050);
+  assert.equal(goldResult.candles[0].close, 3520);
+  assert.notEqual(w20Result.candles[0].close, goldResult.candles[0].close);
+});
+
+test('D3: getChartPayload zwraca null dla nieznanego symbolu', () => {
+  const ohlc = { symbols: { w20: { symbol: 'w20', timeframe: '4H', candles: [], markers: [], harmonics: [], levels: {}, signal_status: null } } };
+  assert.equal(getChartPayload(ohlc, [], 'nonexistent', '4H', null), null);
+  assert.equal(getChartPayload(ohlc, [], '', '4H', null), null);
+});
+
+test('D3: markery nie wyciekają między instrumentami (OHLC markers)', () => {
+  const ohlc = {
+    symbols: {
+      w20: {
+        symbol: 'w20', timeframe: '4H',
+        candles: [{ time: 100, open: 1, high: 2, low: 0.5, close: 1.5 }],
+        markers: [{ time: 100, symbol: 'w20', timeframe: '4H', shape: 'square', text: 'W20 Formation' }],
+        harmonics: [], levels: {}, signal_status: null,
+      },
+      gold: {
+        symbol: 'gold', timeframe: '4H',
+        candles: [{ time: 100, open: 1, high: 2, low: 0.5, close: 1.5 }],
+        markers: [{ time: 100, symbol: 'gold', timeframe: '4H', shape: 'square', text: 'GOLD Formation' }],
+        harmonics: [], levels: {}, signal_status: null,
+      },
+    },
+  };
+  const w20Result = getChartPayload(ohlc, [], 'w20', '4H', null);
+  const goldResult = getChartPayload(ohlc, [], 'gold', '4H', null);
+  assert.ok(w20Result.markers.some(m => m.text === 'W20 Formation'));
+  assert.ok(!w20Result.markers.some(m => m.text === 'GOLD Formation'));
+  assert.ok(goldResult.markers.some(m => m.text === 'GOLD Formation'));
+  assert.ok(!goldResult.markers.some(m => m.text === 'W20 Formation'));
+});
+
+test('D3: harmoniki nie wyciekają między instrumentami', () => {
+  const ohlc = {
+    symbols: {
+      eurusd: {
+        symbol: 'eurusd', timeframe: '4H',
+        candles: [
+          { time: 100, open: 1, high: 2, low: 0.5, close: 1.5 },
+          { time: 200, open: 1.5, high: 2.5, low: 1.0, close: 2.0 },
+        ],
+        markers: [], harmonics: [{
+          name: 'Butterfly', symbol: 'eurusd', timeframe: '4H',
+          direction: 'bullish', lifecycle: 'forming', status: 'forming',
+          points: [{ time: 100, value: 1, label: 'X' }, { time: 200, value: 1.1, label: 'A' }],
+        }],
+        levels: {}, signal_status: null,
+      },
+      usdpln: {
+        symbol: 'usdpln', timeframe: '4H',
+        candles: [
+          { time: 100, open: 1, high: 2, low: 0.5, close: 1.5 },
+          { time: 200, open: 1.5, high: 2.5, low: 1.0, close: 2.0 },
+        ],
+        markers: [], harmonics: [{
+          name: 'Bat', symbol: 'usdpln', timeframe: '4H',
+          direction: 'bearish', lifecycle: 'forming', status: 'forming',
+          points: [{ time: 100, value: 4, label: 'X' }, { time: 200, value: 3.9, label: 'A' }],
+        }],
+        levels: {}, signal_status: null,
+      },
+    },
+  };
+  const eurusdResult = getChartPayload(ohlc, [], 'eurusd', '4H', null);
+  const usdplnResult = getChartPayload(ohlc, [], 'usdpln', '4H', null);
+  assert.equal(eurusdResult.harmonics.length, 1);
+  assert.equal(eurusdResult.harmonics[0].name, 'Butterfly');
+  assert.equal(usdplnResult.harmonics.length, 1);
+  assert.equal(usdplnResult.harmonics[0].name, 'Bat');
+  assert.ok(!eurusdResult.harmonics.some(h => h.name === 'Bat'));
+  assert.ok(!usdplnResult.harmonics.some(h => h.name === 'Butterfly'));
+});
+
+test('D3: klasyczne formacje nie wyciekają między instrumentami', () => {
+  const nowSec = Math.floor(Date.parse('2026-11-25T15:00:00Z') / 1000);
+  const classicData = {
+    schema_version: 2,
+    timeframes: {
+      '4H': {
+        updated: '2026-11-27T03:47:12Z',
+        symbols: {
+          w20: [{ id: 'w20-1', symbol: 'w20', type: 'double_top', direction: 'bearish', status: 'POTWIERDZONA', created_at: '2026-11-25T15:00:00Z' }],
+          us500: [{ id: 'us500-1', symbol: 'us500', type: 'double_bottom', direction: 'bullish', status: 'POTWIERDZONA', created_at: '2026-11-25T15:00:00Z' }],
+        },
+      },
+    },
+  };
+  const ohlc = {
+    symbols: {
+      w20: { symbol: 'w20', timeframe: '4H', candles: [{ time: nowSec, open: 1, high: 2, low: 0.5, close: 1.5 }], markers: [], harmonics: [], levels: {}, signal_status: null },
+      us500: { symbol: 'us500', timeframe: '4H', candles: [{ time: nowSec, open: 1, high: 2, low: 0.5, close: 1.5 }], markers: [], harmonics: [], levels: {}, signal_status: null },
+    },
+  };
+  const w20Result = getChartPayload(ohlc, [], 'w20', '4H', classicData);
+  const us500Result = getChartPayload(ohlc, [], 'us500', '4H', classicData);
+  assert.equal(w20Result.classic_patterns.length, 1);
+  assert.equal(w20Result.classic_patterns[0].symbol, 'w20');
+  assert.equal(us500Result.classic_patterns.length, 1);
+  assert.equal(us500Result.classic_patterns[0].symbol, 'us500');
+  assert.ok(!w20Result.classic_patterns.some(p => p.symbol === 'us500'));
+  assert.ok(!us500Result.classic_patterns.some(p => p.symbol === 'w20'));
+});
+
+test('D3: candlePatternMarkersFromPatterns izoluje per symbol', () => {
+  const tSec = Math.floor(Date.parse('2026-11-25T10:00:00Z') / 1000);
+  const chartTimes = new Set([tSec]);
+  const patterns = {
+    symbols: {
+      w20: {
+        '4H': [{
+          pattern_id: 'hammer', id: 'hammer_w20_4H_100', pattern: 'hammer', name: 'Hammer',
+          symbol: 'w20', timeframe: '4H', direction_mode: 'bullish', direction: 'bullish',
+          candle_count: 1, kind: 'single', progress: '1/1', status: 'CONFIRMED',
+          recognized: 1, total: 1,
+          candles: [{ time: '2026-11-25T10:00:00Z', bar: 1, open: 1, high: 1.1, low: 0.9, close: 1.05, role: 1 }],
+          detected_at: '2026-11-25T15:00:00Z', bar_index: 100, missing_element: 'Formacja kompletna.',
+          expected_next: { direction: 'bullish' }, description: 'Test hammer',
+          confirmation_conditions: [], invalidation_conditions: [],
+          invalidation_level: 0.9, next_check_on: '', signal: false, prediction: {},
+        }],
+      },
+      gold: {
+        '4H': [{
+          pattern_id: 'hammer', id: 'hammer_gold_4H_100', pattern: 'hammer', name: 'Hammer',
+          symbol: 'gold', timeframe: '4H', direction_mode: 'bullish', direction: 'bullish',
+          candle_count: 1, kind: 'single', progress: '1/1', status: 'CONFIRMED',
+          recognized: 1, total: 1,
+          candles: [{ time: '2026-11-25T10:00:00Z', bar: 1, open: 1, high: 1.1, low: 0.9, close: 1.05, role: 1 }],
+          detected_at: '2026-11-25T15:00:00Z', bar_index: 100, missing_element: 'Formacja kompletna.',
+          expected_next: { direction: 'bullish' }, description: 'Test hammer gold',
+          confirmation_conditions: [], invalidation_conditions: [],
+          invalidation_level: 0.9, next_check_on: '', signal: false, prediction: {},
+        }],
+      },
+    },
+  };
+  const w20Markers = candlePatternMarkersFromPatterns(patterns, 'w20', '4H', chartTimes);
+  const goldMarkers = candlePatternMarkersFromPatterns(patterns, 'gold', '4H', chartTimes);
+  assert.equal(w20Markers.length, 1);
+  assert.equal(goldMarkers.length, 1);
+  assert.ok(w20Markers.every(m => m.type === 'candle_pattern'));
+  assert.ok(goldMarkers.every(m => m.type === 'candle_pattern'));
+});
+
+test('D3: candlePredictionMarkers izoluje per symbol', () => {
+  const chartTimes = new Set([Math.floor(Date.parse('2026-11-25T10:00:00Z') / 1000)]);
+  const partials = {
+    symbols: {
+      eurusd: {
+        '4H': [{
+          pattern: 'three_white_soldiers', symbol: 'eurusd', timeframe: '4H',
+          direction: 'bullish', progress: '3/3', recognized: 3, total: 3,
+          status: 'FORMING',
+          candles: [{ time: '2026-11-25T10:00:00Z', open: 1, high: 1.1, low: 0.9, close: 1.05, role: 1 }],
+          detected_at: '2026-11-25T15:00:00Z', missing_element: 'brak',
+          expected_next: { direction: 'bullish' }, prediction: {}, invalidation_level: null,
+        }],
+      },
+      gbpjpy: {
+        '4H': [{
+          pattern: 'three_black_crows', symbol: 'gbpjpy', timeframe: '4H',
+          direction: 'bearish', progress: '3/3', recognized: 3, total: 3,
+          status: 'FORMING',
+          candles: [{ time: '2026-11-25T10:00:00Z', open: 1.1, high: 1.2, low: 1.0, close: 1.05, role: 1 }],
+          detected_at: '2026-11-25T15:00:00Z', missing_element: 'brak',
+          expected_next: { direction: 'bearish' }, prediction: {}, invalidation_level: null,
+        }],
+      },
+    },
+  };
+  const eurusdResult = candlePredictionMarkers(partials, 'eurusd', '4H', chartTimes);
+  const gbpjpyResult = candlePredictionMarkers(partials, 'gbpjpy', '4H', chartTimes);
+  assert.equal(eurusdResult.markers.length, 1);
+  assert.equal(gbpjpyResult.markers.length, 1);
+  assert.ok(eurusdResult.markers.every(m => m.type === 'recognized'));
+  assert.ok(gbpjpyResult.markers.every(m => m.type === 'recognized'));
+});
+
+test('D3: getCandlePatterns izoluje per symbol', () => {
+  const data = {
+    schema_version: 1,
+    symbols: {
+      silver: {
+        '4H': [{ pattern_id: 'doji', id: 'doji_silver', symbol: 'silver', timeframe: '4H', name: 'Doji', direction: 'neutral', detected_at: '2026-11-25T15:00:00Z' }],
+      },
+      copper: {
+        '4H': [{ pattern_id: 'marubozu', id: 'marubozu_copper', symbol: 'copper', timeframe: '4H', name: 'Marubozu', direction: 'bullish', detected_at: '2026-11-25T15:00:00Z' }],
+      },
+    },
+  };
+  const silverPatterns = getCandlePatterns(data, 'silver', '4H');
+  const copperPatterns = getCandlePatterns(data, 'copper', '4H');
+  assert.equal(silverPatterns.length, 1);
+  assert.equal(silverPatterns[0].symbol, 'silver');
+  assert.equal(copperPatterns.length, 1);
+  assert.equal(copperPatterns[0].symbol, 'copper');
+  assert.ok(!silverPatterns.some(p => p.symbol === 'copper'));
+  assert.ok(!copperPatterns.some(p => p.symbol === 'silver'));
+});
+
+test('D3: wszystkie 11 symboli są rozpoznawane przez formatSymbolName', () => {
+  const expected = {
+    w20: 'WIG20', us500: 'US500', gold: 'GOLD', silver: 'SILVER',
+    eurpln: 'EUR/PLN', eurusd: 'EUR/USD', usdpln: 'USD/PLN', usdjpy: 'USD/JPY',
+    copper: 'COPPER', eu50: 'EU50', uk100: 'UK100',
+  };
+  for (const [symbol, expectedName] of Object.entries(expected)) {
+    assert.equal(formatSymbolName(symbol), expectedName);
+  }
+});
+
+test('D3: getChartPayload filtruje obce symbole w markerach', () => {
+  const ohlc = {
+    symbols: {
+      w20: {
+        symbol: 'w20', timeframe: '4H',
+        candles: [
+          { time: 100, open: 1, high: 2, low: 0.5, close: 1.5 },
+          { time: 200, open: 1.5, high: 2.5, low: 1.0, close: 2.0 },
+        ],
+        markers: [
+          { time: 100, symbol: 'w20', timeframe: '4H', shape: 'square', text: 'W20 Marker' },
+          { time: 100, symbol: 'gold', timeframe: '4H', shape: 'square', text: 'GOLD Marker' },
+        ],
+        harmonics: [],
+        levels: {}, signal_status: null,
+      },
+    },
+  };
+  const result = getChartPayload(ohlc, [], 'w20', '4H', null);
+  assert.ok(result);
+  assert.ok(result.markers.some(m => m.text === 'W20 Marker'));
+  assert.ok(!result.markers.some(m => m.text === 'GOLD Marker'));
+});
+
+test('D3: brak danych instrumentu — getChartPayload zwraca null', () => {
+  const ohlc = { symbols: {} };
+  assert.equal(getChartPayload(ohlc, [], 'w20', '4H', null), null);
+  assert.equal(getChartPayload(ohlc, [], 'gold', '4H', null), null);
+  assert.equal(getChartPayload(ohlc, [], 'uk100', '1H', null), null);
+});
+
+test('D3: poziomy Entry/SL/TP/RR izolowane per symbol', () => {
+  const ohlc = {
+    symbols: {
+      w20: {
+        symbol: 'w20', timeframe: '4H',
+        candles: [{ time: 100, open: 4000, high: 4100, low: 3950, close: 4050 }],
+        markers: [], harmonics: [], levels: { entry: 4050, stop: 3950, target: 4250 }, levels_timeframe: '4H',
+        signal_status: null,
+      },
+      gold: {
+        symbol: 'gold', timeframe: '4H',
+        candles: [{ time: 100, open: 3500, high: 3550, low: 3450, close: 3520 }],
+        markers: [], harmonics: [], levels: { entry: 3520, stop: 3450, target: 3700 }, levels_timeframe: '4H',
+        signal_status: null,
+      },
+    },
+  };
+  const w20Result = getChartPayload(ohlc, [], 'w20', '4H', null);
+  const goldResult = getChartPayload(ohlc, [], 'gold', '4H', null);
+  assert.equal(w20Result.levels.entry, 4050);
+  assert.equal(w20Result.levels.stop, 3950);
+  assert.equal(w20Result.levels.target, 4250);
+  assert.equal(goldResult.levels.entry, 3520);
+  assert.equal(goldResult.levels.stop, 3450);
+  assert.equal(goldResult.levels.target, 3700);
+  assert.notEqual(w20Result.levels.entry, goldResult.levels.entry);
 });
 });

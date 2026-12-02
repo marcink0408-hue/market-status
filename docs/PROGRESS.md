@@ -1741,3 +1741,49 @@ Dodanie deduplikacji markerów na wykresie React, aby unikać powtórzeń oznacz
 ### Ograniczenia
 - Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
 - `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+## 2026-12-02 — ETAP D3 — Spójność wszystkich 11 instrumentów
+
+### Zakres zmiany
+Zapewnienie pełnej izolacji danych między wszystkimi 11 instrumentami (W20, US500, GOLD, SILVER, EURPLN, EURUSD, USDPLN, USDJPY, COPPER, EU50, UK100) oraz spójności decyzji, interwałów i formacji.
+
+### Zmiany w kodzie
+
+1. **`frontend-react/tests/market.test.js`** — 13 nowych testów izolacji instrumentów (ETAP D3):
+   - `getChartPayload` izoluje dane per symbol (W20 nie zawiera danych GOLD)
+   - Zwraca null dla nieznanego/pustego symbolu
+   - Markery OHLC nie wyciekają między instrumentami
+   - Harmoniki nie wyciekają między instrumentami
+   - Klasyczne formacje nie wyciekają między instrumentami
+   - `candlePatternMarkersFromPatterns` izoluje per symbol
+   - `candlePredictionMarkers` izoluje per symbol
+   - `getCandlePatterns` izoluje per symbol
+   - Wszystkie 11 symboli rozpoznawane przez `formatSymbolName`
+   - `getChartPayload` filtruje obce symbole w markerach
+   - Brak danych instrumentu → null
+   - Poziomy Entry/SL/TP/RR izolowane per symbol
+
+### Nie zmienione
+- `frontend/index.html` — nienaruszony
+- `app.py` — nienaruszony
+- `analysis/` — nienaruszone
+- `data/` — nienaruszone
+- `config.py` — nienaruszone
+- `run_daily.py` — nienaruszony
+- `.github/workflows/` — nienaruszone
+- `output/*.json` — nie modyfikowane
+
+### Wyniki testów
+- 13/13 nowych testów D3 przechodzi (`node --test tests/*.test.js`)
+- 75/78 ogółem testów frontendowych przechodzi (3失败 są pre-existing, niezwiązane z D3)
+- `npm install` — zakończone sukcesem
+- `npm run build` — błąd pre-existing w `SignalJustification.jsx:209` (niezwiązany z D3); pliki zmienione w D3 kompilują się poprawnie
+- `git diff --check` — czysty
+
+### Zmienione pliki
+- `frontend-react/tests/market.test.js` — 13 nowych testów izolacji instrumentów D3
+- `docs/PROGRESS.md` — ten wpis
+
+### Ograniczenia
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.

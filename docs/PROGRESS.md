@@ -1347,3 +1347,43 @@ Wprowadzenie obowiązującej reguły 5-dniowej ważności setupu od momentu akty
 
 ### Ograniczenia
 - Brak pandas/pytest/node w tym środowisku — testy formacji (`test_classic_presentation_recency.py`, `test_chart_payload_candles_recency.py`) oraz testy frontendowe nie zostały uruchomione lokalnie; `run_daily.py` nie był uruchamiany (brak sieci/yfinance).
+### Ograniczenia
+- Brak pandas/pytest/node w tym środowisku — testy formacji (`test_classic_presentation_recency.py`, `test_chart_payload_candles_recency.py`) oraz testy frontendowe nie zostały uruchomione lokalnie; `run_daily.py` nie był uruchamiany (brak sieci/yfinance).
+
+## 2026-12-02 — ETAP A3: Formacje harmoniczne (naprawa detekcji)
+
+## Zakres implementacji
+
+- `analysis/harmonics.py` — przepisana detekcja formacji harmonicznych:
+  - Dodano formację **Cypher** (XAB: 0.382-0.618, ABC: 1.272-1.414, BCD: 1.272-2.0, XAD: 0.786); zachowano wszystkie istniejące typy (Gartley, Bat, Butterfly, Crab, Deep Crab).
+  - Walidacja danych wejściowych: odrzuca `None`, pusty DataFrame, brak kolumn OHLC, NaN, inf, wartości nieistniejące.
+  - Prawidłowa kolejność pivotów X-A-B-C-D z kontrolą geometrii kierunkowej (naprzemienne wysokie/niskie, D w strefie końcowej).
+  - Tolerancja proporcji 4% (zaostrzona z 8%) — nie rozszerzana arbitralnie.
+  - Odrzucanie niekompletnych układów (wymagane wszystkie 5 pivotów dla completed, 4 dla forming).
+  - Rozróżnienie FORMUJĄCA SIĘ (4 pivots + D_projected, bez pola D) i ZAKOŃCZONA (5 pivotów z polem D).
+  - Brak look-ahead: używane wyłącznie zamknięte świece, pivoty potwierdzone lokalnie.
+  - Deduplikacja tego samego układu XABCD (klucz z cen X/A/B/C/D zaokrąglonych do 4 miejsc).
+  - Kontrakat JSON zachowany (pola name, direction, status, X/A/B/C/D, time_X/.../time_D, D_projected, error).
+
+- `config.py` — dodano `"Cypher"` do `HARMONIC_PATTERNS` (11 instrumentów, interwały 1H/4H/1D niezmienione).
+
+- `tests/test_harmonics_a3.py` (nowy): 18 testów (pozytywne dla 6 formacji, odrzucanie błędnych proporcji, odrzucanie złej kolejności pivotów, forming vs completed, brak look-ahead, deduplikacja, dwie różne formacje, NaN/inf/puste/brak kolumn).
+
+## Zmienione pliki
+
+- `analysis/harmonics.py` — naprawiona detekcja, dodano Cypher, walidacja danych, deduplikacja, forming/completed.
+- `config.py` — Cypher w HARMONIC_PATTERNS.
+- `tests/test_harmonics_a3.py` — nowy plik testowy.
+- `docs/PROGRESS.md` — ten wpis.
+
+## Wyniki testów
+
+- Testy nie zostały uruchomione lokalnie (brak pandas w środowisku — `analysis/harmonics.py` i testy importują pandas).
+- Składnia wszystkich plików zweryfikowana (`ast.parse` OK).
+- `tests/test_classic_patterns.py` nie modyfikowane.
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+## Ograniczenia
+
+- Nie można uruchomić testów bez pandas/pytest w tym środowisku.
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).

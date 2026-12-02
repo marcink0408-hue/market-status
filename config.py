@@ -25,7 +25,7 @@ MTF_CONTEXT_WEIGHTS = {"1D": 0.15, "1H": 0.10}
 
 RENKO_ATR_PERIOD = 14
 RENKO_ATR_MULTIPLIER = 0.5
-HARMONIC_PATTERNS = ["Gartley", "Bat", "Crab", "Deep Crab", "Butterfly"]
+HARMONIC_PATTERNS = ["Gartley", "Bat", "Crab", "Deep Crab", "Butterfly", "Cypher"]
 
 # --- Parametry stref wsparcia/oporu (S/R) ---
 # Swing high/low jest potwierdzany po tej liczbie świec z każdej strony (brak lookahead).

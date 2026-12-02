@@ -1224,5 +1224,5 @@ Ukończony
 - Nie zmieniono `daily.yml`, nie zmieniono konfiguracji GitHub Pages, nie zmieniono kodu React ani Python.
 - Nie zmieniono plików `output/*.json`; nie uruchomiono `run_daily.py`.
 - Dodatkowa poprawka: dodano `env: GH_TOKEN: ${{ github.token }}` do kroku 6, ponieważ `gh api` wymagał uwierzytelnienia (błąd: "To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable").
-- Zastąpiono `gh api` przez `gh run list --workflow="Daily Analysis" --branch=main --status=completed --json run_id,conclusion --jq '.[] | select(.conclusion=="success") | .run_id' | head -1`, ponieważ `gh api` nie zwracało poprawnych wyników w środowisku GitHub Actions (pusty RUN_ID mimo ustawionego GH_TOKEN). Nowa komenda nadal używa `gh` CLI z flagą `--jq`.
+- Zastąpiono `gh api` przez `gh run list --workflow="Daily Analysis" --branch=main --status=completed --json databaseId,conclusion --jq '.[] | select(.conclusion=="success") | .databaseId' | head -1`, ponieważ `gh api` nie zwracało poprawnych wyników w środowisku GitHub Actions (pusty RUN_ID mimo ustawionego GH_TOKEN), a pole `run_id` nie istnieje w `gh run list --json` (dostępne jest `databaseId`). Nowa komenda nadal używa `gh` CLI z flagą `--jq`.
 - Zmienione pliki: `.github/workflows/deploy.yml`, `docs/PROGRESS.md`.

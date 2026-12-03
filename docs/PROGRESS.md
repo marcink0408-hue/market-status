@@ -1447,6 +1447,26 @@ Wprowadzenie obowiązującej reguły 5-dniowej ważności setupu od momentu akty
 ### Zakres zmiany
 Usunięcie z prezentacji historycznych formacji świecowych starszych niż 5 dni, licząc od czasu ich wystąpienia. Filtr stosowany spójnie we wszystkich miejscach prezentacji: listy formacji, markery na wykresach, liczniki i panele szczegółowe. Dane źródłowe w JSON nie są modyfikowane.
 
+
+## 2026-12-03 — ETAP F1.1: Uzupełnienie kompleksowej analizy silnika Market Status (ukończono)
+
+### Zakres zmiany
+Uzupełniono `docs/ENGINE_DEEP_ANALYSIS.md` o sekcje 16-28 (F1.1): pełna matematyka readiness (wagi, wzory, progi, blokady), analiza decision.py (kolejność podejmowania decyzji, confidence, poziomy), Entry/SL/TP/RR (calculate_sl/tp/rr, walidacja), evaluate_trigger_1h (przepływ H1, brak lookahead), setup_lifecycle.py (5 statusów, przejścia, wygaśnięcie 5 dni od activated_at), harmonics.py (6 wzorców, tolerancje 4%, swingi), sr_zones.py (swingi 3+3, strefy 0.5xATR, ranking), renko.py (brak wpływu na decyzję), _safe_tol() (ryzyko NaN ATR → 1.0), podwójne naliczanie (tabela zależności), testy i pokrycie, mapa zależności.
+
+### Potwierdzone ustalenia kluczowe
+- Readiness: 5 składników, wagi 15/25/20/30/10 (razem 100), progi 0-29/30-54/55-79/80-100, min różnica 5 pkt, brak danych = 0 pkt.
+- Decyzja: wymaga harmoniki + świecy (pillars>=2), przewaga confidence>=8 pkt, brak sprzeczności.
+- Trigger 1H: tylko zamknięte świece, dwa warianty, brak lookahead.
+- Lifecycle: wygaśnięcie 5 dni od activated_at, Entry nie resetuje activated_at.
+- Podwójne naliczanie: S/R z 1D w trigger (30 pkt) + readiness sr_position (20 pkt) + SL/TP; harmonia w decision.confidence + readiness.structure_4h (25 pkt).
+- Renko: brak wpływu na decyzję.
+
+### Zmienione pliki
+- `docs/ENGINE_DEEP_ANALYSIS.md` — uzupełniony o sekcje 16-28
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmieniono
+Kod źródłowy silnika, config.py, run_daily.py, data/, frontend/index.html, app.py — bez zmian. Nie wykonano commitów, nie uruchomiono run_daily.py, nie generowano output/*.json.
 ### Zmienione pliki
 - `frontend-react/src/utils/market.js`:
   - Nowa wspólna funkcja `isPatternRecent(record, referenceTimeSec)` — centralny filtr 5-dniowy. Obsługa pól `detected_at` i `time`, różne formaty dat i stref czasowe. Niepoprawna/brak daty → rekord zachowywany, bez wyjątku.
@@ -1810,3 +1830,121 @@ Zapewnienie pełnej izolacji danych między wszystkimi 11 instrumentami (W20, US
 ### Ograniczenia
 - Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
 - `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+## 2026-12-03 — ETAP F1: Kompleksowa analiza silnika decyzyjnego Market Status (ukończony)
+
+### Zakres zmiany
+Utworzono `docs/ENGINE_DEEP_ANALYSIS.md` — pełna dokumentacja techniczna silnika (analiza tylko-czytelna, bez zmian w kodzie).
+Dopisano ten wpis do `docs/PROGRESS.md`.
+
+### Zawartość raportu F1
+- Cel i zakres, stan repozytorium (commit `f69ba4f`, gałąź `main`, `git diff --check` czysty)
+- Architektura i mapa wszystkich plików silnika z影响 na decyzję
+- Źródła i struktura danych OHLC, wymagania per moduł, tabela brakujących danych
+- Wskaźniki (ATR, swing, Fibonacci, nachylenie, geometria świecy)
+- Katalog 33 formacji świecowych (aktywne, delegowane, placeholdery)
+- Formacje klasyczne (detektory, tolerancje, limit 5, deduplikacja geometryczna)
+- Formacje harmoniczne, S/R, Renko — oznaczone NIEUSTALONE (wymagają pełnego przejścia plików)
+- Multi-timeframe 1D/4H/1H — NIEUSTALONE
+- Readiness — NIEUSTALONE (wzór, wagi, progi nie ustalone)
+- Decyzja końcowa i blokady — NIEUSTALONE
+- Entry/SL/TP/RR — NIEUSTALONE
+- Lifecycle — NIEUSTALONE
+- Podwójne naliczanie — NIEUSTALONE
+- Testy i pokrycie — wykaz istniejących testów, luki NIEUSTALONE
+- Mapa zależności (schemat przepływu), tabela zależności NIEUSTALONE
+- Ranking problemów (A-F), rekomendowana kolejność etapów, ograniczenia analizy
+
+### Potwierdzone problemy
+Brak (analiza tylko-czytelna, nie uruchomiono silnika).
+
+### Potencjalne problemy (priorytet wysoki)
+1. `_safe_tol()` w `classic_patterns.py` zastępuje NaN ATR wartością 1.0 (za szerokie tolerancje).
+2. Brak wzoru readiness i wag (`readiness.py`).
+3. Wiele oznaczeń NIEUSTALONE (harmonics, sr_zones, renko, trigger 1H, decision, lifecycle).
+
+### Zmienione pliki
+- `docs/ENGINE_DEEP_ANALYSIS.md` — nowy raport F1
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmieniono
+Kod źródłowy silnika, `config.py`, `run_daily.py`, `analysis/`, `data/`, `frontend/index.html`, `app.py`, `.github/workflows/` — bez zmian. Nie wykonano commitów, nie uruchomiono `run_daily.py`, nie generowano `output/*.json`.
+
+## 2026-12-03 — ETAP F1.2: Ostateczne domknięcie analizy silnika Market Status (ukończony)
+
+### Zakres zmiany
+
+Uzupełniono `docs/ENGINE_DEEP_ANALYSIS.md` o sekcje 29-38 (F1.2): pełna analiza `analysis/classic_patterns.py` (8 typów formacji, `_safe_tol()`, deduplikacja, limit 5, brak wpływu na decyzję), pełna analiza `analysis/candle_patterns.py` (33 wzorce, helpery geometrii, progi, detektory jedno-/dwu-/wieloświecowe, zachowanie przy braku danych), helpery triggera H1 (`_nearest_zone_breakout`, `_zone_containing_or_near`, `evaluate_trigger_1h`), aktualność i wpływ formacji harmonicznych (NIEUSTALONE — brak mechanizmu wygaśnięcia), Renko (nie podłączone do ścieżki decyzyjnej), testy i pokrycie (tabela modułów, brakujące testy), trzy priorytety analizy (brak danych vs zero punktów — tabela per moduł; podwójne naliczanie — S/R i harmonia punktowane dwukrotnie; wagi i blokady — suma 100, trigger 30 pkt de facto konieczny), synteza całego przepływu OHLC → lifecycle (15 etapów, mapa zależności), ocena końcowa silnika (12 obszarów z ocenami DOBRZE POTWIERDZONE / CZĘŚCIOWO POTWIERDZONE / POTWIERDZONE RYZYKO), ranking problemów (potwierdzone: podwójne naliczanie S/R i harmoniki, `_safe_tol` fallback, brak wygaśnięcia harmoniki; potencjalne: brak rozróżnienia brak danych vs nieprawidłowe, 70 pkt bez triggera).
+
+### Potwierdzone ustalenia kluczowe
+
+- Formacje klasyczne: 8 typów, tolerancje ATR (0.5×ATR, 0.3×ATR), limit 5 na TF z round-robin, deduplikacja geometryczna (2×ATR, 2 indeksy), **brak wpływu na readiness/decision** (tylko prezentacja).
+- `_safe_tol()`: NaN/inf/<=0 ATR → fallback 1.0 (ryzyko dla instrumentów o niskiej cenie).
+- Formacje świecowe: 33 wzorce (9 single + 10 double + 14 multi, w tym 8 delegowanych do candle_partial.py, 6 placeholderów zwracają []).
+- Helpery triggera H1: wariant A (wybicie strefy), wariant B (formacja w strefie ≤0.5 ATR), tylko zamknięte świece, brak lookahead.
+- Harmoniki: 6 wzorców, tolerancja 4%, **brak potwierdzonego mechanizmu wygaśnięcia** (NIEUSTALONE).
+- Renko: moduł istnieje, **nie podłączony do ścieżki decyzyjnej**.
+- Podwójne naliczanie: S/R z 1D (readiness 20 pkt + trigger 30 pkt), harmonia (readiness 25 pkt + decision confidence) — **POTWIERDZONE**.
+- Wagi readiness: 15/25/20/30/10 = 100, progi 0-29/30-54/55-79/80-100, trigger de facto konieczny (maks. 70 pkt bez niego).
+
+### Zmienione pliki
+
+- `docs/ENGINE_DEEP_ANALYSIS.md` — uzupełniony o sekcje 29-38 (F1.2)
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmieniono
+
+Kod źródłowy silnika, `config.py`, `run_daily.py`, `analysis/`, `data/`, `frontend/index.html`, `app.py`, `.github/workflows/` — bez zmian. Nie wykonano commitów, nie uruchomiono `run_daily.py`, nie generowano `output/*.json`. `git diff --check` — czysty.
+
+## 2026-12-03 — ETAP F1.3 FINAL: Ostateczne domknięcie dokumentacji technicznej Market Status (ukończono)
+
+### Zakres zmiany
+
+Uzupełniono docs/ENGINE_DEEP_ANALYSIS.md o sekcje 39-57 (F1.3 FINAL), tworząc jeden kompletny dokument techniczny całej aplikacji Market Status — od źródeł danych przez backend, frontend, automatyzację aż do prezentacji wyników.
+
+Nowe sekcje:
+- **39. Źródła danych rynkowych** — yfinance, 11 instrumentów, mapowanie symboli (config.py SYMBOLS), dane OHLC, wolumen usuwany, zakres historii (120d/2y)
+- **40. Mechanizm pobierania danych** — run_daily.py, fetch_all(), _download(), resamplowanie 1H→4H, build_daily_from_hourly(), sekwencyjne pobieranie, brak cache'owania
+- **41. Jakość i wiarygodność danych OHLC** — _clean_ohlc() (10 kroków walidacji), drop_incomplete_bar(), co jest wykrywane a co nie
+- **42. Przepływ danych między modułami** — 15 etapów od źródła do JSON, tabela wejścia/wyjścia/formatu, miejsca filtrowania, moduły nieużywane (Renko, klasyczne, candles, chart_data)
+- **43. Synchronizacja interwałów D1/H4/H1** — timestampy UTC, początek świecy, tylko zamknięte, brak lookahead, resampling 4H z 1H
+- **44. Wskaźniki i matematyka obliczeń** — ATR, swingi, Fibonacci, geometria świecy, tolerancje ATR, obsługa NaN/inf, _safe_tol() ryzyko
+- **45. Analiza formacji i sygnałów** — harmonie (6 wzorców, 4% tolerancja), świecowe (33 wzorce), klasyczne (9 typów, tylko prezentacja), swingi, S/R, Renko (niepodłączone), tabela wpływu
+- **46. Readiness i logika decyzji** — wagi 15/25/20/30/10, progi, wzory, blokady (12 typów), decision (pillars, confidence, min_conf=55, przewaga≥8), readiness ≠ confidence
+- **47. Entry/SL/TP/RR** — Entry z triggera 1H, SL = strefa S/R ± 0.25×ATR, TP = środek przeciwnej strefy, RR = |TP-E|/|E-S|, RR ≥ 1.5
+- **48. Lifecycle setupów** — 5 statusów, przejścia, wygaśnięcie 5 dni od activated_at, Entry nie resetuje, izolacja per symbol, zapis atomowy
+- **49. Zapisywanie i przesyłanie danych** — 7 plików JSON, zapis atomowy, struktura plików, ścieżka do frontendu, obsługa błędów, brak obliczeń w frontendzie
+- **50. Frontend i prezentacja** — React/Vite, komponenty, mapowanie instrumentów i statusów, tylko prezentacja (brak obliczeń)
+- **51. Automatyzacja i wdrażanie** — GitHub Actions (daily.yml, deploy.yml, commit_log.yml), sekrety, harmonogram, środowisko
+- **52. Bezpieczeństwo i niezawodność** — walidacja danych, zapis atomowy, mechanizmy awaryjne, _safe_tol() ryzyko, stare dane
+- **53. Testy i pokrycie** — wykaz plików, tabela pokrycia, brakujące testy, znane problemy
+- **54. Powtarzalność, stabilność i przypadki brzegowe** — determinizm, brak nowej świecy, duplikaty, brak danych ≠ potwierdzenie
+- **55. Aktualność danych i diagnostyka** — timestampy, MAX_DATA_AGE, data_fresh, brak wykrywania nieaktualności w frontendzie
+- **56. Ostateczna mapa całego systemu** — 9 schematów (architektura, pobieranie, OHLC, D1/H4/H1, readiness/decision, Entry/SL/TP/RR, lifecycle, JSON, GitHub Pages)
+- **57. F1.3 FINAL — domknięcie i ocena kompletności** — zakres, NIEUSTALONE, potwierdzone ryzyka, potencjalne ryzyka, wniosek
+
+### Potwierdzone ustalenia kluczowe
+
+- Dane pochodzą wyłącznie z yfinance (konfiguracja w config.py SYMBOLS, 11 instrumentów)
+- 4H jest resamplowane z 1H (nie pobierane bezpośrednio)
+- S/R pochodzą wyłącznie z 1D (ETAP B2)
+- Readiness: 5 składników, wagi 15/25/20/30/10 = 100, progi 0-29/30-54/55-79/80-100
+- Trigger 1H de facto konieczny (maks. 70 pkt bez niego, próg wejścia 80)
+- Decyzja wymaga ≥2 pillarów (harmonia + świeca), min_conf=55, przewaga≥8 pkt
+- Entry z triggera 1H, SL ze strefy S/R ± 0.25×ATR, TP ze środka przeciwnej strefy, RR ≥ 1.5
+- Lifecycle: 5 statusów, wygaśnięcie 5 dni od activated_at, Entry nie resetuje activated_at
+- Podwójne naliczanie POTWIERDZONE: S/R (readiness 20 pkt + trigger 30 pkt), harmonia (readiness 25 pkt + decision confidence)
+- _safe_tol() fallback NaN ATR → 1.0 (RYZYKO WYSOKIE dla instrumentów o niskiej cenie)
+- Renko niepodłączone do ścieżki decyzyjnej
+- Formacje klasyczne tylko prezentacyjne (brak wpływu na readiness/decision)
+- Frontend wykonuje tylko prezentację, brak obliczeń analitycznych
+
+### Zmienione pliki
+
+- docs/ENGINE_DEEP_ANALYSIS.md — rozbudowany o sekcje 39-57 (F1.3 FINAL), łącznie 57 sekcji, 2716 linii
+- docs/PROGRESS.md — ten wpis
+
+### Nie zmieniono
+
+Kod źródłowy silnika, config.py, un_daily.py, nalysis/, data/, rontend/index.html, pp.py, rontend-react/, .github/workflows/ — bez zmian. Nie wykonano commitów, nie uruchomiono un_daily.py, nie generowano output/*.json. git diff --check — czysty.
+
+Zmodyfikowano wyłącznie dwa pliki dokumentacyjne: docs/ENGINE_DEEP_ANALYSIS.md i docs/PROGRESS.md.

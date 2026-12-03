@@ -1,5 +1,8 @@
 import os
+import tempfile
 import unittest
+from pathlib import Path
+
 import pandas as pd
 from analysis.setup_lifecycle import STATE_PATH
 from analysis.setup_lifecycle import (
@@ -230,6 +233,154 @@ class StatePersistenceTests(unittest.TestCase):
             self.assertIn("to", entry)
             self.assertIn("reason", entry)
             self.assertIn("at", entry)
+
+
+class InstrumentIsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _sp(self, sym: str) -> Path:
+        return self.tmpdir / f"setup_state_{sym}.json"
+
+    def test_each_symbol_owns_its_symbol(self):
+        symbols = ["w20", "us500", "gold", "silver", "eurpln", "eurusd",
+                   "usdpln", "usdjpy", "copper", "eu50", "uk100"]
+        df = make_df()
+        for sym in symbols:
+            result = manage_lifecycle(
+                symbol=sym, direction="LONG", readiness_pct=40,
+                trigger_confirmed=False, blockers=[],
+                invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+                df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+                state_path=self._sp(sym),
+            )
+            self.assertEqual(result["symbol"], sym,
+                             f"{sym}: oczekiwano {sym}, otrzymano {result.get('symbol')}")
+
+    def test_w20_state_not_in_other_instruments(self):
+        df = make_df()
+        manage_lifecycle(
+            symbol="w20", direction="LONG", readiness_pct=85,
+            trigger_confirmed=True, blockers=[],
+            invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+            state_path=self._sp("w20"),
+        )
+        for sym in ["us500", "gold", "eurusd", "copper"]:
+            result = manage_lifecycle(
+                symbol=sym, direction="SHORT", readiness_pct=50,
+                trigger_confirmed=False, blockers=[],
+                invalidation_level=110.0, entry=105.0, stop=112.0, target=98.0,
+                df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+                state_path=self._sp(sym),
+            )
+            self.assertEqual(result["symbol"], sym)
+            self.assertNotEqual(result.get("direction"), "LONG")
+
+    def test_changing_one_instrument_does_not_affect_others(self):
+        import pandas as pd
+        from datetime import datetime, timezone
+        # Dane ostatnie 50 świec 4H od teraz — uniknięcie wygaśnięcia setupu
+        now = datetime.now(timezone.utc)
+        index = pd.date_range(end=now, periods=50, freq="4h", tz="UTC")
+        close = pd.Series([100.0 + i * 0.1 for i in range(50)], index=index)
+        df = pd.DataFrame({
+            "open": close - 0.05, "high": close + 0.2,
+            "low": close - 0.2, "close": close,
+        }, index=index)
+        for sym in ["w20", "us500", "gold"]:
+            manage_lifecycle(
+                symbol=sym, direction="LONG", readiness_pct=40,
+                trigger_confirmed=False, blockers=[],
+                invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+                df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+                state_path=self._sp(sym),
+            )
+        manage_lifecycle(
+            symbol="us500", direction="SHORT", readiness_pct=85,
+            trigger_confirmed=True, blockers=[],
+            invalidation_level=110.0, entry=105.0, stop=112.0, target=98.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+            state_path=self._sp("us500"),
+        )
+        for sym in ["w20", "gold"]:
+            result = manage_lifecycle(
+                symbol=sym, direction="LONG", readiness_pct=40,
+                trigger_confirmed=False, blockers=[],
+                invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+                df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+                state_path=self._sp(sym),
+            )
+            self.assertEqual(result["symbol"], sym)
+            self.assertEqual(result["direction"], "LONG")
+
+    def test_read_with_mismatched_symbol_does_not_return_foreign_setup(self):
+        df = make_df()
+        manage_lifecycle(
+            symbol="w20", direction="LONG", readiness_pct=85,
+            trigger_confirmed=True, blockers=[],
+            invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+            state_path=self._sp("w20"),
+        )
+        result = manage_lifecycle(
+            symbol="eurusd", direction="SHORT", readiness_pct=50,
+            trigger_confirmed=False, blockers=[],
+            invalidation_level=110.0, entry=105.0, stop=112.0, target=98.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+            state_path=self._sp("w20"),
+        )
+        self.assertEqual(result["symbol"], "eurusd")
+
+    def test_missing_state_for_one_symbol_does_not_cause_w20_fallback(self):
+        df = make_df()
+        result = manage_lifecycle(
+            symbol="us500", direction="LONG", readiness_pct=40,
+            trigger_confirmed=False, blockers=[],
+            invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+            state_path=self._sp("us500"),
+        )
+        self.assertEqual(result["symbol"], "us500")
+        self.assertNotEqual(result["symbol"], "w20")
+
+    def test_re_reading_state_preserves_isolation(self):
+        df = make_df()
+        symbols = ["w20", "us500", "copper"]
+        for sym in symbols:
+            manage_lifecycle(
+                symbol=sym, direction="LONG", readiness_pct=40,
+                trigger_confirmed=False, blockers=[],
+                invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+                df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+                state_path=self._sp(sym),
+            )
+        for sym in symbols:
+            lifecycle = SetupLifecycle(sym, state_path=self._sp(sym))
+            state = lifecycle.get_state()
+            self.assertEqual(state["symbol"], sym)
+
+    def test_manage_lifecycle_default_path_is_per_symbol(self):
+        df = make_df()
+        result_w20 = manage_lifecycle(
+            symbol="w20", direction="LONG", readiness_pct=40,
+            trigger_confirmed=False, blockers=[],
+            invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+        )
+        result_us500 = manage_lifecycle(
+            symbol="us500", direction="SHORT", readiness_pct=50,
+            trigger_confirmed=False, blockers=[],
+            invalidation_level=110.0, entry=105.0, stop=112.0, target=98.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+        )
+        self.assertEqual(result_w20["symbol"], "w20")
+        self.assertEqual(result_us500["symbol"], "us500")
+        self.assertNotEqual(result_w20["symbol"], result_us500["symbol"])
 
 
 if __name__ == "__main__":

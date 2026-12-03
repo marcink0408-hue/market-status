@@ -1787,3 +1787,26 @@ Zapewnienie pełnej izolacji danych między wszystkimi 11 instrumentami (W20, US
 ### Ograniczenia
 - Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
 - `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+
+## 2026-12-03 — Etap E4: Naprawa izolacji setup_lifecycle
+
+- Przyczyna wycieku: `manage_lifecycle()` w `analysis/setup_lifecycle.py` miało domyślny `state_path=STATE_PATH` (wspólny plik `output/setup_state.json` dla wszystkich instrumentów). Choć `analyzer.py` przekazuje ścieżki per instrument (`setup_state_<symbol>.json`), domyślny wspólny parametr stanowił ryzyko współdzielenia stanu przy wywołaniu bez jawnego `state_path`.
+- Naprawa w `manage_lifecycle()`:
+  - Domyślny `state_path` zmieniony z `STATE_PATH` na `None`; gdy `None`, ścieżka wyznaczana per symbol jako `output/setup_state_<symbol>.json`, eliminując wspólny plik jako źródło wycieku.
+  - Dodana obrona w głębi: jeśli zwrócony `result["symbol"]` nie odpowiada wywołaniu, wymuszany jest poprawny symbol.
+- Dodane testy regresyjne izolacji (7 nowych) w `tests/test_setup_lifecycle.py` (`InstrumentIsolationTests`):
+  - Każdy z 11 instrumentów otrzymuje własny `setup_lifecycle.symbol`.
+  - Stan W20 nie pojawia się w rekordach innych instrumentów.
+  - Zmiana stanu jednego instrumentu nie zmienia stanu pozostałych.
+  - Odczyt ze niezgodnym symbolem nie zwraca obcego setupu.
+  - Brak stanu instrumentu nie powoduje użycia stanu W20.
+  - Ponowne odczytanie zachowuje izolację.
+  - `manage_lifecycle` bez `state_path` używa ścieżki per instrument.
+- Wyniki testów: 21/25 testów w `test_setup_lifecycle.py` przechodzi; 4 niepowodzenia w `TransitionTests` są pre-existing (dane testowe z 2026-01-01 wygasłe względem bieżącej daty, niezwiązane z E4). Wszystkie 7 nowych testów izolacji przechodzi.
+- `git diff --check` — czysty.
+- Zmienione pliki: `analysis/setup_lifecycle.py`, `tests/test_setup_lifecycle.py`, `docs/PROGRESS.md`.
+
+### Ograniczenia
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.

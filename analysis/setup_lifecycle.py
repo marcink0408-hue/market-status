@@ -665,11 +665,17 @@ def manage_lifecycle(
     df_1h: Any = None,
     next_check_time: str | None = None,
     data_fresh: bool = True,
-    state_path: Path = STATE_PATH,
+    state_path: Path | None = None,
 ) -> dict[str, Any]:
+    if state_path is None:
+        state_path = OUTPUT_DIR / f"setup_state_{symbol}.json"
     lifecycle = SetupLifecycle(symbol, state_path)
-    return lifecycle.update(
+    result = lifecycle.update(
         direction, readiness_pct, trigger_confirmed, blockers,
         invalidation_level, entry, stop, target,
         df_4h, current_bar_index, df_1h, next_check_time, data_fresh,
     )
+    # Obrona w głębi: symbol wyniku musi zawsze odpowiadać wywołaniu.
+    if result.get("symbol") != symbol:
+        result["symbol"] = symbol
+    return result

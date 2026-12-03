@@ -1,4 +1,4 @@
-﻿name: Daily Analysis
+name: Daily Analysis
 
 on:
   schedule:
@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  actions: write
 
 jobs:
   analyze:
@@ -29,10 +30,19 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
-      - name: Commit results
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-          git add output/ohlc.json output/decisions_log.json output/status.json || true
-          git diff --staged --quiet || git commit -m "Daily update"
-          git push
+      - name: Waliduj dane wyjściowe
+        run: python scripts/validate_output.py
+
+      - name: Upload market data artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-data
+          path: |
+            output/status.json
+            output/ohlc.json
+            output/decisions_log.json
+            output/classic_patterns.json
+            output/signals_history.json
+            output/candle_partials.json
+            output/candle_patterns.json
+          retention-days: 7

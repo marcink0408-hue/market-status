@@ -1,11 +1,27 @@
-import { formatDate, formatPrice, timeframeData } from '../../utils/market';
+import { formatDate, formatPrice, timeframeData, isPatternRecent } from '../../utils/market';
 
 const DEFAULT_LIMIT = 5;
 
 export default function LatestCandles({ instrument, limit = DEFAULT_LIMIT }) {
+  if (!instrument) {
+    return (
+      <section className="info-card">
+        <h3>FORMACJE ŚWIECOWE</h3>
+        <p className="empty-copy">Brak danych instrumentu.</p>
+      </section>
+    );
+  }
+
+  // Czas odniesienia: last_bar_time lub updated z instrumentu, fallback do teraz.
+  const refTimeStr = instrument.last_bar_time || instrument.updated || null;
+  const refTimeMs = refTimeStr ? Date.parse(String(refTimeStr).replace(' ', 'T')) : NaN;
+  const refSec = Number.isFinite(refTimeMs) ? Math.floor(refTimeMs / 1000) : Math.floor(Date.now() / 1000);
+
   const allPatterns = ['1D', '4H', '1H'].flatMap((timeframe) => {
     const frame = timeframeData(instrument, timeframe);
-    const candles = (frame.candles || []).filter((candle) => candle.direction !== 'neutral');
+    const candles = (frame.candles || [])
+      .filter((candle) => candle.direction !== 'neutral')
+      .filter((candle) => isPatternRecent(candle, refSec));
     return candles.map((candle) => ({ ...candle, timeframe, price: frame.last_close }));
   });
 

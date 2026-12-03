@@ -304,7 +304,7 @@ def _build_single_result(
         "role": 1,
     }
     return {
-        "pattern_id": pid, "id": pid, "pattern": pattern_id, "name": name,
+        "pattern_id": pattern_id, "id": pid, "pattern": pattern_id, "name": name,
         "symbol": symbol, "timeframe": timeframe,
         "direction_mode": direction, "candle_count": 1, "kind": KIND_SINGLE,
         "direction": direction, "progress": "1/1", "recognized": 1,
@@ -683,7 +683,7 @@ def _build_double_result(
         },
     ]
     return {
-        "pattern_id": pid, "id": pid, "pattern": pattern_id, "name": name,
+        "pattern_id": pattern_id, "id": pid, "pattern": pattern_id, "name": name,
         "symbol": symbol, "timeframe": timeframe,
         "direction_mode": direction, "candle_count": 2, "kind": KIND_DOUBLE,
         "direction": direction, "progress": "2/2", "recognized": 2,
@@ -726,7 +726,7 @@ def _build_multi_result(
         for idx, c in enumerate(candles)
     ]
     return {
-        "pattern_id": pid,
+        "pattern_id": pattern_id,
         "id": pid,
         "pattern": pattern_id,
         "name": name,

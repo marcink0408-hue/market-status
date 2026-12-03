@@ -31,8 +31,8 @@ class Context1DTests(unittest.TestCase):
         self.assertEqual(score_context_1d("LONG", "SHORT"), 0)
 
     def test_context_1d_neutral(self):
-        self.assertEqual(score_context_1d("neutral", "LONG"), 10)
-        self.assertEqual(score_context_1d("neutral", "SHORT"), 10)
+        self.assertEqual(score_context_1d("neutral", "LONG"), 0)
+        self.assertEqual(score_context_1d("neutral", "SHORT"), 0)
 
     def test_context_1d_none_brak(self):
         self.assertEqual(score_context_1d(None, "LONG"), 0)
@@ -40,20 +40,14 @@ class Context1DTests(unittest.TestCase):
 
 
 class Structure4HTests(unittest.TestCase):
-    def test_structure_both_aligned(self):
-        self.assertEqual(score_structure_4h(True, True, True), 25)
+    def test_structure_harmonic_active(self):
+        self.assertEqual(score_structure_4h(True, True), 25)
 
-    def test_structure_only_renko(self):
-        self.assertEqual(score_structure_4h(True, False, True), 12)
-
-    def test_structure_only_harmonic(self):
-        self.assertEqual(score_structure_4h(False, True, True), 12)
-
-    def test_structure_none(self):
-        self.assertEqual(score_structure_4h(False, False, True), 0)
+    def test_structure_harmonic_inactive(self):
+        self.assertEqual(score_structure_4h(False, True), 0)
 
     def test_structure_direction_mismatch(self):
-        self.assertEqual(score_structure_4h(True, True, False), 0)
+        self.assertEqual(score_structure_4h(True, False), 0)
 
 
 class SRPositionTests(unittest.TestCase):
@@ -107,7 +101,7 @@ class EvaluateSideTests(unittest.TestCase):
         result = evaluate_side(
             "LONG",
             {"bias": "LONG"},
-            {"renko_aligned": True, "harmonic_active": True, "direction_match": True},
+            {"harmonic_active": True, "direction_match": True},
             {"price_in_zone": True, "zone_type": "SUPPORT"},
             {"confirmed": True},
             {"rr": 2.0, "entry": 100.0, "stop": 95.0, "target": 110.0},
@@ -128,13 +122,13 @@ class EvaluateSideTests(unittest.TestCase):
         result = evaluate_side(
             "LONG",
             {"bias": "neutral"},
-            {"renko_aligned": True, "harmonic_active": False, "direction_match": True},
+            {"harmonic_active": False, "direction_match": True},
             {"price_in_zone": False, "zone_distance_atr": 0.3, "zone_type": None},
             {"confirmed": False},
             {"rr": 1.0, "entry": 100.0, "stop": 95.0, "target": 101.0},
             100.0, 1.0,
         )
-        self.assertEqual(result["readiness_pct"], 32)
+        self.assertEqual(result["readiness_pct"], 10)
 
 
 class ReadinessStageLabelTests(unittest.TestCase):
@@ -178,7 +172,6 @@ class CalculateReadinessTests(unittest.TestCase):
         return {
             "context_1d": {"bias": side_bias, "note": "kontekst"},
             "structure_4h": {
-                "renko_aligned": structure_full,
                 "harmonic_active": structure_full,
                 "direction_match": True,
                 "note": "struktura",
@@ -307,6 +300,7 @@ class CalculateReadinessTests(unittest.TestCase):
 
     def test_rr_below_min_blocks_entry(self):
         data = self._full_side_data(rr_val=1.0)
+        data["rr"]["target"] = 104.0
         result = calculate_readiness(
             "gold", "4H", data, None,
             100.0, 1.0, True, False, False, False, False,

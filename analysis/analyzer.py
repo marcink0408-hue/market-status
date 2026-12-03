@@ -7,15 +7,22 @@ from data.fetcher import fetch_all
 from analysis.renko import build_renko, renko_status
 from analysis.harmonics import detect_harmonics
 from analysis.candles import detect_candlestick_patterns, analyze_candle, candle_analysis_summary
-from analysis.candle_partial import detect_partial_patterns
+from analysis.candle_patterns import detect_candle_patterns
 from analysis.classic_patterns import detect_for_symbol_tf, update_patterns_for_symbol_tf, save_state, save_presentation, load_state
 from analysis.decision import make_decision
 from analysis.lifecycle import evaluate_harmonic, evaluate_signal, harmonic_is_visible
-from analysis.sr_zones import compute_zones_for_symbol, zones_for_chart, validate_zones
+from analysis.sr_zones import compute_zones_for_symbol, zones_for_chart, validate_zones, _atr
 from analysis.readiness import calculate_readiness
-from analysis.setup_lifecycle import manage_lifecycle, OUTPUT_DIR, migrate_legacy_state
+from analysis.setup_lifecycle import (
+    manage_lifecycle,
+    SetupLifecycle,
+    OUTPUT_DIR,
+    migrate_legacy_state,
+    STATUS_WYGASŁY,
+)
 from analysis.chart_data import build_chart_payload
 from config import SYMBOLS, MAX_DATA_AGE, INVALIDATION_BUFFER_ATR_MULT
+from typing import Any
 import json
 from datetime import datetime, timezone
 
@@ -31,7 +38,18 @@ def analyze_tf(df, tf: str, symbol: str = "") -> dict:
             item["created_at"] = item.get("time_D") or item.get("time_C")
             harms.append(item)
         cands = [dict(p, symbol=symbol, timeframe=canonical_tf) for p in detect_candlestick_patterns(df)]
-        partials = detect_partial_patterns(df, symbol=symbol, timeframe=canonical_tf)
+        candle_patterns = detect_candle_patterns(df, symbol=symbol, timeframe=canonical_tf)
+        _DELEGATED_PATTERN_IDS = {
+            "three_white_soldiers", "three_black_crows",
+            "morning_star", "morning_doji_star",
+            "evening_star", "evening_doji_star",
+            "rising_three_methods", "falling_three_methods",
+        }
+        # Kolejność kontraktu 13F-8A.2: pełny wynik detekcji → candles_partial → filtrowanie do candle_patterns.json
+        # candles_partial musi zachować FORMING oraz CONFIRMED z ośmiu rodzin delegowanych.
+        candles_partial = [r for r in candle_patterns if r.get("pattern_id") in _DELEGATED_PATTERN_IDS]
+        # candle_patterns.json otrzymuje wyłącznie rekordy CONFIRMED; FORMING pozostaje wyłącznie w kolekcji częściowej.
+        candle_patterns_confirmed = [r for r in candle_patterns if r.get("status") == "CONFIRMED"]
         recent = df.tail(20)
         lcc = candle_analysis_summary(df, symbol=symbol, timeframe=canonical_tf)
         return {
@@ -39,7 +57,8 @@ def analyze_tf(df, tf: str, symbol: str = "") -> dict:
             "renko": rstat,
             "harmonics": harms,
             "candles": cands,
-            "candles_partial": partials,
+            "candles_partial": candles_partial,
+            "candle_patterns": candle_patterns_confirmed,
             "market_levels": {
                 "recent_high": float(recent["high"].max()),
                 "recent_low": float(recent["low"].min()),
@@ -311,27 +330,32 @@ def analyze_symbol(symbol_key: str) -> dict:
     if "Daily" in result["timeframes"]:
         result["timeframes"]["1D"] = result["timeframes"]["Daily"]
 
-    # --- Strefy S/R per interwał ---
-    sr_data_by_tf = {}
-    for raw_tf, df in data.items():
-        canonical = "1D" if raw_tf == "Daily" else raw_tf
-        frame = result["timeframes"].get(canonical)
-        if df is not None and not df.empty and frame and "error" not in frame:
-            sr_data_by_tf[canonical] = {
-                "df": df,
-                "current_price": frame.get("last_close"),
-                "atr": frame.get("atr"),
+    # --- Strefy S/R wyłącznie z 1D (ETAP B2) ---
+    # Poziomy wsparcia/oporu wyznaczane są wyłącznie na danych dziennych (1D).
+    # 4H i 1H nie wyznaczają własnych stref — otrzymują te same poziomy z 1D.
+    sr_zones_1d: list[dict] = []
+    sr_zones_timeframe_1d = "1D"
+    daily_df = data.get("Daily")
+    daily_frame = result["timeframes"].get("1D")
+    if daily_df is not None and not daily_df.empty and daily_frame and "error" not in daily_frame:
+        sr_data_1d = {
+            "1D": {
+                "df": daily_df,
+                "current_price": daily_frame.get("last_close"),
+                "atr": daily_frame.get("atr"),
             }
-    if sr_data_by_tf:
-        all_zones = compute_zones_for_symbol(sr_data_by_tf, symbol_key)
-        for tf, zones in all_zones.items():
-            if tf == "MULTITF":
-                continue
-            raw_tf = "Daily" if tf == "1D" else tf
-            frame = result["timeframes"].get(raw_tf)
-            if frame:
-                frame["sr_zones"] = validate_zones(zones)
-                frame["sr_zones_timeframe"] = tf
+        }
+        all_zones_1d = compute_zones_for_symbol(sr_data_1d, symbol_key)
+        zones_1d = all_zones_1d.get("1D", [])
+        sr_zones_1d = validate_zones(zones_1d)
+    # Jeśli dane 1D są niedostępne — sr_zones_1d pozostaje pusty (brak fallbacku na 4H/1H).
+    # Te same poziomy 1D dla wszystkich interwałów (1H, 4H, 1D).
+    for raw_tf in ("1H", "4H", "Daily"):
+        canonical = "1D" if raw_tf == "Daily" else raw_tf
+        frame = result["timeframes"].get(raw_tf)
+        if frame:
+            frame["sr_zones"] = sr_zones_1d
+            frame["sr_zones_timeframe"] = sr_zones_timeframe_1d
 
     decisions = {}
     for tf, canonical in (("1H", "1H"), ("Daily", "1D")):
@@ -345,10 +369,11 @@ def analyze_symbol(symbol_key: str) -> dict:
 
     tf4 = result["timeframes"].get("4H")
     if tf4 and "error" not in tf4:
+        # B3: H4 podejmuje decyzję kierunkową wyłącznie na podstawie danych 4H.
+        # D1 i H1 nie wpływają na confidence decyzji 4H — oddziaływują tylko na readiness.
         dec = make_decision(
             data.get("4H"), tf4.get("renko") or {}, tf4.get("harmonics") or [],
-            tf4.get("candles") or [], daily_analysis=decisions.get("1D"),
-            hourly_analysis=decisions.get("1H"), timeframe="4H",
+            tf4.get("candles") or [], timeframe="4H",
         )
         if dec.get("levels_timeframe") == "1H" and decisions.get("1H"):
             hourly = decisions["1H"]
@@ -411,8 +436,9 @@ def analyze_symbol(symbol_key: str) -> dict:
                 "closed_at": frame_decision.get("closed_at"),
                 "signal_close_reason": frame_decision.get("signal_close_reason"),
             })
-        daily_r = (result["timeframes"].get("Daily") or {}).get("renko") or {}
-        result["daily_context"] = {"up": "wzrostowy", "down": "spadkowy"}.get(daily_r.get("direction"), "neutralny")
+        daily_dec = decisions.get("1D") or {}
+        daily_bias = daily_dec.get("decision", "BRAK")
+        result["daily_context"] = {"LONG": "wzrostowy", "SHORT": "spadkowy"}.get(daily_bias, "neutralny")
 
         # --- entry_readiness: model gotowości + cykl życia setupu ---
         import pandas as _pd
@@ -434,14 +460,10 @@ def analyze_symbol(symbol_key: str) -> dict:
             except Exception:
                 data_fresh = False
 
-        renko = tf4.get("renko") or {}
         harmonics = tf4.get("harmonics") or []
         harmonic_active = any(h.get("lifecycle") in ("forming", "active") for h in harmonics)
-        renko_dir = renko.get("direction", "unknown")
-        renko_aligned_long = bool(renko.get("local_low") or (renko.get("last_reversal") and renko_dir == "up"))
-        renko_aligned_short = bool(renko.get("local_high") or (renko.get("last_reversal") and renko_dir == "down"))
 
-        sr_zones = tf4.get("sr_zones") or []
+        sr_zones = sr_zones_1d
         sr_position_long = {"price_in_zone": False, "zone_distance_atr": None, "zone_type": None, "note": ""}
         sr_position_short = {"price_in_zone": False, "zone_distance_atr": None, "zone_type": None, "note": ""}
         if current_price is not None and atr_val:
@@ -486,8 +508,8 @@ def analyze_symbol(symbol_key: str) -> dict:
             frame_decision = decisions.get(canonical)
             if df is None or not frame or not frame_decision:
                 continue
-            # 4H: własne poziomy 4H; 1H i 1D: poziomy z 4H.
-            # Poziomy dopuszczane tylko gdy decyzja 4H ma status PENDING lub ACTIVE.
+            # Wszystkie interwały (1H, 4H, 1D) otrzymują te same poziomy S/R z 1D (ETAP B2).
+            # Poziomy entry/stop/target dopuszczane tylko gdy decyzja 4H ma status PENDING lub ACTIVE.
             own_levels = levels_4h_raw if levels_4h_active else {}
             visible_harmonics = [h for h in (frame.get("harmonics") or []) if harmonic_is_visible(h, df)]
             charts[canonical] = build_chart_payload(
@@ -496,20 +518,24 @@ def analyze_symbol(symbol_key: str) -> dict:
                 levels_timeframe=("4H" if levels_4h_active else canonical),
                 signal_status=frame_decision.get("signal_status"),
                 can_enter=frame_decision.get("can_enter", False),
-                sr_zones=(frame or {}).get("sr_zones", []),
+                sr_zones=sr_zones_1d,
                 current_price=frame.get("last_close"),
             )
-        # --- Prawdziwy wyzwalacz 1H (Etap 10A) ---
+        # --- Prawdziwy wyzwalacz 1H (Etap 10A) — używa stref S/R z 1D (ETAP B2) ---
         df_1h = data.get("1H")
-        frame_1h = result["timeframes"].get("1H") or {}
-        sr_zones_1h = frame_1h.get("sr_zones") or []
-        atr_1h = frame_1h.get("atr")
+        # ATR z danych 1D dla oceny bliskości stref S/R (wariant B w evaluate_trigger_1h)
+        atr_1d = None
+        if daily_df is not None and not daily_df.empty and len(daily_df) >= 15:
+            try:
+                atr_1d = _atr(daily_df)
+            except Exception:
+                atr_1d = None
 
         trigger_confirmed_long, trigger_level_long = evaluate_trigger_1h(
-            df_1h, sr_zones_1h, atr_1h, "LONG"
+            df_1h, sr_zones_1d, atr_1d, "LONG"
         )
         trigger_confirmed_short, trigger_level_short = evaluate_trigger_1h(
-            df_1h, sr_zones_1h, atr_1h, "SHORT"
+            df_1h, sr_zones_1d, atr_1d, "SHORT"
         )
 
         # --- Etap 10B: Entry, SL, TP, RR osobno dla LONG i SHORT ---
@@ -517,19 +543,18 @@ def analyze_symbol(symbol_key: str) -> dict:
         atr_for_levels = _atr_value(atr_val) if atr_val is not None else None
         invalidation_buffer = (atr_for_levels * INVALIDATION_BUFFER_ATR_MULT) if atr_for_levels else None
 
-        sr_zones_4h = tf4.get("sr_zones") or [] if tf4 else []
-
+        # SL/TP wyznaczane z poziomów S/R z 1D (ETAP B2)
         entry_long = float(trigger_level_long) if (trigger_confirmed_long and trigger_level_long is not None) else None
         entry_short = float(trigger_level_short) if (trigger_confirmed_short and trigger_level_short is not None) else None
 
-        stop_long = calculate_sl("LONG", entry_long, sr_zones_4h, current_price, invalidation_buffer)
-        stop_short = calculate_sl("SHORT", entry_short, sr_zones_4h, current_price, invalidation_buffer)
+        stop_long = calculate_sl("LONG", entry_long, sr_zones_1d, current_price, invalidation_buffer)
+        stop_short = calculate_sl("SHORT", entry_short, sr_zones_1d, current_price, invalidation_buffer)
 
-        tp_long = calculate_tp("LONG", entry_long, sr_zones_4h)
+        tp_long = calculate_tp("LONG", entry_long, sr_zones_1d)
         if tp_long is None:
             tp_long = fallback_tp_from_levels("LONG", entry_long, dec)
 
-        tp_short = calculate_tp("SHORT", entry_short, sr_zones_4h)
+        tp_short = calculate_tp("SHORT", entry_short, sr_zones_1d)
         if tp_short is None:
             tp_short = fallback_tp_from_levels("SHORT", entry_short, dec)
 
@@ -540,10 +565,10 @@ def analyze_symbol(symbol_key: str) -> dict:
             "context_1d": {"bias": (decisions.get("1D") or {}).get("decision", "BRAK"),
                            "note": "Kontekst 1D: " + str((decisions.get("1D") or {}).get("decision", "BRAK"))},
             "structure_4h": {
-                "renko_aligned": renko_aligned_long,
                 "harmonic_active": harmonic_active,
-                "direction_match": True,
-                "note": "Renko: " + str(renko_dir) + ", harmoniczna aktywna: " + str(harmonic_active),
+                # B3: direction_match musi odzwierciedlać czy kierunek H4 jest zgodny z ocenianą stroną.
+                "direction_match": dec.get("decision") == "LONG",
+                "note": "Harmoniczna aktywna: " + str(harmonic_active),
             },
             "sr_position": sr_position_long,
             "trigger": {"confirmed": trigger_confirmed_long, "trigger_level": trigger_level_long,
@@ -557,10 +582,10 @@ def analyze_symbol(symbol_key: str) -> dict:
             "context_1d": {"bias": (decisions.get("1D") or {}).get("decision", "BRAK"),
                            "note": "Kontekst 1D: " + str((decisions.get("1D") or {}).get("decision", "BRAK"))},
             "structure_4h": {
-                "renko_aligned": renko_aligned_short,
                 "harmonic_active": harmonic_active,
-                "direction_match": True,
-                "note": "Renko: " + str(renko_dir) + ", harmoniczna aktywna: " + str(harmonic_active),
+                # B3: direction_match musi odzwierciedlać czy kierunek H4 jest zgodny z ocenianą stroną.
+                "direction_match": dec.get("decision") == "SHORT",
+                "note": "Harmoniczna aktywna: " + str(harmonic_active),
             },
             "sr_position": sr_position_short,
             "trigger": {"confirmed": trigger_confirmed_short, "trigger_level": trigger_level_short,
@@ -570,6 +595,17 @@ def analyze_symbol(symbol_key: str) -> dict:
                    "invalidation_level": stop_short,
                    "note": rr_short_note},
         }
+
+        # Stan cyklu życia utrwalony z poprzedniego przebiegu. Setup wygasły
+        # (5 dni od aktywacji) nie może być prezentowany jako aktywny ani
+        # otwierać drogi do wejścia — flaga trafia do gotowości jako blokada.
+        _lifecycle_probe = SetupLifecycle(
+            symbol_key, state_path=OUTPUT_DIR / f"setup_state_{symbol_key}.json"
+        )
+        _persisted_status = _lifecycle_probe.state.get("status")
+        _decision_direction = dec.get("decision")
+        long_expired = _persisted_status == STATUS_WYGASŁY and _decision_direction == "LONG"
+        short_expired = _persisted_status == STATUS_WYGASŁY and _decision_direction == "SHORT"
 
         entry_readiness = calculate_readiness(
             symbol=symbol_key,
@@ -581,8 +617,8 @@ def analyze_symbol(symbol_key: str) -> dict:
             data_fresh=data_fresh,
             long_invalidated=False,
             short_invalidated=False,
-            long_expired=False,
-            short_expired=False,
+            long_expired=long_expired,
+            short_expired=short_expired,
         )
 
         # Wybierz poziomy strony kierunkowej dla cyklu życia
@@ -670,7 +706,14 @@ def analyze_symbol(symbol_key: str) -> dict:
             _, presentation, classic_state = update_patterns_for_symbol_tf(
                 symbol_key, canonical, df, candidates, classic_state
             )
-            all_presentations[canonical] = presentation
+            if canonical not in all_presentations:
+                all_presentations[canonical] = {
+                    "schema_version": presentation.get("schema_version"),
+                    "timeframe": canonical,
+                    "updated": presentation.get("updated"),
+                    "symbols": {},
+                }
+            all_presentations[canonical]["symbols"][symbol_key] = presentation["symbols"][symbol_key]
         save_state(classic_state)
         save_presentation(all_presentations)
     except Exception as _e:

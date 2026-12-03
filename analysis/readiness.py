@@ -51,19 +51,16 @@ def score_context_1d(bias: str | None, side: str) -> int:
         return 0
     if bias == side:
         return READINESS_WEIGHTS["context_1d"]
-    if bias == "neutral":
-        return 10
+    # B3: brak sprzeczności (neutral) nie jest traktowane jako pozytywne potwierdzenie.
+    # Kontekst 1D przyznaje punkty tylko przy zgodności z ocenianą stroną.
     return 0
 
 
-def score_structure_4h(renko_aligned: bool, harmonic_active: bool, direction_match: bool) -> int:
+def score_structure_4h(harmonic_active: bool, direction_match: bool) -> int:
     if not direction_match:
         return 0
-    matches = sum([bool(renko_aligned), bool(harmonic_active)])
-    if matches >= 2:
+    if bool(harmonic_active):
         return READINESS_WEIGHTS["structure_4h"]
-    if matches == 1:
-        return 12
     return 0
 
 
@@ -116,7 +113,6 @@ def evaluate_side(
 
     c_pts = score_context_1d(ctx.get("bias"), side)
     s_pts = score_structure_4h(
-        struct.get("renko_aligned", False),
         struct.get("harmonic_active", False),
         struct.get("direction_match", False),
     )
@@ -206,12 +202,15 @@ def _check_blockers(
     entry_valid: bool,
     sl_valid: bool,
     tp_valid: bool,
+    rr_calc: float | None = None,
 ) -> list[str]:
     blockers: list[str] = []
     if not side_eval["criteria"][3]["met"]:
         blockers.append("Brak potwierdzonego wyzwalacza 1H")
-    rr_val = side_eval["rr"]
-    if rr_val is None or rr_val < MIN_RR:
+    if side_eval["criteria"][3]["met"] and side_eval.get("trigger_level") is None:
+        blockers.append("Brak poziomu wyzwalacza 1H")
+    # Walidacja RR na podstawie obliczonego RR (z Entry/SL/TP), a nie wartości przekazanej z zewnątrz.
+    if rr_calc is None or rr_calc < MIN_RR:
         blockers.append("RR poniżej 1.5 lub nieznane")
     if not data_fresh:
         blockers.append("Dane nieaktualne lub niekompletne")
@@ -237,13 +236,16 @@ def _check_blockers(
     return blockers
 
 
-def _validate_levels(side: str, entry, stop, target) -> tuple[bool, bool, bool]:
+def _validate_levels(
+    side: str, entry, stop, target
+) -> tuple[bool, bool, bool, float | None]:
     e = _num(entry)
     s = _num(stop)
     t = _num(target)
     entry_valid = e is not None and e > 0
     sl_valid = False
     tp_valid = False
+    rr_calc: float | None = None
     if e is not None and s is not None:
         if side == "LONG":
             sl_valid = s < e and (e - s) > 0
@@ -257,8 +259,12 @@ def _validate_levels(side: str, entry, stop, target) -> tuple[bool, bool, bool]:
         if tp_valid and sl_valid:
             risk = abs(e - s)
             reward = abs(t - e)
-            tp_valid = risk > 0 and (reward / risk) > 0
-    return entry_valid, sl_valid, tp_valid
+            if risk > 0 and reward > 0:
+                rr_calc = reward / risk
+                tp_valid = rr_calc >= MIN_RR
+            else:
+                tp_valid = False
+    return entry_valid, sl_valid, tp_valid, rr_calc
 
 
 def calculate_readiness(
@@ -300,20 +306,20 @@ def calculate_readiness(
         cp, a,
     )
 
-    long_entry_valid, long_sl_valid, long_tp_valid = _validate_levels(
+    long_entry_valid, long_sl_valid, long_tp_valid, long_rr_calc = _validate_levels(
         "LONG", long_eval["entry"], long_eval["stop"], long_eval["target"]
     )
-    short_entry_valid, short_sl_valid, short_tp_valid = _validate_levels(
+    short_entry_valid, short_sl_valid, short_tp_valid, short_rr_calc = _validate_levels(
         "SHORT", short_eval["entry"], short_eval["stop"], short_eval["target"]
     )
 
     long_blockers = _check_blockers(
         long_eval, data_fresh, long_invalidated, long_expired,
-        long_entry_valid, long_sl_valid, long_tp_valid,
+        long_entry_valid, long_sl_valid, long_tp_valid, long_rr_calc,
     )
     short_blockers = _check_blockers(
         short_eval, data_fresh, short_invalidated, short_expired,
-        short_entry_valid, short_sl_valid, short_tp_valid,
+        short_entry_valid, short_sl_valid, short_tp_valid, short_rr_calc,
     )
 
     long_readiness = long_eval["readiness_pct"]
@@ -356,6 +362,8 @@ def calculate_readiness(
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
+    # Kryteria gotowości zawsze dostępne dla obu stron — nie tylko wybranej.
+    # Umożliwia frontowi pokazanie rozbicia punktów nawet przy BRAK KIERUNKU.
     return {
         "symbol": symbol,
         "main_timeframe": main_timeframe,
@@ -371,7 +379,9 @@ def calculate_readiness(
             + (long_blockers if direction == "LONG" else short_blockers if direction == "SHORT" else [])
             + (long_blockers + short_blockers if direction == "NONE" else [])
         )),
-        "criteria": (selected["criteria"] if selected else []),
+        "criteria": (selected["criteria"] if selected else long_eval["criteria"]),
+        "criteria_long": long_eval["criteria"],
+        "criteria_short": short_eval["criteria"],
         "scores": {
             "LONG": {"readiness_pct": long_readiness, "blockers": long_blockers},
             "SHORT": {"readiness_pct": short_readiness, "blockers": short_blockers},

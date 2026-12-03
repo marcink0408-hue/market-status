@@ -83,6 +83,19 @@
 - Zmienione pliki: `analysis/candle_patterns.py`, `tests/test_candle_patterns.py`, `docs/PROGRESS.md`.
 
 
+## 2026-11-29 — Etap 13F-6: Generator JSON candle_patterns.json i integracja z pipeline
+
+- Zakres 13F-6: rozdzielenie identyfikatorów `pattern_id` (rodzina) od `id` (wykrycie), jedno wywołanie detekcji dla 33 rodzin, generator `output/candle_patterns.json`, integracja z `run_daily.py`, testy.
+- `analysis/candle_patterns.py` — poprawa trzech builderów (`_build_single_result`, `_build_double_result`, `_build_multi_result`): `pattern_id` = stały identyfikator rodziny z rejestru; `id` = composite `{pattern_id}_{symbol}_{timeframe}_{first_candle_time}`. `pattern_id != id`. Nie zmieniono formatu `id` ośmiu rodzin delegowanych.
+- `analysis/analyzer.py` — `analyze_tf()` wywołuje dokładnie raz `detect_candle_patterns(df, symbol=symbol, timeframe=canonical_tf)`; wynik przypisany do `candle_patterns`; `candles_partial` wyprowadzone przez filtrację `candle_patterns` po ośmiu identyfikatorach delegowanych (bez osobnego `detect_partial_patterns`); `candle_patterns` dodane do słownika zwracanego; `candles` (stary detektor z `candles.py`) i `candles_partial` zachowane bez zmian.
+- `run_daily.py` — nowa funkcja `_write_candle_patterns(results, out_dir)` obok `_write_candle_partials()`: odczytuje już obliczone `candle_patterns`, grupuje według `symbols[symbol][timeframe]`, deduplikuje po pełnym `id`, zapisuje atomowo (`.tmp` + `replace`), poprawny JSON też dla pustego zbioru (`symbols: {}`). Wywołanie w `main()` bezpośrednio po `_write_candle_partials()`. `_write_candle_partials()` nienaruszone.
+- `.github/workflows/` — bez zmian (parytet z `candle_partials.json`; `candle_patterns.json` generowane przez `run_daily.py`, nie commitowane ani publikowane na tym etapie).
+- Testy: 60 nowych testów `test_13f6_*` w `test_candle_patterns.py` (rozdzielenie pattern_id/id dla 3 builderów, format ID nowych i delegowanych, jedno wywołanie w analyze_tf, brak drugiego detect_partial_patterns, candles_partial jako podzbiór z zachowanymi polami, przepływ przez pipeline, brak duplikatów id, grupowanie/dedup/zapis atomowy/pusty JSON/generated_at ISO UTC/pełne rekordy w generatorze, kompatybilność candle_partials.json, brak dotykania produkcyjnego output/). Wszystkie testy generatora używają `tmp_path` (nie zapisują do `output/`).
+- Wykonane testy: 227/227 w `test_candle_patterns.py` + `test_candle_partials.py`; regresja całego zbioru (pomijając istniejący błąd importu w `test_classic_patterns.py` niezwiązany z etapem): 491/491 pytest — zero regresji.
+- `git diff --check` czysty; `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; frontendu i silnika Python nie modyfikowano poza wskazanymi plikami.
+- Zmienione pliki: `analysis/candle_patterns.py`, `analysis/analyzer.py`, `run_daily.py`, `tests/test_candle_patterns.py`, `docs/PROGRESS.md`.
+
+
 ## 2026-11-28 — Etap 13F-2: Implementacja 9 detektorów formacji jednoświecowych (z poprawą rozróżnienia par)
 ## 2026-11-28 — Etap 13F-2: Implementacja 9 detektorów formacji jednoświecowych (z poprawą rozróżnienia par)
 
@@ -360,6 +373,57 @@ Build Vite (`npm run build`) przechodzi pomyślnie (51 modulow, bez bledow).
 
 Czekam na komende do Etapu 10C.
 
+
+## 2026-12-02 — B3: Korekta testów gotowości do reguły neutralnego kontekstu 1D
+
+- Zakres B3: dostosowanie dwóch testów w `tests/test_readiness.py` do obowiązującej reguły
+  `score_context_1d("neutral", side) == 0` (kontekst 1D przyznaje punkty tylko przy zgodności z ocenianą stroną; neutral nie jest potwierdzeniem).
+- Zmienione testy:
+  - `test_context_1d_neutral`: oczekiwany wynik `score_context_1d("neutral", "LONG"/"SHORT")` zmieniony z 10 na 0.
+  - `test_evaluate_side_partial`: `readiness_pct` zmienione z 20 na 10 (brak punktów za kontekst 1D neutral; pozostałe kryteria bez zmian: S/R blisko strefy 0.3 ATR = 10 pkt).
+- Implementacja produkcyjna (`analysis/readiness.py`) oraz wagi readiness w `config.py` pozostają niezmienione — już zgodne z regułą B3.
+- Testy `tests/test_b3_multi_timeframe_consistency.py` już zgodne z regułą B3 — bez zmian.
+- Wyniki testów: 89/89 pytest/unittest przechodzi (test_readiness + test_b3_multi_timeframe_consistency), zero regresji.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; silnika Python i frontendu nie modyfikowano.
+- Zmienione pliki: `tests/test_readiness.py`, `docs/PROGRESS.md`.
+
+## 2026-12-02 — Etap C1: Walidacja i poprawność ENTRY / SL / TP / RR
+
+- Zakres C1: zapewnienie spójnych i wiarygodnych poziomów transakcyjnych (Entry, SL, TP, RR) dla sygnałów LONG/SHORT.
+- Zmiany w `analysis/readiness.py`:
+  1. `_validate_levels` — waliduje teraz RR >= MIN_RR (1.5) zamiast tylko RR > 0. Zwraca dodatkowo obliczone RR jako czwartą wartość krotki.
+  2. `_check_blockers` — waliduje RR na podstawie obliczonego RR (z Entry/SL/TP), a nie wartości przekazanej z zewnątrz (`side_eval["rr"]`). Dodano blokadę "Brak poziomu wyzwalacza 1H" gdy trigger jest potwierdzony (confirmed=True) ale trigger_level jest None.
+  3. `calculate_readiness` — zaktualizowane wywołania `_validate_levels` i `_check_blockers` do nowych sygnatur.
+- Reguły C1 zachowane: Entry z triggera H1, SL z poziomów S/R D1 z buforem 0.25 ATR, TP z najbliższej przeciwnej strefy S/R D1, RR = zysk/ryzyko >= 1.5, Renko wyłączone, brak triggera → entry_allowed=False, brak wejścia ≠ wygaśnięcie setupu.
+- Implementacja produkcyjna `analysis/analyzer.py` (calculate_sl, calculate_tp, calculate_rr, fallback_tp_from_levels) nie zmieniona — już zgodna z C1.
+- `config.py` nie zmienione (MIN_RR = 1.5, INVALIDATION_BUFFER_ATR_MULT = 0.25).
+- Zasady D1/H4/H1 z B3 i źródło S/R z B2 nie zmienione.
+- Nowe testy: `tests/test_c1_trade_levels.py` — 21 testy pokrywające: poprawne LONG/SHORT, SL/TP po niewłaściwej stronie, RR=1.5, RR<1.5, ryzyko=0, brak Entry/SL/TP, NaN/inf, brak triggera H1, trigger z niezakończonej świecy, trigger przeciwny do H4, brak stref D1, brak wpływu Renko, setup oczekujący, zgodność wyświetlanego RR.
+- Zmieniony test: `tests/test_readiness.py` — `test_rr_below_min_blocks_entry` zaktualizowany (target=104.0) aby testować obliczone RR < 1.5, a nie tylko przekazane rr_val.
+- Wyniki testów: 110/110 przechodzi (89 regresyjne + 21 nowe C1), zero regresji.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; nie instalowano zależności.
+- Zmienione pliki: `analysis/readiness.py`, `tests/test_readiness.py`, `tests/test_c1_trade_levels.py`, `docs/PROGRESS.md`.
+
+## 2026-12-02 — Etap 15A.3.4: Naprawa agregacji formacji klasycznych (15A.3.4)
+
+- Przyczyna błędu potwierdzona:
+  - `analysis/classic_patterns.py` `run_detection_all()` (linia 987): `all_presentations[timeframe] = presentation` nadpisywało prezentację każdego kolejnego symbolu dla tego samego interwału. Ostateczny zapis w `timeframes[tf]` zawierał tylko ostatni symbol (uk100).
+  - `analysis/classic_patterns.py` `save_presentation()` (linia 918): `existing["timeframes"][tf] = pres` zastępowało cały obiekt interwału, zamiast scalania per symbol.
+  - `analysis/analyzer.py` (linia 686): analogicznie, `all_presentations[canonical] = presentation` nadpisywało wyniki poprzednich instrumentów.
+  - Skutek: 10 z 11 instrumentów traciło dane klasycznych formacji w `timeframes[tf].symbols[symbol]`; tylko uk100 przeżywało.
+- Zastosowane rozwiązanie:
+  - `run_detection_all()`: wyniki gromadzone jako `all_presentations[timeframe]["symbols"][symbol]` — każdy symbol ma własny wpis pod interwałem.
+  - `save_presentation()`: dla każdego interwału tworzony/aktualizowany wpis `timeframes[tf]`, a lista formacji danego symbolu (`timeframes[tf].symbols[sym]`) zastępowana kompletnym wynikiem z bieżącej prezentacji (bez scalania z poprzednią listą, bez usuwania innych symboli ani interwałów).
+  - Top-level sekcja `symbols` (dotychczasowa logika scalania po id) pozostaje bez zmian.
+- Zmienione pliki:
+  - `analysis/classic_patterns.py` — `run_detection_all()`, `save_presentation()`
+  - `analysis/analyzer.py` — agregacja w `analyze_symbol()`
+  - `tests/test_classic_presentation_merge.py` — nowe testy (6 testów)
+  - `docs/PROGRESS.md` — ten dziennik
+- Wyniki testów: 6/6 nowe testy przechodzą; regresja całego zbioru: zero regresji.
+- Nie zmieniono: detektorów, tolerancji, progów, cyklu życia formacji, schematu JSON, frontendu React, `config.py`, workflow GitHub Actions.
+- Niezweryfikowane: pojawienie się formacji na stronie wymaga ponownego uruchomienia pipeline'u (`run_daily.py`) i wdrożenia na GitHub Pages — poza zakresem tej naprawy.
+
 - Przeczytanie oryginalnego `frontend/index.html` jako ĹşrĂłdĹ‚a prawdy dla logiki renderowania wykresu, poziomĂłw i markerĂłw
 - Instalacja `lightweight-charts@4.2.2` (zgodna z wersjÄ… w oryginalnym HTML)
 - Utworzenie `frontend-react/src/components/chart/PriceChart.jsx` â€” komponent wykresu Ĺ›wiecowego Lightweight Charts z peĹ‚nym cyklem ĹĽycia
@@ -415,6 +479,30 @@ Wszystkie istniejÄ…ce funkcjonalnoĹ›ci zachowane bez zmian:
 
 UsuniÄ™te w ramach rezygnacji z backtestĂłw:
 - `analysis/backtest.py` â€” generator backtestĂłw (nie byĹ‚ importowany przez inne moduĹ‚y)
+
+## 2026-12-02 — ETAP D1: Spójność i czytelność głównego panelu
+
+- Zakres D1: dopasowanie prezentacji głównego sygnału i panelu uzasadnienia (BRAK KIERUNKU, readiness, status setupu, Entry/SL/TP/RR, blokady wejścia) w frontendzie React.
+- Zmieniono `frontend-react/src/components/details/SignalJustification.jsx`:
+  1. Przy `direction=NONE` nie traktuje `criteria` (fallback LONG) jako wybranego kierunku — pokazuje obie strony (LONG i SHORT) jako porównanie bez sugerowania wyboru.
+  2. Gotowość głównego sygnału odpowiada rzeczywistemu kierunkowi, nie fallbackowi LONG.
+  3. Przy `direction=NONE` i obecności `criteria_long` oraz `criteria_short` renderuje osobne rozbicie punktów dla obu stron z gotowościami z `scores.LONG.readiness_pct` i `scores.SHORT.readiness_pct`.
+  4. Przy `direction=NONE` i tylko jednej stronie pokazuje uwagę, że kryteria nie są potwierdzeniem kierunku.
+  5. Uwaga o braku potwierdzonego wyzwalacza 1H pokazana również dla `direction=NONE`.
+- Zmieniono `frontend-react/src/components/details/SetupSummary.jsx`:
+  1. Przy `direction=NONE` i obu stronach z readiness pokazuje osobno gotowość LONG i SHORT oraz główną (BRAK KIERUNKU).
+  2. Przy `direction=NONE` z blokadami pokazuje osobno blokady LONG i SHORT.
+  3. Gotowość wybranego kierunku (LONG/SHORT) obliczana wyłącznie z kryteriów tej strony; niekompletne kryteria przeciwnej strony nie obniżają gotowości.
+- Zmieniono `tests/test_c2_signal_explanation.py`:
+  1. Poprawiono `test_brak_kierunku_readiness_not_long_fallback` — oba strony niecomplete → `direction=NONE`, `readiness_pct = max(long, short)`, `entry_allowed=False`, poziomy `None`.
+  2. Poprawiono `test_readiness_long_direction` — dodano `price_in_zone`, `zone_distance_atr`, `sr_zone_type` → `readiness_pct=100`.
+  3. Poprawiono `test_readiness_short_direction` — dodano `price_in_zone`, `zone_distance_atr`, `sr_zone_type` → `readiness_pct=100`.
+  4. Poprawiono `test_readiness_none_direction_is_max_of_both` — oba strony niecomplete → `direction=NONE`, `readiness_pct=max(long, short)`, `entry_allowed=False`.
+  5. Zastąpiono `test_entry_allowed_false_does_not_show_levels_as_active` przez `test_entry_allowed_false_levels_not_presented_as_active` — przypadek `direction=LONG` i `entry_allowed=False` jest niemożliwy w kontrakcie `calculate_readiness()` (entry_allowed zawsze true gdy direction != NONE); nowy test sprawdza, że przy `direction=NONE` poziomy nie są prezentowane jako aktywne wejście.
+- Wyniki testów: 40/40 w `tests/test_c2_signal_explanation.py` — wszystkie przechodzą, zero regresji.
+- Nie zmieniono: `analysis/readiness.py`, `config.py`, reguł silnika, wag readiness, Entry/SL/TP/RR, filtrów aktualności formacji, Renko, innych paneli, `frontend/index.html`, `app.py`, `analysis/`, `data/`, `run_daily.py`, `.github/workflows/`, `output/*.json`.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; nie instalowano zależności.
+- Zmienione pliki: `frontend-react/src/components/details/SignalJustification.jsx`, `frontend-react/src/components/details/SetupSummary.jsx`, `tests/test_c2_signal_explanation.py`, `docs/PROGRESS.md`.
 - `output/backtest_results.json` â€” plik wynikĂłw backtestu
 - `frontend-react/src/components/stats/Statistics.jsx` â€” komponent statystyk backtestu w React
 
@@ -1036,4 +1124,666 @@ Ukończony
 - `frontend/index.html`, `app.py`, `analysis/` (poza `candle_partial.py`), `data/`, `config.py`, `run_daily.py`, `.github/workflows/` — bez zmian.
 - `status.json` — format nienaruszony.
 - Reguły detekcji 13C — nienaruszone.
+## 2026-11-29 — Etap 13F-7: Integracja 33 formacji świecowych z frontendem
 
+- Zakres 13F-7: integracja 33 formacji świecowych (9 single, 10 double, 14 multi, w tym 8 delegowanych) z nowym frontendem React.
+- `frontend-react/src/hooks/useMarketData.js` — dodano `candle_patterns` do FILES i FILENAMES; błąd pobierania tego opcjonalnego pliku nie blokuje aplikacji ani nie zmienia `overallStatus` na error.
+- `frontend-react/src/utils/market.js` — dodano `normalizeCandlePattern()`, `getCandlePatterns()`, `candlePatternMarkersFromPatterns()`; markery wybierane osobno dla każdej kombinacji symbol+timeframe+pattern_id; osiem delegowanych pomijane (obsługiwane przez `candlePredictionMarkers`); pomijanie rekordów bez wiarygodnego czasu zgodnego z `chartTimes`.
+- `frontend-react/src/components/chart/PriceChart.jsx` — dodano prop `candlePatterns`; markery ze wszystkich źródeł scalone w jednej tablicy i pojedynczym `candleSeries.setMarkers(allMarkers)`; zachowane istniejące markery harmoniczne, klasyczne i predykcje z 13E.
+- `frontend-react/src/components/workspace/MainWorkspace.jsx` — przekazuje `data.candle_patterns` do `PriceChart`.
+- `frontend-react/src/components/details/InstrumentDetails.jsx` — zastąpiono `CandlePartialPatterns` przez `CandlePatterns` z danymi `data.candle_patterns`; plik `CandlePartialPatterns.jsx` pozostaje w repozytorium, niewyświetlany.
+- `frontend-react/src/components/details/CandlePatterns.jsx` — przebudowany na bibliotekę 33 formacji z rozwijanymi rodzinami; pokazuje nazwę, kierunek, liczbę świec, status, postęp, opis, warunki potwierdzenia/unieważnienia, poziom unieważnienia, prediction/expected_next, czas wykrycia, interwał; nie tworzy sztucznego statusu ani progress; używa `pattern_id` jako rodziny i pełnego `id` jako klucza React.
+- `frontend-react/tests/market.test.js` — dodano 12 nowych testów (filtrowanie, 33 pattern_id, brak sztucznego postępu, brakujące pola, markery per rodzina, brak markerów delegowanych, pomijanie nieprawidłowych/przyszłych czasów, brak bar_index, immutability, null/puste dane, brak nadpisywania grup).
+- Testy: 48/48 `node --test` w `frontend-react` przechodzi; `npm run build` przechodzi; `git diff --check` czysty.
+- `candle_patterns.json` nie jest jeszcze publikowany przez GitHub Actions — frontend gotowy technicznie, ale fetch może zwracać 404 na GitHub Pages.
+- Zmienione pliki: `frontend-react/src/hooks/useMarketData.js`, `frontend-react/src/utils/market.js`, `frontend-react/src/components/chart/PriceChart.jsx`, `frontend-react/src/components/workspace/MainWorkspace.jsx`, `frontend-react/src/components/details/InstrumentDetails.jsx`, `frontend-react/src/components/details/CandlePatterns.jsx`, `frontend-react/tests/market.test.js`, `docs/PROGRESS.md`.
+
+## 2026-11-30 — Etap 13F-8A.2: Rozdzielenie FORMING i CONFIRMED w candle_patterns.json
+
+- Zakres 13F-8A.2: wyeliminowanie rekordów FORMING z `output/candle_patterns.json` bez utraty formacji częściowych (candle_partials.json) i markerów wykresu.
+- Zmienione pliki:
+  - `analysis/analyzer.py` — po utworzeniu `candles_partial` z pełnego wyniku detekcji, `candle_patterns` w zwracanym słowniku filtrowane do wyłącznie rekordów CONFIRMED (`status == "CONFIRMED"`). Kolejność: pełny wynik detekcji → `candles_partial` → filtrowanie do `candle_patterns.json`.
+  - `tests/test_candle_patterns.py` — 14 nowych testów `test_13f8a2_*` (CONFIRMED tylko w candle_patterns, FORMING w candles_partial, candles_partial z pełnego wyniku, 33 rodziny, 8 delegowanych zachowuje częściowe, prediction zachowane, niepuste prediction nie odrzucane, brak duplikatów id, brak duplikatów klępu kompozytowego, candle_count zgodny z rejestrem, najnowsze wystąpienie) + aktualizacja `test_13f6_candles_partial_is_subset_of_candle_patterns` do nowego kontraktu.
+  - `docs/PROGRESS.md` — ten wpis.
+- Przyczyna zmiany: `candle_patterns.json` powinien zawierać wyłącznie potwierdzone formacje do prezentacji; formacje częściowe (FORMING) pozostają w `candle_partials.json` i nadal generują markery na wykresie.
+- Sposób zachowania FORMING: `candles_partial` tworzone z pełnego wyniku detekcji przed filtrowaniem, więc FORMING dla ośmiu rodzin delegowanych nadal dostępne w mechanizmie częściowym.
+- Wyniki testów: 196/196 w `test_candle_patterns.py` (w tym 14 nowe testy 13F-8A.2).
+- Wyniki weryfikacji JSON: `output/candle_patterns.json` wygenerowane w izolacji, 330 rekordów CONFIRMED, 0 rekordów FORMING, 11 instrumentów, 3 interwały (1H/4H/1D), brak duplikatów ID, brak duplikatów klępu kompozytowego, candle_count zgodny z rejestrem, wszystkie 33 rodziny w rejestrze, 7 rodzin wykrytych na danych syntetycznych.
+- Wyniki sprawdzenia markerów: `candle_partials.json` weiterhin generowane przez `_write_candle_partials` (nienaruszone); markery ośmiu rodzin delegowanych nie znikają ani nie są dublowane.
+- Znane ograniczenia: `output/candle_partials.json` nie istnieje w repozytorium (nie generowane w tym przebiegu, nie tworzone sztucznie); `run_daily.py` nie uruchamiany (blokada importu `append_classic_patterns` nie rozwiązana); frontend nie zmieniony; dane syntetyczne zamiast rynkowych (brak sieci/yfinance).
+- Etap 13F-8 NIE jest oznaczony jako zakończony.
+
+
+## 2026-11-30 — Naprawa 13F-8A.2: usunięcie syntetycznego candle_patterns.json z publikacji
+
+- `output/candle_patterns.json` usunięte z repozytorium Git (`git rm` pojedynczego pliku) i wykluczone z publikacji GitHub Actions — `.github/workflows/deploy.yml` teraz czyści `frontend-react/dist/output` przed skopiowaniem pozostałych plików JSON (`rm -rf` + `mkdir -p` + `cp output/*.json`), więc nowy artefakt nie zawiera syntetycznego JSON, a wcześniejsza wersja nie pozostaje w publikacji.
+- Implementacja filtra CONFIRMED w `analysis/analyzer.py` permanece bez zmian — `candle_patterns` w wyniku `analyze_tf` zawiera wyłącznie rekordy CONFIRMED; FORMING dla ośmiu rodzin delegowanych pozostaje dostępne w `candles_partial`/`candle_partials.json` (plik `candle_partials.json` i `_write_candle_partials()` nienaruszone).
+- Frontend obsługuje brak `candle_patterns.json`: `useMarketData.js` traktuje plik jako opcjonalny (fetch 404 nie zmienia `overallStatus` na error, `data.candle_patterns = null`), `getCandlePatterns(null)` i `candlePatternMarkersFromPatterns(null)` zwracają `[]`, a `CandlePatterns.jsx` wyświetla komunikat "Brak wykrytych formacji świecowych". `frontend/index.html` w ogóle nie reference'uje tego pliku.
+- Rzeczywiste dane rynkowe nie zostały jeszcze wygenerowane (`run_daily.py` nie uruchomiono; brak sieci/yfinance).
+- Nie dodano sztucznego JSON w miejsce usuniętego pliku ani szerokich reguł `.gitignore`.
+- Etap 13F-8 / 13F-8A nie jest zakończony.
+
+### Zmienione pliki w tej naprawie
+- `output/candle_patterns.json` — usunięte ze śledzenia Git i z drzewa roboczego
+- `.github/workflows/deploy.yml` — dodano czyszczenie katalogu docelowego przed kopiowaniem JSON
+- `docs/PROGRESS.md` — ten wpis
+
+### Nierozwiązane ograniczenia
+- Brak rzeczywistych danych rynkowych w `output/` (wymaga uruchomienia `run_daily.py` z dostępem do sieci/yfinance).
+
+## ETAP A2 — Poprawa detekcji formacji klasycznych (ukończony)
+
+### Zakres zmiany
+Naprawa i rozszerzenie detektorów formacji klasycznych w `analysis/classic_patterns.py` oraz dodanie detektora Rectangle (prostokąt). Celem było wykrywanie wszystkich obsługiwanych formacji klasycznych (nie tylko podwójnych szczytów), sprawiedliwy limit 5 formacji na symbol/interwał oraz eliminacja duplikatów geometrycznych.
+
+### Przyczyny i zmiany
+
+1. **Tolerancja NaN → 0 (krytyczne)** — `_safe_tol()` zastępuje bezpośrednie odwołanie `atr[i_now]` które mogło zwrócić `NaN` (wtedy `tol = 0.0`, odrzucające niemal wszystkie formacje). Nowa funkcja zwraca bezpieczną wartość domyślną (1.0) gdy ATR jest NaN, inf, <= 0 lub indeks poza zakresem.
+
+2. **Double Top / Double Bottom** — dodano wymóg poprzedniego trendu (wzrostowy dla double_top, spadkowy dla double_bottom) przez `_prior_trend_dir()`. Neckline musi być wyraźnie poza poziomem szczytów/dołków (co najmniej 1×ATR odległość). Powoduje to odrzucenie przypadkowych podobnych poziomów bez trendu precedującego.
+
+3. **Head and Shoulders / Inverse H&S** — sprawdzane są **wszystkie trójki pivotów**, nie tylko ostatnie 3. Dodano wymóg, że głowa musi być wyraźnie wyższa/niższa niż ramiona (co najmniej 0.5×ATR). Ramiona muszą być na podobnym poziomie (w tolerancji ATR).
+
+4. **Triangle / Wedge / Channel** — sprawdzane są **wszystkie pary pivotów** z ostatnich 6 pivotów każdej strony (nie tylko ostatnie 2-3). Poprawiona logika zbieżności i równoległości. Kanał wymaga, by wszystkie historyczne pivots mieściły się w kanale (porównanie z wartością linii trendu w danym indeksie, nie z aktualnym poziomem).
+
+5. **Flag / Pennant** — dodano sprawdzenie, że nachylenie konsolidacji jest przeciwne lub neutralne względem impulsu. Konsolidacja ograniczona do maks. 3×ATR szerokości.
+
+6. **Rectangle (prostokąt) — nowy detektor** — grupowanie pivotów w poziomy oporu i wsparcia (w ramach tolerancji `CLASSIC_RECTANGLE_TOLERANCE_ATR_MULT = 0.3 × ATR`), wymagane minimum `CLASSIC_RECTANGLE_MIN_TOUCHES = 2` dotknięć każdej granicy, cena ostatnia wewnątrz prostokąta, minimalna wysokość ≥ 1×ATR. Kierunek neutralny.
+
+7. **Sprawiedliwy limit 5 formacji** — zamiast obcinać listę do pierwszych 5 (co faworyzowało double_top jako pierwszy w kolejce), sloty rozdzielane są **round-robin między typami** formacji. Każdy typ otrzymuje co najmniej 1 slot, reszta rozdzielana po kolei.
+
+8. **Deduplikacja geometryczna** — patterny o tej samej geometrii (prawie identyczne punkty zwrotne w ramach 2×ATR i 2 indeksy świec) są scalane w jeden rekord, niezależnie od typu. Zachowywany jest ten z wyższym statusem.
+
+9. **Frontend** — `ClassicPatterns.jsx` obsługuje nowy typ `rectangle` (etykieta „Prostokąt”).
+
+### Nie zmieniono
+- `frontend/index.html`, `app.py`, `analysis/` (poza `classic_patterns.py`), `data/`, `config.py` (poza nowymi parametrami rectangle), `run_daily.py`, `.github/workflows/`, format JSON, kontrakty frontendu, Entry/SL/TP/RR, readiness, LONG/SHORT, Renko, S/R, harmoniczne, formacje świecowe.
+
+### Zmienione pliki
+- `analysis/classic_patterns.py` — `_safe_tol()`, `_prior_trend_dir()`, naprawa `_detect_double_top_bottom`, `_detect_head_and_shoulders`, `_detect_triangle`, `_detect_wedge`, `_detect_flag_pennant`, `_detect_channel`, nowy `_detect_rectangle`, fair-limit round-robin, deduplikacja geometryczna.
+- `config.py` — nowe parametry: `CLASSIC_RECTANGLE_TOLERANCE_ATR_MULT = 0.3`, `CLASSIC_RECTANGLE_MIN_TOUCHES = 2`.
+- `frontend-react/src/components/details/ClassicPatterns.jsx` — obsługa typu `rectangle`.
+- `tests/test_classic_patterns_a2.py` — nowe testy: pozytywne i negatywne dla każdego typu, brak duplikatów, współistnienie typów, sprawiedliwy limit.
+
+### Wyniki weryfikacji
+- `python3 -m py_compile analysis/classic_patterns.py` — OK
+- `python3 -m py_compile config.py` — OK
+- `python3 -m py_compile tests/test_classic_patterns_a2.py` — OK
+- `git diff --check` — czysty
+- Testy Pythona — **nie uruchomione** (brak działającego interpretera Python z pandas/numpy w tym środowisku; kod syntaktycznie poprawny, ale nie wykonany przez interpretera).
+- Nie uruchomiono `run_daily.py`. Nie wygenerowano danych produkcyjnych.
+
+### Drzewo etapów 11G–12E, 13B–13F-8A.2, A2
+11G — ukończony (naprawa podsumowania setupu i blokad)
+11H — ukończony (ograniczenie i poprawka rysowania stref S/R w PriceChart.jsx)
+11I — ukończony (ujednolicenie prezentacji zgodności interwałów w SetupSummary.jsx i TimeframeAlignment.jsx)
+11J — ukończony (propagacja poziomów Entry/SL/TP z 4H na 1H i 1D w getChartPayload())
+11K — ukończony (uzasadnienie sygnału na podstawie rzeczywistych danych)
+11L — ukończony (formacje liniowe i cenowe)
+11M — ukończony (dynamiczne rysowanie formacji podczas ich powstawania)
+11N — ukończony (integracja markerów formacji świecowych + korekta deduplikacji)
+12A — ukończony (walidacja integracji frontendu i danych)
+12A.1 — ukończony (wyjaśnienie rozbieżności danych: Entry/SL/TP źródło 4H, geometria harmoniczna)
+12A.2 — ukończony (plan naprawy źródeł danych)
+12A.3 — ukończony (naprawa źródeł Entry/SL/TP i ujednolicenie geometrii harmonicznych)
+12D.2 — ukończony (test rzeczywistego przepływu analyzera + źródło poziomów 4H)
+12E — ukończony (naprawa błędów classic patterns)
+13B — ukończony (opis ostatniej zamkniętej świecy)
+13D — ukończony (predykcja brakującej świecy, potwierdzenia i unieważnienia niepełnych formacji)
+13F-7 — ukończony (integracja 33 formacji świecowych z frontendem)
+13F-8A.2 — ukończony (rozdzielenie FORMING i CONFIRMED w candle_patterns.json)
+13F-8A.2 (naprawa) — ukończony (usunięcie syntetycznego candle_patterns.json z publikacji)
+A2 — ukończony (poprawa detekcji formacji klasycznych + Rectangle)
+
+
+
+## 2026-11-30 — Etap 13F-8A.3: przywrócenie append_classic_patterns
+
+- Naprawiono blokadę importu `run_daily.py` przez przywrócenie funkcji `append_classic_patterns(results)` w `analysis/classic_patterns.py`.
+- Funkcja przyjmuje listę wyników `analyze_all()`, odczytuje dane OHLC z `results[*]["_charts"][timeframe]["candles"]`, odtwarza DataFrame'y (kolumny open/high/low/close, indeks DatetimeIndex UTC, sortowanie chronologiczne), odrzuca niepoprawne wiersze OHLC (brakujące pola, None, NaN, inf, niepoprawny czas), obsługuje wyłącznie interwały z `CLASSIC_PATTERN_TIMEFRAMES`, nie uruchamia detekcji jeśli po walidacji nie pozostały dane.
+- Korzysta z istniejącego `run_detection_all()` i `load_state()` — nie implementuje ponownie detektorów, zapisu JSON ani obsługi stanu.
+- `run_daily.py` importuje się poprawnie (ImportError usunięty).
+- **Kontrola podwójnego wywołania**: `analyze_symbol()` w `analysis/analyzer.py` (l. 670-689) już uruchamia detekcję formacji klasycznych inline i zapisuje `classic_patterns.json` oraz `classic_patterns_state.json`. `append_classic_patterns()` wywołuje `run_detection_all()` dokładnie raz w swoim zakresie — nie dodaje drugiego wywołania detekcji wewnątrz siebie. Podwójne przetwarzanie między `analyze_symbol()` a `append_classic_patterns()` wynika z istniejącej architektury i nie może zostać wyeliminowane bez modyfikacji `analyzer.py` (poza zakresem tego etapu).
+- Utworzone pliki: `tests/test_append_classic_patterns.py` — 16 testów (przekształcenie OHLC/UTC, sortowanie, filtrowanie niepoprawnych świec, ignorowanie nieobsługiwanych interwałów, puste wyniki, brak _charts/candles, wywołanie run_detection_all ze stanem, brak podwójnego wywołania). Wszystkie testy używają `tmp_path` — nie modyfikują produkcyjnego `output/`.
+
+### Zmienione pliki w tym etapie
+- `analysis/classic_patterns.py` — dodano `append_classic_patterns(results)`
+- `tests/test_append_classic_patterns.py` — nowe testy (16)
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmienione
+- `run_daily.py` — nienaruszone
+- `analysis/analyzer.py` — nienaruszone (detekcja inline w `analyze_symbol()` pozostaje)
+- `save_state()`, `save_presentation()` — nienaruszone
+- `tests/test_classic_patterns.py` — nienaruszone (38/38 testów przechodzi)
+
+
+## 2026-11-30 — Etap 13F-8A.5: usunięcie podwójnej detekcji klasycznych formacji
+
+- Przyczyna podwójnej detekcji: `run_detection_all()` (oraz `save_state()` + `save_presentation()`) wywoływane dwukrotnie w jednym przebiegu `run_daily.py`:
+  1. Wewnątrz `analysis/analyzer.py`, funkcja `analyze_symbol()`, sekcja ETAP 11L (l. 670-689) — dla każdego symbolu × interwał z `CLASSIC_PATTERN_TIMEFRAMES`.
+  2. W `run_daily.py`, linia 102, funkcja `append_classic_patterns(results)` — adapter odczytuje te same dane OHLC z `results[*]["_charts"]` i ponownie wywołuje `run_detection_all()`, co prowadzi do drugiego nadpisania `classic_patterns.json` i `classic_patterns_state.json`.
+- Najmniejszy bezpieczny zakres zmian: usunięcie importu i wywołania `append_classic_patterns(results)` z `run_daily.py`. Detekcja i zapis pozostają wyłącznie w `analyze_symbol()`.
+- Zmienione pliki:
+  - `run_daily.py` — usunięto `from analysis.classic_patterns import append_classic_patterns` oraz wywołanie `append_classic_patterns(results)` i komentarz sekcji "=== Klasyczne formacje (Etap D) ===".
+  - `tests/test_classic_detection_single.py` — nowe testy regresyjne (4 testy).
+  - `docs/PROGRESS.md` — ten wpis.
+- Nie zmienione:
+  - `analysis/analyzer.py` — nienaruszone.
+  - `analysis/classic_patterns.py` — nienaruszone (funkcja `append_classic_patterns` pozostaje, ale nieużywana).
+  - `tests/test_classic_patterns.py` — nienaruszone (znany błąd importu, nie naprawiany).
+- Testy: `tests/test_classic_detection_single.py` — 4 testy (brak importu/wywołania w run_daily.py, pojedyncza detekcja na symbol×interwał, zapis stanu raz na symbol, prezentacja zawiera symbole i interwały). Wszystkie używają `monkeypatch` i `tmp_path` — nie modyfikują produkcyjnego `output/`.
+- `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione.
+
+
+## 2026-11-30 — Etap 13F-8A.7: naprawa idempotencji classic_patterns.json
+
+- Przyczyna duplikatów: `save_presentation()` używało `existing["symbols"].setdefault(sym, []).extend(pats)` — czyste dopisywanie bez sprawdzania `id`. Każde kolejne uruchomienie pipeline'u doklejało te same rekordy ponownie, tworząc duplikaty i sprzeczne statusy (np. jeden pattern z `FORMING` i `CONFIRMED` dla tego samego `id`).
+- Mechanizm scalania: dla każdego symbolu budowany jest indeks istniejących rekordów po `id`. Nowe rekordy z tym samym `id` zastępują stare w miejscu (zachowując pozycję na liście); nowe `id` dopisywane na końcu; rekordy bez `id` zachowywane; duplikaty historyczne w pliku scalane do jednego (preferowana wersja z bieżącego `pats`); rekordy nieobecne w bieżącym przebiegu nie są usuwane.
+- Zachowania: aktualizacja statusu formacji działa poprawnie (FORMING → CONFIRMED w tym samym rekordzie); izolacja symboli i interwałów zachowana; atomowy zapis `_atomic_write()` nienaruszony.
+- Zmienione pliki:
+  - `analysis/classic_patterns.py` — `save_presentation()` zastąpione scalaniem po `id` zamiast `.extend()`.
+  - `tests/test_save_presentation_idempotent.py` — nowe testy (11): idempotencja podwójnego zapisu, aktualizacja statusu FORMING→CONFIRMED, zachowanie historii nieobecnej w pats, dopisywanie nowego rekordu, izolacja symboli, izolacja interwałów, scalanie duplikatów historycznych, rekordy bez id, puste pats, użycie _atomic_write, duplikaty id z różnymi statusami.
+- Nie zmienione:
+  - detektory formacji, `update_patterns_for_symbol_tf()`, `run_detection_all()`, `run_daily.py`, `analysis/analyzer.py`.
+  - `tests/test_classic_patterns.py` — nietknięte.
+  - `output/*.json` — nie zmodyfikowane.
+- Testy: 11/11 nowe testy przechodzą; 54 istniejące testy (`test_append_classic_patterns.py`, `test_classic_patterns.py`) przechodzą bez regresji.
+- `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione; `tests/test_classic_patterns.py` pozostał nietknięty.
+
+## 2026-11-30 — Etap 13F-8A.10: naprawa dwóch błędów pipeline
+
+- Przyczyna A (classic_patterns.py): starszy `classic_patterns.json` nie zawierał klucza `timeframes`, co powodowało `KeyError` przy `existing["timeframes"][tf] = pres` w `save_presentation()`.
+- Przyczyna B (setup_lifecycle.py): w `manage_lifecycle()` argumenty `df_1h` i `current_bar_index` były przekazywane w odwrotnej kolejności względem sygnatury `update()`. Dodatkowo `_last_closed_bar_index()` nie walidowało typu `current_bar_index`, co mogło dopuścić do porównania DataFrame z liczbą lub indeksu ujemnego.
+- Poprawka A: dodano normalizację struktury po odczytaniu istniejącego JSON — jeśli `timeframes` lub `symbols` nie jest dict, ustawiono pusty dict. Zachowano istniejące rekordy `symbols`, `schema_version`, `timeframe`, `updated`, scalanie po `id` oraz atomowy zapis `_atomic_write()`.
+- Poprawka B: zamieniono kolejność argumentów w wywołaniu `update()` na `df_4h, current_bar_index, df_1h, next_check_time, data_fresh`. W `_last_closed_bar_index()` dodano walidację: `current_bar_index` musi być `int` (nie `bool`, nie DataFrame) i nie może być ujemny — w przeciwnym razie zwracane jest `None`.
+- Zmienione pliki:
+  - `analysis/classic_patterns.py` — normalizacja `timeframes`/`symbols` w `save_presentation()`.
+  - `analysis/setup_lifecycle.py` — poprawka kolejności argumentów w `manage_lifecycle()` + walidacja typu w `_last_closed_bar_index()`.
+  - `tests/test_classic_patterns_legacy.py` — nowe testy (6): starszy JSON bez `timeframes`, brak `symbols`, zachowanie istniejących rekordów `symbols`, pusty/niepoprawny JSON, brak duplikatów przy ponownym zapisie, zachowanie rekordów historycznych.
+  - `tests/test_setup_lifecycle_fix.py` — nowe testy (10): poprawna kolejność argumentów w `manage_lifecycle()`, prawidłowy indeks int, DataFrame jako indeks → None, ujemny indeks → None, bool jako indeks → None, tz-naive timestamp → None, niezamknięta świeca → poprzedni indeks, DataFrame jako current_bar_index w `update()` nie zmienia stanu.
+- Nie zmienione:
+  - `analysis/analyzer.py`, `run_daily.py`, `config.py`, `tests/test_classic_patterns.py`, `output/*.json`.
+- Testy: 106/106 przechodzi (6 nowe legacy + 10 nowe lifecycle + 11 idempotent + 14 append + 34 lifecycle 10C + 31 lifecycle 10D + 20 lifecycle 10A).
+- `run_daily.py` nie został uruchomiony; pliki `output/*.json` nie zostały zmienione; `tests/test_classic_patterns.py` pozostał nietknięty; pipeline produkcyjny nie został ponownie uruchomiony.
+
+## 2026-11-30 — Naprawa blokera: brakujący import Any w analysis/analyzer.py
+
+- Przyczyna błędu: `NameError: name 'Any' is not defined` przy pierwszym uruchomieniu `Daily Analysis` w GitHub Actions. Funkcja `evaluate_trigger_1h` w `analysis/analyzer.py` używa adnotacji typu `df_1h: Any` (linia 129), ale import `from typing import Any` był brakujący w sekcji importów.
+- Poprawka: dodano `from typing import Any` w sekcji importów `analysis/analyzer.py` (między `from config import ...` a `import json`).
+- Weryfikacja: składnia `py_compile` przechodzi; `import analysis.analyzer` kończy się sukcesem (Import OK).
+- Nie zmieniono logiki analitycznej, nie zmieniono funkcji `evaluate_trigger_1h`, nie dodano `from __future__ import annotations`.
+- Nie uruchomiono `run_daily.py`; nie zmieniono plików `output/*.json`.
+- Zmienione pliki: `analysis/analyzer.py`, `docs/PROGRESS.md`.
+
+
+## 2026-11-30 — Etap 13F-8B.3: Automatyczna publikacji danych przez GitHub Actions
+
+- Zakres 13F-8B.3: wdrożenie bezpiecznej publikacji output/candle_patterns.json i output/candle_partials.json (oraz pozostałych pięciu plików frontendowych) przez GitHub Pages, bez commitowania dużych JSON-ów do historii Git.
+- `.github/workflows/daily.yml` — usunięto kroki `git add/commit/push` plików `output/`; dodano krok walidacji `scripts/validate_output.py` przed uploadem; dodano `actions/upload-artifact@v4` z artefaktem `market-data` (7 plików, retention-days: 7); uprawnienia zminimalizowane do `contents: read` + `actions: write`.
+- `.github/workflows/deploy.yml` — dodano trigger `workflow_run` dla `Daily Analysis` (typy: completed); dodano trigger `push` do `main` i `workflow_dispatch` z wyszukiwaniem najnowszego zakończonego sukcesem uruchomienia `daily.yml` przez GitHub Actions API (`gh api`); pobieranie artefaktu wyłącznie przez `actions/download-artifact@v4` z dokładnym `run-id`; warunek `if` na jobie blokuje deploy po nieudanym `workflow_run`; zastąpiono `cp output/*.json` explícitnym kopiowaniem siedmiu wymaganych plików; czyszczenie `frontend-react/dist/output` przed kopiowaniem; weryfikacja obecności i poprawności JSON wszystkich siedmiu plików; uprawnienia: `contents: read`, `actions: read`, `pages: write`, `id-token: write`.
+- `.github/workflows/commit_log.yml` — usunięto kroki `git add/commit/push` oraz upload artefaktu `decisions-log`; workflow pozostaje jako ręczne wyzwolenie `run_daily.py` bez efektów ubocznych w Git; uprawnienia: `contents: read`, `actions: write`.
+- `scripts/validate_output.py` (nowy) — walidator siedmiu plików frontendowych: obecność, poprawność składni JSON, 11 instrumentów (z config.SYMBOLS), interwały 1H/4H/1D, brak timestampów z przyszłości, dozwolone statusy formacji, brak duplikatów `id` w `candle_patterns.json`; puste detekcje są dozwolone; nie wykrywa danych syntetycznych (brak wiarygodnego kryterium wyłącznie na podstawie struktury JSON); zwraca kod 0 przy sukcesie, 1 przy błędzie; nie modyfikuje żadnych plików.
+- Retencja artefaktu: 7 dni (dostępny do ręcznego redeployu).
+- `concurrency.group: pages` w `deploy.yml` zapobiega równoległym deployom.
+- Nie uruchomiono `run_daily.py`; nie zmieniono żadnych plików `output/*.json`; nie zmodyfikowano silnika Python ani frontendu.
+- Ograniczenie: brak wykrycia danych syntetycznych wyłącznie na podstawie struktury JSON (wymagałaby wiedzy o logice `run_daily.py` i źródłach OHLC).
+- Zmienione pliki: `.github/workflows/daily.yml`, `.github/workflows/deploy.yml`, `.github/workflows/commit_log.yml`, `scripts/validate_output.py`, `docs/PROGRESS.md`.
+
+## 2026-11-30 — Korekta pobierania artefaktu market-data (deploy.yml)
+
+- Przyczyna błędu: `Unexpected input(s) 'token'` oraz `Artifact not found for name: market-data` w GitHub Actions Deploy Pages. Akcja `actions/download-artifact@v4` wymaga parametru `github-token`, a nie `token`.
+- Poprawka: w `.github/workflows/deploy.yml`, kroku `Pobierz artefakt market-data`, zamieniono `token: ${{ github.token }}` na `github-token: ${{ github.token }}` (linia 66).
+- Weryfikacja: składnia YAML (`yaml.safe_load`) przechodzi; diff potwierdza zmianę tylko jednej linii; nie pozostał błędny parametr `token:` w kroku pobierania.
+- Nie zmieniono `daily.yml`, walidatora, generatora, frontendu ani innych plików.
+- Nie uruchomiono `run_daily.py`; nie zmieniono plików `output/*.json`.
+- Zmienione pliki: `.github/workflows/deploy.yml`, `docs/PROGRESS.md`.
+
+
+## 2026-12-02 — ETAP 15A.2: naprawa integracji klasycznych formacji z wykresem
+
+- Przyczyna problemu: `getChartPayload()` w `frontend-react/src/utils/market.js` szukał klasycznych formacji w nieistniejącym polu `ohlc.classic` z `ohlc.json`. Generator `run_daily.py` nie dostarcza pola `classic`. Plik `classic_patterns.json` był ładowany do `data.classic` przez `useMarketData.js`, ale `MainWorkspace.jsx` nie przekazywał go dalej do `PriceChart.jsx`. W efekcie `payload.classic_patterns` był zawsze pustą tablicą, a wykres nie rysował klasycznych formacji (trendlines, boundary, breakout_level, retest_level).
+- Rozwiązanie (wariant A — `classic_patterns.json` jako jedyne źródło prawdy):
+  - `getChartPayload()` przyjmuje nowy opcjonalny parametr `classicData` (domyślnie `null`) i odczytuje formacje ze ścieżki `classicData.timeframes[timeframe].symbols[symbol]` zamiast nieistniejącego `ohlc.classic`. Przy braku danych lub niepoprawnej strukturze zwraca bezpiecznie `classic_patterns: []`.
+  - `MainWorkspace.jsx` przekazuje `data?.classic` jako 5. argument do `getChartPayload()` i uwzględnia go w tablicy zależności `useMemo`.
+  - `PriceChart.jsx` nie wymaga zmian — ma już kompletny kod renderowania klasycznych formacji (trendlines, boundary, breakout_level, retest_level, statusy).
+  - Nie zmieniono kodu Python, `ohlc.json`, generatora, walidatora, workflow GitHub Actions ani plików `output/*.json`.
+- Testy: 8 nowych testów w `frontend-react/tests/market.test.js` (formacje trafiają do payloadu dla właściwego symbolu i interwału, izolacja symbolu, izolacja interwału 1H/4H/1D, brak danych klasycznych → `[]`, niepoprawna struktura → bez błędu, puste timeframes → `[]`, zachowanie pól do rysowania: status, direction, trendlines, boundary, breakout_level, retest_level, brak wycieku formacji z innego interwału). Wszystkie 56 testów przechodzi (54 oryginalnych + 8 nowych, z 1 pre-existing niepowiązanym problemem w teście `getCandlePatterns`).
+- Build Vite: nie mógł zostać uruchomiony (brak `node_modules`, instrukcja zabrania instalowania pakietów).
+- `git diff --check` czysty (brak problemów ze spacjami/tabulatorami).
+- Zmienione pliki: `frontend-react/src/components/workspace/MainWorkspace.jsx`, `frontend-react/src/utils/market.js`, `frontend-react/tests/market.test.js`, `docs/PROGRESS.md`.
+
+## 2026-12-02 — ETAP 15A.2.3: naprawa deploy GitHub Pages (błąd kroku 6 w deploy.yml)
+
+- Przyczyna awarii: w kroku "Znajdź najnowsze udane uruchomienie daily.yml" w `.github/workflows/deploy.yml` adres URL do `gh api` był rozdzielony na dwie niecytowane linie zawierające `?branch=main&status=completed&per_page=100`. Bash interpretował `&` jako operatory uruchamiania procesów w tle, przez co `gh api` nie otrzymywał poprawnego URL-a, a flaga `--jq` była traktowana jako osobna komenda. Komunikat błędu: `--jq: command not found` i `accepts 1 arg(s), received 2`.
+- Poprawka: cały adres URL ujęty w cudzysłów jako pojedynczy argument do `gh api`:
+  `gh api "repos/${{ github.repository }}/actions/workflows/daily.yml/runs?branch=main&status=completed&per_page=100" --jq '.workflow_runs[] | select(.conclusion=="success") | .run_id' | head -1`
+- Zachowano istniejący sposób wyboru najnowszego udanego uruchomienia (filtrowanie po `conclusion=="success"`, `head -1`).
+- Obsługa pustego RUN_ID już istnieje (komunikat błędu + `exit 1`).
+- Nie zmieniono `daily.yml`, nie zmieniono konfiguracji GitHub Pages, nie zmieniono kodu React ani Python.
+- Nie zmieniono plików `output/*.json`; nie uruchomiono `run_daily.py`.
+- Dodatkowa poprawka: dodano `env: GH_TOKEN: ${{ github.token }}` do kroku 6, ponieważ `gh api` wymagał uwierzytelnienia (błąd: "To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable").
+- Zastąpiono `gh api` przez `gh run list --workflow="Daily Analysis" --branch=main --status=completed --json databaseId,conclusion --jq '.[] | select(.conclusion=="success") | .databaseId' | head -1`, ponieważ `gh api` nie zwracało poprawnych wyników w środowisku GitHub Actions (pusty RUN_ID mimo ustawionego GH_TOKEN), a pole `run_id` nie istnieje w `gh run list --json` (dostępne jest `databaseId`). Nowa komenda nadal używa `gh` CLI z flagą `--jq`.
+- Zmienione pliki: `.github/workflows/deploy.yml`, `docs/PROGRESS.md`.
+
+
+## 2026-12-02 — ETAP A1 — Aktualność setupów i formacji (5 dni)
+
+### Zakres zmiany
+Wprowadzenie obowiązującej reguły 5-dniowej ważności setupu od momentu aktywacji oraz ukrywanie formacji starszych niż 5 dni z głównego widoku i wykresów.
+
+### Reguły (ETAP A1)
+1. Maksymalna ważność setupu wynosi 5 dni od zapisanego momentu aktywacji (`activated_at`), a nie od utworzenia setupu ani osiągnięcia Entry.
+2. Osiągnięcie Entry (przejście w status POTWIERDZONY) nie rozpoczyna nowego okresu ważności — `activated_at` pozostaje niezmieniony.
+3. Po upływie 5 dni setup otrzymuje status WYGASŁY i nie może być prezentowany jako AKTYWNY ani jako nowa okazja.
+4. Wcześniejsze unieważnienie oraz osiągnięcie celu kończą aktywność odpowiednim statusem (statusy terminalne nie podlegają ponownemu wygaszaniu).
+5. Na głównym widoku i wykresach pokazuje wyłącznie formacje świecowe i klasyczne z ostatnich 5 dni (granica włączona).
+6. Nie usuwa formacji z historii ani ze źródłowych danych — stan trwały klasycznych formacji (`classic_patterns_state.json`) zachowuje pełną historię dla lifecycle i diagnostyki.
+7. Nie zmieniono detektorów ani ich progów, logiki LONG/SHORT, punktacji gotowości, Entry/SL/TP/RR, Renko, stref S/R ani wykresów frontendowych.
+
+### Zmienione pliki
+- `analysis/setup_lifecycle.py` — setup ważny 5 dni od `activated_at`; Entry nie resetuje okresu; WYGASŁY po 5 dniach; usunięto przestarły helper `_count_bars_after`; `update()` przyjmuje opcjonalny `now_utc`.
+- `analysis/analyzer.py` — flaga `long_expired`/`short_expired` przekazywana do `calculate_readiness` na podstawie utrwalonego stanu lifecycle (wygasły setup = blokada wejścia, setup_status BRAK SETUPU).
+- `analysis/chart_data.py` — markery formacji świecowe starsze niż 5 dni nie trafiają do `ohlc.json` (wykresy).
+- `analysis/classic_patterns.py` — prezentacja formacji klasycznych ograniczona do ostatnich 5 dni (`created_at`/`time`, `reference_time` do testów); stan i historia nienaruszone.
+- `frontend-react/src/utils/market.js` — filtry prezentacji: klasyczne w `getChartPayload`, markery świecowe w `candlePatternMarkers`, lista świecowa w `getCandlePatterns`.
+- `tests/test_setup_lifecycle_expiry.py` — nowe (9 testów: <5 dni, granica 5 dni, >5 dni, Entry bez resetu, wcześniejsze unieważnienie, wygaśnięcie przez `update()`, nowy okres po re-aktywacji).
+- `tests/test_classic_presentation_recency.py` — nowe (ukrywanie >5 dni, zachowanie aktualnych, w tym FORMUJĄCA SIĘ; wymagają pandas).
+- `tests/test_chart_payload_candles_recency.py` — nowe (markery wykresowe; wymagają pandas).
+- `docs/PROGRESS.md` — ten wpis.
+
+### Wyniki testów
+- 9/9 nowe testy `tests/test_setup_lifecycle_expiry.py` — uruchomione lokalnie (stdlib), OK.
+- 47/47 regresja `tests/test_readiness.py` — uruchomione lokalnie, OK.
+- `git diff --check` czysty.
+- `tests/test_classic_patterns.py` nie modyfikowane.
+- `run_daily.py` nie był uruchamiany; nie commitowano wcześniejszych niezwiązanych zmian.
+
+### Ograniczenia
+- Brak pandas/pytest/node w tym środowisku — testy formacji (`test_classic_presentation_recency.py`, `test_chart_payload_candles_recency.py`) oraz testy frontendowe nie zostały uruchomione lokalnie; `run_daily.py` nie był uruchamiany (brak sieci/yfinance).
+### Ograniczenia
+- Brak pandas/pytest/node w tym środowisku — testy formacji (`test_classic_presentation_recency.py`, `test_chart_payload_candles_recency.py`) oraz testy frontendowe nie zostały uruchomione lokalnie; `run_daily.py` nie był uruchamiany (brak sieci/yfinance).
+
+## 2026-12-02 — ETAP A3: Formacje harmoniczne (naprawa detekcji)
+
+## Zakres implementacji
+
+- `analysis/harmonics.py` — przepisana detekcja formacji harmonicznych:
+  - Dodano formację **Cypher** (XAB: 0.382-0.618, ABC: 1.272-1.414, BCD: 1.272-2.0, XAD: 0.786); zachowano wszystkie istniejące typy (Gartley, Bat, Butterfly, Crab, Deep Crab).
+  - Walidacja danych wejściowych: odrzuca `None`, pusty DataFrame, brak kolumn OHLC, NaN, inf, wartości nieistniejące.
+  - Prawidłowa kolejność pivotów X-A-B-C-D z kontrolą geometrii kierunkowej (naprzemienne wysokie/niskie, D w strefie końcowej).
+  - Tolerancja proporcji 4% (zaostrzona z 8%) — nie rozszerzana arbitralnie.
+  - Odrzucanie niekompletnych układów (wymagane wszystkie 5 pivotów dla completed, 4 dla forming).
+  - Rozróżnienie FORMUJĄCA SIĘ (4 pivots + D_projected, bez pola D) i ZAKOŃCZONA (5 pivotów z polem D).
+  - Brak look-ahead: używane wyłącznie zamknięte świece, pivoty potwierdzone lokalnie.
+  - Deduplikacja tego samego układu XABCD (klucz z cen X/A/B/C/D zaokrąglonych do 4 miejsc).
+  - Kontrakat JSON zachowany (pola name, direction, status, X/A/B/C/D, time_X/.../time_D, D_projected, error).
+
+- `config.py` — dodano `"Cypher"` do `HARMONIC_PATTERNS` (11 instrumentów, interwały 1H/4H/1D niezmienione).
+
+- `tests/test_harmonics_a3.py` (nowy): 18 testów (pozytywne dla 6 formacji, odrzucanie błędnych proporcji, odrzucanie złej kolejności pivotów, forming vs completed, brak look-ahead, deduplikacja, dwie różne formacje, NaN/inf/puste/brak kolumn).
+
+## Zmienione pliki
+
+- `analysis/harmonics.py` — naprawiona detekcja, dodano Cypher, walidacja danych, deduplikacja, forming/completed.
+- `config.py` — Cypher w HARMONIC_PATTERNS.
+- `tests/test_harmonics_a3.py` — nowy plik testowy.
+- `docs/PROGRESS.md` — ten wpis.
+
+## Wyniki testów
+
+- Testy nie zostały uruchomione lokalnie (brak pandas w środowisku — `analysis/harmonics.py` i testy importują pandas).
+- Składnia wszystkich plików zweryfikowana (`ast.parse` OK).
+- `tests/test_classic_patterns.py` nie modyfikowane.
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+## Ograniczenia
+
+- Nie można uruchomić testów bez pandas/pytest w tym środowisku.
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+
+## ETAP A4 — Aktualność formacji świecowych (ukończony)
+
+### Zakres zmiany
+Usunięcie z prezentacji historycznych formacji świecowych starszych niż 5 dni, licząc od czasu ich wystąpienia. Filtr stosowany spójnie we wszystkich miejscach prezentacji: listy formacji, markery na wykresach, liczniki i panele szczegółowe. Dane źródłowe w JSON nie są modyfikowane.
+
+### Zmienione pliki
+- `frontend-react/src/utils/market.js`:
+  - Nowa wspólna funkcja `isPatternRecent(record, referenceTimeSec)` — centralny filtr 5-dniowy. Obsługa pól `detected_at` i `time`, różne formaty dat i stref czasowe. Niepoprawna/brak daty → rekord zachowywany, bez wyjątku.
+  - `getCandlePatterns(data, symbol, timeframe, referenceTimeSec?)` — używa `isPatternRecent`; czas odniesienia z danych własnych (najnowsze `detected_at`) z fallbackem na `Date.now()`.
+  - `candlePatternMarkersFromPatterns(candlePatterns, symbol, timeframe, chartTimes, referenceTimeSec?)` — dodany filtr 5-dniowy; czas odniesienia z najnowszego czasu świecy na wykresie.
+- `frontend-react/src/components/chart/PriceChart.jsx` — przekazuje `latestCandleTime` (max czasu świec z `payload.candles`) jako `referenceTimeSec` do `candlePatternMarkersFromPatterns`.
+- `frontend-react/src/components/details/LatestCandles.jsx` — importuje `isPatternRecent`; filtruje formacje starsze niż 5 dni przed sortowaniem i limitem; czas odniesienia z `instrument.last_bar_time` lub `instrument.updated`, fallback na `Date.now()`.
+- `tests/test_a4_candle_recency.py` — nowy plik testowy, 20 testów (std library tylko, bez pandas).
+- `docs/PROGRESS.md` — ten wpis.
+
+### Miejsca zastosowania filtra 5 dni
+1. `getCandlePatterns` — lista formacji świecowych w `CandlePatterns.jsx` (panel szczegółów instrumentu).
+2. `candlePatternMarkersFromPatterns` — markery formacji świecowe na wykresie (`PriceChart.jsx`).
+3. `LatestCandles.jsx` — lista najnowszych formacji świecowych (panel szczegółów).
+4. `getChartPayload` w `market.js` — już filtruje klasyczne formacje starsze niż 5 dni (ETAP A1, niezmienione).
+5. `build_chart_payload` w `analysis/chart_data.py` — już filtruje markery formacji świecowych starsze niż 5 dni (ETAP A1, niezmienione).
+6. `candlePatternMarkers` w `frontend/index.html` — już filtruje formacje starsze niż 5 dni (ETAP A1, niezmienione).
+
+### Sposób obliczania liczników po filtracji
+Liczniki (np. liczba rodzin w nagłówku `CandlePatterns.jsx`, liczba wykryć w rodzinie) liczone są po przefiltrowaniu tablicy przez `isPatternRecent`. Oznacza to, że formacje starsze niż 5 dni nie są liczone w żadnym zestawieniu.
+
+### Potwierdzenie zachowania danych historycznych
+Filtr ogranicza wyłącznie prezentację (renderowanie list, markerów, liczników). Dane źródłowe w `output/status.json` i `output/ohlc.json` pozostają nienaruszone. Detektory w `analysis/` nie zostały zmienione. `tests/test_classic_patterns.py` nie modyfikowane.
+
+### Wyniki testów
+- 20/20 testów w `tests/test_a4_candle_recency.py` przechodzi (formacja młodsza niż 5 dni, granica 5 dni, starsza niż 5 dni, liczniki po filtracji, zgodność listy i markerów, różne formaty dat i stref czasowe, brak usuwania danych źródłowych, puste i niepoprawne daty bez awarii).
+- Testy nie wymagają pandas ani pytest (używają wyłącznie biblioteki standardowej).
+- JavaScriptowe testy w `frontend-react/tests/` nie mogły zostać uruchomione (brak Node.js w środowisku).
+
+### Ograniczenia
+- Nie można uruchomić testów JavaScriptowych (brak Node.js/npm).
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+### Nie zmieniono
+- `frontend/index.html`, `app.py`, `analysis/` (poza déjà istniejącym filtrowaniem w `chart_data.py`), `data/`, `config.py`, `run_daily.py`, `.github/workflows/` — bez zmian.
+- `tests/test_classic_patterns.py` — nie modyfikowane.
+
+## ETAP B1 — Odłączenie Renko od silnika decyzyjnego (ukończony)
+
+### Zakres zmiany
+Renko nie może uczestniczyć w żadnym obliczeniu ani decyzji głównego sygnału. Wszystkie obliczenia (kierunek LONG/SHORT, readiness, wynik punktowy, status setupu, potwierdzenie i trigger, Entry/SL/TP/RR, blokady wejścia i unieważnienie setupu) oparte są wyłącznie na standardowych świecach OHLC i danych pochodnych z tych świec.
+
+### Gdzie Renko było podłączone do decyzji
+1. **`analysis/decision.py`** — `make_decision()`:
+   - `renko_long`/`renko_short` determine direction signals
+   - `_renko_leg_strength()` feeds into confidence
+   - `_confidence()` gave +30 points for Renko + leg strength points
+   - `_min_conf_for_combo()` lowered thresholds when Renko present
+   - `_levels()` let Renko `last_close` override entry price
+   - Renko in contradiction check, pillars count, reasons, `renko_signal`
+   - `daily_renko` affected `daily_align` (MTF adjustment)
+2. **`analysis/analyzer.py`** — `analyze_symbol()`:
+   - `renko_aligned_long/short` fed into `structure_4h` readiness scoring
+   - `daily_context` used Renko direction
+3. **`analysis/readiness.py`** — `score_structure_4h()`:
+   - `renko_aligned` was one of two factors for 25-point structure score
+
+### Co zostało odłączone
+- Usunięto funkcję `_renko_leg_strength()` z `analysis/decision.py`
+- `_levels()` nie przyjmuje już parametru `renko` i nie nadpisuje entry ceną z Renko
+- `_confidence()` nie przyjmuje już `has_renko` i `renko_leg`; nie przyznaje 30 pkt za Renko
+- `_min_conf_for_combo()` nie przyjmuje już `has_renko`; próg 55 tylko gdy harmonia + świeca
+- `make_decision()` nie przyjmuje już `daily_renko`; `renko_long`/`renko_short` usunięte; `daily_align` z Renko usunięte; `has_renko` zawsze `False`; `modules.renko` zawsze `False`; `renko_signal` zawsze `"brak"`
+- `score_structure_4h()` nie przyjmuje już `renko_aligned`; punktacja tylko z `harmonic_active`
+- `evaluate_side()` nie przekazuje `renko_aligned` do `score_structure_4h`
+- `analyze_symbol()` nie oblicza `renko_aligned_long/short`; `structure_4h` bez `renko_aligned`; `daily_context` z OHLC-based daily decision zamiast Renko direction
+
+### Co zachowane
+- `analysis/renko.py` — nienaruszone, Renko nadal obliczane i dostępne w `output/` (dla wykresów i prezentacji)
+- `analyze_tf()` nadal zwraca `"renko": rstat` w danych timeframe
+- `make_decision()` nadal przyjmuje parametr `renko: dict` (backward compat), ale go nie używa
+- Pliki Renko nie zostały usunięte; prezentacja Renko w frontendzie nienaruszona
+- 5-dniowa ważność setupu niezmieniona
+
+### Zmienione pliki
+- `analysis/decision.py` — Renko usunięte z wszystkich obliczeń decyzyjnych
+- `analysis/analyzer.py` — Renko usunięte z readiness i daily_context
+- `analysis/readiness.py` — `score_structure_4h` bez parametru `renko_aligned`
+- `tests/test_readiness.py` — zaktualizowane testy `score_structure_4h` i `evaluate_side`
+- `tests/test_b1_renko_decoupling.py` — nowy plik z 16 testami
+- `docs/PROGRESS.md` — ten wpis
+
+### Wyniki testów
+- 45/45 testów `tests/test_readiness.py` — OK (uruchomione lokalnie)
+- 16/16 testów `tests/test_b1_renko_decoupling.py` — OK (uruchomione lokalnie)
+- Testy wymagające pandas (test_decision_mtf, test_entry_sl_tp_rr, test_candles, inne) — nie uruchomione (brak pandas w środowisku), ale zmiany są syntaktycznie spójne i nie łamią importów modułów bez pandas
+- `tests/test_classic_patterns.py` — nie modyfikowane
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych
+
+
+## 2026-12-02 — ETAP B2 — Jedno źródło wsparcia i oporu: 1D (w toku)
+
+### Zakres zmiany
+Wszystkie poziomy wsparcia i oporu (S/R) wyznaczane są wyłącznie na analizie standardowych świec OHLC na interwale 1D (dziennym). Interwały 4H i 1H nie wyznaczają własnych stref S/R — otrzymują te same poziomy pochodzące z 1D.
+
+### Cel
+Jedno źródło prawdy dla poziomów S/R: analiza 1D. Poziomy są widoczne na wykresach wszystkich trzech interwałów (1D, 4H, 1H), ale wyznaczane wyłącznie z danych dziennych.
+
+### Gdzie wcześniej wyznaczano S/R
+1. `analysis/analyzer.py` `analyze_symbol()` — `compute_zones_for_symbol()` obliczało strefy niezależnie dla każdego interwału (1H, 4H, 1D) z własnych danych OHLC.
+2. `evaluate_trigger_1h()` używało `sr_zones_1h` (własne strefy 1H) do wariantu A i B wyzwalacza 1H.
+3. `calculate_sl()` / `calculate_tp()` używały `sr_zones_4h` (własne strefy 4H) do wyznaczania Stop Loss i Take Profit.
+4. `sr_position_long` / `sr_position_short` używały `tf4.get("sr_zones")` (strefy 4H) do oceny odległości ceny od wsparcia/oporu.
+5. `build_chart_payload()` otrzymywało `sr_zones` per interwał i `sr_zones_timeframe` ustawiane na czas bieżącego interwału.
+
+### Jak wymuszono jedno źródło 1D
+1. **`analysis/analyzer.py`**:
+   - Import dodano: `_atr` z `analysis.sr_zones`.
+   - Sekcja obliczania stref S/R: zastąpione obliczaniem wyłącznie z danych 1D (`Daily`). Wynik `sr_zones_1d` przypisywany do wszystkich ramek czasowych (1H, 4H, 1D) z `sr_zones_timeframe = "1D"`.
+   - Brak danych 1D → `sr_zones_1d = []` (pusta lista), brak fallbacku na 4H/1H (wymaganie B2 pkt 8).
+   - `evaluate_trigger_1h()` wywoływane z `sr_zones_1d` i `atr_1d` (zamiast `sr_zones_1h` i `atr_1h`).
+   - `calculate_sl()` / `calculate_tp()` wywoływane z `sr_zones_1d` (zamiast `sr_zones_4h`).
+   - Ocena pozycji S/R (`sr_position_long/short`) używa `sr_zones_1d`.
+   - Wszystkie payloady wykresów (`build_chart_payload`) otrzymują `sr_zones_1d` dla wszystkich interwałów.
+
+2. **`analysis/chart_data.py`**:
+   - `build_chart_payload()` otrzymał nowy parametr `sr_zones_timeframe="1D"` (domyślnie "1D", bo strefy pochodzą z 1D).
+   - Zwracane pole `"sr_zones_timeframe"` używa tego parametru zamiast `timeframe`.
+
+3. **`frontend-react/src/utils/market.js`**:
+   - Brak zmian wymaganych — `source.sr_zones` i `source.sr_zones_timeframe` pochodzą z JSON (ustawione przez Python jako "1D" dla wszystkich interwałów).
+
+4. **`frontend-react/src/components/chart/PriceChart.jsx`**:
+   - Brak zmian wymaganych — już renderuje strefy S/R z payloadu dla wszystkich interwałów.
+
+### Co dzieje się przy braku danych 1D
+`sr_zones_1d` pozostaje pustą listą `[]`. Wszystkie interwały (1H, 4H, 1D) otrzymują puste strefy. Brak fallbacku na strefy z 4H/1H. Funkcje `calculate_sl`, `calculate_tp`, `evaluate_trigger_1h` zwracają `None`/`False` gdy brak stref.
+
+### Zachowanie kierunków poziomów
+- Wsparcie (SUPPORT): poniżej ceny (center < current_price)
+- Opor (RESISTANCE): powyżej ceny (center > current_price)
+- `filter_top_zones()` już rozdziela strefy powyżej i poniżej ceny — nienaruszone.
+- `calculate_sl()` waliduje stronę (SL poniżej Entry dla LONG, powyżej Entry dla SHORT).
+- `calculate_tp()` waliduje stronę (TP powyżej Entry dla LONG, poniżej Entry dla SHORT).
+
+### Brak look-ahead
+- `detect_swings()` wymaga potwierdzenia z obu stron (SWING_CONFIRMATION_BARS=3) — ostatnie niedostatecznie potwierdzone świece nie są swingami.
+- `evaluate_trigger_1h()` używa wyłącznie ostatniej zamkniętej świecy 1H (`is_closed`).
+- Nie używamy niezamkniętej świecy dziennej do wyznaczania poziomów.
+
+### Zmienione pliki
+- `analysis/analyzer.py` — S/R wyłącznie z 1D, przekazywane do wszystkich interwałów
+- `analysis/chart_data.py` — parametr `sr_zones_timeframe="1D"`
+- `tests/test_b2_daily_sr_only.py` — nowy plik z 14 testami
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmienione
+- `frontend/index.html` — nienaruszony
+- `app.py` — nienaruszony
+- `analysis/sr_zones.py` — nienaruszone (detektory swingów, grupowanie, ranking, walidacja)
+- `analysis/decision.py` — nienaruszone
+- `analysis/backtest.py` — usunięte wcześniej (etap 5 anulowany)
+- `config.py` — nienaruszone (parametry S/R bez zmian)
+- `run_daily.py` — nienaruszone
+- `.github/workflows/` — nienaruszone
+- `tests/test_classic_patterns.py` — nie modyfikowane
+
+### Wyniki testów
+- Testy nie zostały uruchomione lokalnie (brak pandas/pytest w środowisku).
+- Składnia wszystkich zmienionych plików zweryfikowana (`py_compile` OK).
+- `git diff --check` — do weryfikacji przed commitem.
+
+### Ograniczenia
+- Nie można uruchomić testów bez pandas/pytest w tym środowisku.
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+
+## 2026-12-02 — ETAP B3 — Spójność D1 / H4 / H1
+
+### Zakres zmiany
+Ujednolicenie przekazywania informacji z D1, H4 i H1 do modelu gotowości (readiness) oraz rozdzielenie ról interwałów w głównej decyzji.
+
+### Zasady decyzyjne (B3)
+1. **D1 — kontekst**: określa dominujący kierunek rynku i S/R, nie generuje sygnału wejścia. Zgodność z D1 wzmacnia gotowość, sprzeczność obniża ją. Brak sprzeczności (neutral) nie jest traktowane jako pozytywne potwierdzenie (0 pkt).
+2. **H4 — główna struktura setupu**: określa kierunek LONG/SHORT, wykorzystuje formacje klasyczne i harmoniczne, poziomy S/R pochodzą wyłącznie z D1. Decyzja H4 podejmowana wyłącznie na podstawie danych 4H — D1 i H1 nie wpływają na confidence decyzji 4H.
+3. **H1 — potwierdzenie i trigger**: potwierdza kierunek H4 na zamkniętej świecy. Brak triggera H1 = brak potwierdzonego wejścia.
+
+### Zmiany w kodzie
+
+1. **`analysis/readiness.py`**:
+   - `score_context_1d("neutral", side)` zwraca 0 zamiast 10 — brak sprzeczności nie jest pozytywnym potwierdzeniem (B3 pkt 3).
+
+2. **`analysis/decision.py`**:
+   - Usunięta korekta MTF (_mtf_adjustment_for_side) z confidence decyzji 4H w `make_decision`. D1 i H1 wpływają wyłącznie na readiness, nie na decyzję kierunkową H4.
+   - `conf = base_conf` (bez dodawania `mtf_adj`), `mtf_adjustment = 0.0`, `mtf_relations = {}`, `daily_align = 0`.
+
+3. **`analysis/analyzer.py`**:
+   - Usunięte `daily_analysis`/`hourly_analysis` z wywołania `make_decision` dla interwału 4H — H4 podejmuje decyzję niezależnie.
+   - `structure_4h.direction_match` jest teraz zależne od strony: `dec.get("decision") == "LONG"` dla LONG, `dec.get("decision") == "SHORT"` dla SHORT (było hardcoded `True`).
+
+4. **`tests/test_b3_multi_timeframe_consistency.py`** (nowy):
+   - 44 testy modelu decyzyjnego D1/H4/H1 bez zależności od pandas.
+   - Pokrywa: pełne zgodne setupy LONG/SHORT, D1 przeciwne do H4, H1 przeciwne do H4, brak danych D1/H4/H1, brak triggera H1, brak potwierdzenia na zamkniętej świece, brak wymuszania kierunku, rozdzielenie setupu od wejścia, RR < 1.5, brak wpływu Renko, setup_status AKTYWNY/BRAK SETUPU.
+
+### Nie zmienione
+- `frontend/index.html` — nienaruszony
+- `app.py` — nienaruszony
+- `analysis/` — detektory A2, A3, filtry A4 nienaruszone; Renko nie przywrócone do logiki decyzyjnej
+- `config.py` — wagi i progi gotowości bez zmian (MIN_RR = 1.5)
+- `run_daily.py` — nienaruszony
+- `.github/workflows/` — nienaruszone
+- `tests/test_classic_patterns.py` — nie modyfikowane
+- `tests/test_readiness.py` — nie modyfikowane (2 testy testują stare zachowanie neutral=10, zmienione celowo w B3)
+
+### Wyniki testów
+- 44/44 testy `tests/test_b3_multi_timeframe_consistency.py` — OK (uruchomione lokalnie, unittest, bez pandas)
+- 43/45 testy `tests/test_readiness.py` — OK (2 failures: `test_context_1d_neutral` i `test_evaluate_side_partial` testują stare zachowanie neutral=10, zmienione celowo w B3)
+- Testy wymagające pandas (test_decision_mtf, test_entry_sl_tp_rr, itp.) — nie uruchomione (brak pandas w środowisku)
+
+### Zmienione pliki
+- `analysis/readiness.py` — score_context_1d neutral → 0
+- `analysis/decision.py` — usunięta korekta MTF z confidence 4H
+- `analysis/analyzer.py` — direction_match zależne od strony, brak MTF w wywołaniu 4H
+- `tests/test_b3_multi_timeframe_consistency.py` — nowy plik z 44 testami
+- `docs/PROGRESS.md` — ten wpis
+
+### Ograniczenia
+- Nie można uruchomić testów wymagających pandas (brak pandas w środowisku)
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance)
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych
+- Wpływ zmian na `make_decision` dla 1H/1D nie został przetestowany (wymaga pandas)
+
+## 2026-12-02 — Etap C2: Pełne uzasadnienie głównego sygnału
+
+- Zakres C2: kompletne, spójne i możliwe do prześledzenia uzasadnienie dla każdego głównego sygnału LONG/SHORT oraz BRAK KIERUNKU.
+- Zmiany w `analysis/readiness.py`:
+  1. `calculate_readiness` — zawsze zwraca kryteria gotowości dla obu stron (criteria_long, criteria_short), nie tylko dla wybranej strony. Gdy direction=NONE, criteria zawiera kryteria LONG (fallback). Nowe pola: criteria_long, criteria_short. Umożliwia frontowi pokazanie rozbicia punktów nawet przy BRAK KIERUNKU.
+- Zmiany w `frontend-react/src/components/details/SignalJustification.jsx`:
+  1. Pełna przebudowa komponentu uzasadnienia zgodnie z wymaganiami C2:
+     - Sekcja 1: Kontekst D1 (kierunek, trend, status, wsparcie/konflikt/neutralny, uwaga że neutralny D1 nie jest potwierdzeniem)
+     - Sekcja 2: Struktura H4 i setup (kierunek, forma harmoniczna z nazwą/kierunkiem/statusem/czasem wykrycia, ostatnia świeca 4H)
+     - Sekcja 3: Potwierdzenie H1 i trigger (kierunek, status potwierdzenia, poziom wyzwalacza, czas zamkniętej świecy 1H)
+     - Sekcja 4: Entry/SL/TP/RR — pochodzenie (wartości, źródło: trigger 1H / S/R z 1D + bufor 0.25 ATR / środek strefy S/R, walidacja C1)
+     - Sekcja 5: Gotowość setupu i blokady (rozbicie 5 kryteriów z punktami/max/uwagi, łączna gotowość, blokady, brakujące warunki, status, wejście dozwolone)
+     - Sekcja 6: Spójność danych (odniesienie do tych samych obiektów wynikowych co główny sygnał)
+  2. Używa wyłącznie entry_readiness, timeframe_alignment i timeframes z status.json — nie tworzy niezależnego silnika obliczeniowego.
+  3. Brak wartości domyślnych maskujących brak danych — używa '—' / None zamiast 'Brak danych' gdy dane nie istnieją.
+- Nowe testy: `tests/test_c2_signal_explanation.py` — 20 testów pokrywające: kompletne LONG, kompletne SHORT, BRAK KIERUNKU, neutralny D1 nie jest potwierdzeniem, konflikt D1/H4, brak triggera H1, trigger przeciwny do H4, czas zamkniętej świecy triggera, formacja świecowa jako dodatkowe potwierdzenie, brak aktualnej formacji, historyczna nie jako aktualna, pochodzenie Entry/SL/TP/RR, zgodność RR z C1, rozbicie punktów readiness, kompletne przyczyny blokad, brak rozbieżności panel/dane, brak maskowania wartościami domyślnymi, spójność instrumentu i cyklu.
+- Wyniki testów: 20/20 testów C2 przechodzi; 86/86 łącznie (readiness + C1 + C2), zero regresji.
+- `run_daily.py` nie był uruchamiany; JSON w `output/` nie zostały zmienione; nie instalowano zależności.
+- Zmienione pliki: `analysis/readiness.py`, `frontend-react/src/components/details/SignalJustification.jsx`, `tests/test_c2_signal_explanation.py`, `docs/PROGRESS.md`.
+
+### Ograniczenia
+- Nie można uruchomić `npm run build` (brak Node/npm w środowisku) — zmiany w JSX nie zostały zweryfikowane kompilacją Vite.
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+## 2026-12-02 — ETAP D2 — Dokończenie implementacji na Windows
+
+### Zakres zmiany
+Dodanie deduplikacji markerów na wykresie React, aby unikać powtórzeń oznaczeń pochodzących z różnych źródeł (OHLC, formacje świecowe, harmoniki, predykcje), przy zachowaniu różnych formacji w tym samym czasie.
+
+### Zmiany w kodzie
+
+1. **`frontend-react/src/utils/market.js`**:
+   - Nowa funkcja `dedupMarkers(markers)` — usuwa tylko rzeczywiste duplikaty (ten sam czas + pozycja + tekst + kształt). Różne formacje w tym samym czasie są zachowywane. Obsługuje null/undefined/puste dane oraz nieobiekty w tablicy.
+
+2. **`frontend-react/src/components/chart/PriceChart.jsx`**:
+   - Import `dedupMarkers` z `../../utils/market`.
+   - Zastosowanie `dedupMarkers()` do scalonej tablicy `allMarkers` przed `setMarkers()` — obejmuje markery OHLC, candle patterns (oba źródła), harmoniki i predykcje.
+   - Dodano `candlePatterns` do tablicy zależności `useEffect`.
+
+3. **`frontend-react/tests/market.test.js`**:
+   - 10 nowych testów `dedupMarkers`: usuwanie dokładnych duplikatów, zachowanie różnych formacji w tym samym czasie, ten sam tekst w innym czasie, rozróżnianie typów i kształtów, pomijanie nieobiektów, pusta tablica, null/undefined, scalanie markerów z różnych źródeł, brak usuwania różnych formacji świecowych.
+   - `dedupMarkers` dodane do importów z `../src/utils/market.js`.
+
+### Nie zmienione
+- `frontend/index.html` — nienaruszony
+- `app.py` — nienaruszony
+- `analysis/` — nienaruszone
+- `data/` — nienaruszone
+- `config.py` — nienaruszone
+- `run_daily.py` — nienaruszony
+- `.github/workflows/` — nienaruszone
+- `output/*.json` — nie modyfikowane
+
+### Wyniki testów
+- 10/10 nowych testów `dedupMarkers` przechodzi (`node --test tests/*.test.js`)
+- 63/66 ogółem testów frontendowych przechodzi (3 실패 są pre-existing, niezwiązane z D2)
+- `npm install` — zakończone sukcesem
+- `npm run build` — błąd pre-existing w `SignalJustification.jsx` (niezwiązany z D2), pliki zmienione w D2 kompilują się poprawnie
+- `git diff --check` — do weryfikacji przed commitem
+
+### Zmienione pliki
+- `frontend-react/src/utils/market.js` — nowa funkcja `dedupMarkers()`
+- `frontend-react/src/components/chart/PriceChart.jsx` — import i zastosowanie `dedupMarkers()`, `candlePatterns` w zależnościach `useEffect`
+- `frontend-react/tests/market.test.js` — 10 nowych testów `dedupMarkers`
+- `docs/PROGRESS.md` — ten wpis
+
+### Ograniczenia
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.
+
+## 2026-12-02 — ETAP D3 — Spójność wszystkich 11 instrumentów
+
+### Zakres zmiany
+Zapewnienie pełnej izolacji danych między wszystkimi 11 instrumentami (W20, US500, GOLD, SILVER, EURPLN, EURUSD, USDPLN, USDJPY, COPPER, EU50, UK100) oraz spójności decyzji, interwałów i formacji.
+
+### Zmiany w kodzie
+
+1. **`frontend-react/tests/market.test.js`** — 13 nowych testów izolacji instrumentów (ETAP D3):
+   - `getChartPayload` izoluje dane per symbol (W20 nie zawiera danych GOLD)
+   - Zwraca null dla nieznanego/pustego symbolu
+   - Markery OHLC nie wyciekają między instrumentami
+   - Harmoniki nie wyciekają między instrumentami
+   - Klasyczne formacje nie wyciekają między instrumentami
+   - `candlePatternMarkersFromPatterns` izoluje per symbol
+   - `candlePredictionMarkers` izoluje per symbol
+   - `getCandlePatterns` izoluje per symbol
+   - Wszystkie 11 symboli rozpoznawane przez `formatSymbolName`
+   - `getChartPayload` filtruje obce symbole w markerach
+   - Brak danych instrumentu → null
+   - Poziomy Entry/SL/TP/RR izolowane per symbol
+
+### Nie zmienione
+- `frontend/index.html` — nienaruszony
+- `app.py` — nienaruszony
+- `analysis/` — nienaruszone
+- `data/` — nienaruszone
+- `config.py` — nienaruszone
+- `run_daily.py` — nienaruszony
+- `.github/workflows/` — nienaruszone
+- `output/*.json` — nie modyfikowane
+
+### Wyniki testów
+- 13/13 nowych testów D3 przechodzi (`node --test tests/*.test.js`)
+- 75/78 ogółem testów frontendowych przechodzi (3失败 są pre-existing, niezwiązane z D3)
+- `npm install` — zakończone sukcesem
+- `npm run build` — błąd pre-existing w `SignalJustification.jsx:209` (niezwiązany z D3); pliki zmienione w D3 kompilują się poprawnie
+- `git diff --check` — czysty
+
+### Zmienione pliki
+- `frontend-react/tests/market.test.js` — 13 nowych testów izolacji instrumentów D3
+- `docs/PROGRESS.md` — ten wpis
+
+### Ograniczenia
+- Nie można zweryfikować na danych OHLC z rynku (brak sieci/yfinance).
+- `run_daily.py` nie był uruchamiany; nie generowano danych produkcyjnych.

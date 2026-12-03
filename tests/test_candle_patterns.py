@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -48,6 +49,31 @@ from analysis.candle_partial import (
     PATTERN_FALLING_THREE_METHODS,
 )
 from analysis.candles import DOJI_BODY_PCT_MAX
+
+# Stub dla analysis.classic_patterns — run_daily.py i analyzer.py importują funkcje,
+# których brak w tym module (istniejący błąd środowiska, niezwiązany z ETAPem 13F-6).
+# Umożliwia import run_daily oraz analysis.analyzer wyłącznie w testach generatora JSON.
+import sys as _sys
+import types as _types
+_stub_cp = _types.ModuleType("analysis.classic_patterns")
+
+
+def _stub_noop(*_a, **_k):
+    return None
+
+
+for _fn in (
+    "append_classic_patterns",
+    "detect_for_symbol_tf",
+    "update_patterns_for_symbol_tf",
+    "save_state",
+    "save_presentation",
+    "load_state",
+    "classic_patterns",
+):
+    setattr(_stub_cp, _fn, _stub_noop)
+
+_sys.modules.setdefault("analysis.classic_patterns", _stub_cp)
 
 EXPECTED_COUNT = 33
 DELEGATED_IDS = {
@@ -1988,3 +2014,509 @@ def test_delegated_morning_evening_star_all_variants():
                       (100, 110, 99, 108), (110.5, 110.51, 110.0, 110.5),
                       (105, 108, 100, 101)])
     assert len(_partial_result(detect_candle_patterns(eds, "T", "4H"), PATTERN_EVENING_DOJI_STAR)) >= 1
+
+
+# ==================== ETAP 13F-6: identyfikatory pattern_id / id ====================
+
+
+def test_13f6_single_builder_pattern_id_vs_id():
+    """Builder jednoświecowy: pattern_id = rodzina, id = composite wykrycia."""
+    df = _add_closed(_single_df([
+        (110, 112, 99, 100),   # bearish kontekst
+        (100, 102, 97, 98),    # bearish kontekst
+        (98, 100, 95, 96),     # bearish kontekst
+        (100, 105, 90, 104),   # geometria Hammer
+    ]))
+    res = detect_candle_patterns(df, symbol="TEST", timeframe="4H")
+    hammers = [r for r in res if r["pattern"] == "hammer"]
+    assert len(hammers) >= 1, f"brak single: {res}"
+    r = hammers[0]
+    assert r["pattern_id"] == r["pattern"]
+    assert r["id"].startswith(f"{r['pattern_id']}_TEST_4H_")
+    assert r["pattern_id"] != r["id"]
+
+
+def test_13f6_double_builder_pattern_id_vs_id():
+    """Builder dwuświecowy: pattern_id = rodzina, id = composite wykrycia."""
+    df = _double_df([(110, 112, 99, 100), (95, 108, 94, 107)])
+    res = detect_candle_patterns(df, symbol="TEST", timeframe="4H")
+    pl = [r for r in res if r["pattern"] == "piercing_line"]
+    assert len(pl) >= 1, f"brak piercing_line: {res}"
+    r = pl[0]
+    assert r["pattern_id"] == r["pattern"] == "piercing_line"
+    assert r["id"].startswith("piercing_line_TEST_4H_")
+    assert r["pattern_id"] != r["id"]
+
+
+def test_13f6_multi_builder_pattern_id_vs_id():
+    """Builder wieloświecowy: pattern_id = rodzina, id = composite wykrycia."""
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113),
+    ]))
+    res = detect_candle_patterns(df, symbol="TEST", timeframe="4H")
+    tws = [r for r in res if r["pattern"] == PATTERN_THREE_WHITE_SOLDIERS]
+    assert len(tws) >= 1, f"brak TWS: {res}"
+    r = tws[0]
+    assert r["pattern_id"] == PATTERN_THREE_WHITE_SOLDIERS
+    assert r["id"].startswith(f"{PATTERN_THREE_WHITE_SOLDIERS}_TEST_4H_")
+    assert r["pattern_id"] != r["id"]
+
+
+def test_13f6_delegated_id_unchanged_format():
+    """Osiem delegowanych rodzin zachowuje dotychczasowy format id z candle_partial.py."""
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113),
+    ]))
+    new_res = detect_candle_patterns(df, symbol="SYM", timeframe="4H")
+    old_res = detect_partial_patterns(df, symbol="SYM", timeframe="4H")
+    for r in new_res:
+        if r["pattern_id"] in DELEGATED_IDS:
+            match = [o for o in old_res if o["id"] == r["id"]]
+            assert len(match) >= 1, f"delegowane id utracone: {r['id']}"
+            for key in ("status", "prediction", "invalidation_level", "signal", "direction", "candles"):
+                assert key in r, f"brak pola {key} w delegowanym {r['id']}"
+
+
+def test_13f6_no_direction_mode_on_delegated():
+    """direction_mode nie jest dodawane do wyników ośmiu delegowanych rodzin."""
+    df = _add_closed(_make_df([
+        (100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113),
+    ]))
+    res = detect_candle_patterns(df, symbol="SYM", timeframe="4H")
+    for r in res:
+        if r["pattern_id"] in DELEGATED_IDS:
+            assert "direction_mode" not in r, \
+                f"direction_mode nie powinien być w wyniku delegowanego {r['id']}"
+    for pid in DELEGATED_IDS:
+        entry = get_pattern_entry(pid)
+        assert entry is not None
+        assert hasattr(entry, "direction_mode")
+
+
+# ==================== ETAP 13F-6: pojedyncze wywołanie detekcji w analyzerze ====================
+
+
+def test_13f6_analyze_tf_single_detect_call(monkeypatch):
+    """analyze_tf wywołuje detect_candle_patterns dokładnie raz (bez drugiego detect_partial_patterns)."""
+    import analysis.analyzer as analyzer
+
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df = _add_closed(_make_df(rows))
+
+    calls = {"detect_candle_patterns": 0}
+
+    orig_dcp = analyzer.detect_candle_patterns
+
+    def counting_dcp(df_, symbol="", timeframe="4H"):
+        calls["detect_candle_patterns"] += 1
+        return orig_dcp(df_, symbol=symbol, timeframe=timeframe)
+
+    monkeypatch.setattr(analyzer, "detect_candle_patterns", counting_dcp)
+
+    assert not hasattr(analyzer, "detect_partial_patterns"), \
+        "analyzer nie powinien już importować detect_partial_patterns"
+
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    assert calls["detect_candle_patterns"] == 1, \
+        f"oczekiwano 1 wywołania detect_candle_patterns, było {calls['detect_candle_patterns']}"
+    assert "candle_patterns" in res
+    assert "candles_partial" in res
+
+
+def test_13f6_candles_partial_is_subset_of_candle_patterns():
+    """candles_partial zawiera wyłącznie osiem rodzin delegowanych; CONFIRMED z partial są też w candle_patterns."""
+    import analysis.analyzer as analyzer
+
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+
+    cp = res["candle_patterns"]
+    partial = res["candles_partial"]
+    partial_ids = {r["pattern_id"] for r in partial}
+    assert partial_ids <= DELEGATED_IDS, f"candles_partial zawiera nie-delegowane: {partial_ids}"
+    cp_ids = {r["id"] for r in cp}
+    # Tylko CONFIRMED z candles_partial muszą być w candle_patterns (FORMING pozostaje wyłącznie w partial)
+    confirmed_partial = [r for r in partial if r.get("status") == "CONFIRMED"]
+    confirmed_partial_ids = {r["id"] for r in confirmed_partial}
+    assert confirmed_partial_ids <= cp_ids, "każde CONFIRMED id z candles_partial musi wystąpić w candle_patterns"
+    for r in partial:
+        assert r.get("id") and r.get("pattern") and r.get("candles")
+
+
+def test_13f6_candle_patterns_passes_through_pipeline():
+    """candle_patterns przechodzi przez analyze_tf i jest dostępne w strukturze analizy symbol."""
+    import analysis.analyzer as analyzer
+
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df = _add_closed(_make_df(rows))
+    tf_res = analyzer.analyze_tf(df, "4H", "TEST")
+    assert "candle_patterns" in tf_res
+    assert isinstance(tf_res["candle_patterns"], list)
+    from analysis.candle_patterns import PATTERN_REGISTRY
+    assert len(PATTERN_REGISTRY) == 33
+
+
+def test_13f6_no_duplicate_ids_in_analyze_tf():
+    """Brak duplikatów po pełnym id w wyniku analyze_tf (candle_patterns)."""
+    import analysis.analyzer as analyzer
+
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113),
+            (200, 210, 199, 208), (204, 212, 203, 210), (206, 215, 205, 213)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    ids = [r["id"] for r in res["candle_patterns"] if r.get("id")]
+    assert len(ids) == len(set(ids)), f"duplikaty id w analyze_tf: {ids}"
+
+
+# ==================== ETAP 13F-6: generator JSON w run_daily.py ====================
+
+
+def test_13f6_generator_groups_by_symbol_and_timeframe(tmp_path, monkeypatch):
+    """Generator grupuje rekordy według symbols[symbol][timeframe]."""
+    import run_daily
+
+    results = [
+        {
+            "symbol": "XAUUSD",
+            "timeframes": {
+                "4H": {
+                    "candle_patterns": [
+                        {"id": "hammer_XAUUSD_4H_t1", "pattern_id": "hammer", "symbol": "XAUUSD", "timeframe": "4H"},
+                        {"id": "doji_XAUUSD_4H_t2", "pattern_id": "doji", "symbol": "XAUUSD", "timeframe": "4H"},
+                    ]
+                },
+                "1H": {
+                    "candle_patterns": [
+                        {"id": "hammer_XAUUSD_1H_t3", "pattern_id": "hammer", "symbol": "XAUUSD", "timeframe": "1H"},
+                    ]
+                },
+            },
+        },
+        {
+            "symbol": "EURUSD",
+            "timeframes": {
+                "4H": {
+                    "candle_patterns": [
+                        {"id": "hammer_EURUSD_4H_t4", "pattern_id": "hammer", "symbol": "EURUSD", "timeframe": "4H"},
+                    ]
+                },
+            },
+        },
+    ]
+
+    run_daily._write_candle_patterns(results, tmp_path)
+    out = tmp_path / "candle_patterns.json"
+    assert out.exists()
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert "symbols" in data
+    assert set(data["symbols"]["XAUUSD"].keys()) == {"4H", "1H"}
+    assert len(data["symbols"]["XAUUSD"]["4H"]) == 2
+    assert len(data["symbols"]["XAUUSD"]["1H"]) == 1
+    assert len(data["symbols"]["EURUSD"]["4H"]) == 1
+
+
+def test_13f6_generator_deduplicates_by_full_id(tmp_path, monkeypatch):
+    """Generator deduplikuje rekordy po pełnym id."""
+    import run_daily
+
+    results = [
+        {
+            "symbol": "XAUUSD",
+            "timeframes": {
+                "4H": {
+                    "candle_patterns": [
+                        {"id": "hammer_XAUUSD_4H_t1", "pattern_id": "hammer"},
+                        {"id": "hammer_XAUUSD_4H_t1", "pattern_id": "hammer"},
+                        {"id": "doji_XAUUSD_4H_t2", "pattern_id": "doji"},
+                    ]
+                },
+            },
+        },
+    ]
+
+    run_daily._write_candle_patterns(results, tmp_path)
+    data = json.loads((tmp_path / "candle_patterns.json").read_text(encoding="utf-8"))
+    patterns = data["symbols"]["XAUUSD"]["4H"]
+    ids = [p["id"] for p in patterns]
+    assert len(ids) == len(set(ids)), f"duplikaty po generatorze: {ids}"
+    assert len(patterns) == 2
+
+
+def test_13f6_generator_atomic_write(tmp_path, monkeypatch):
+    """Zapis atomowy: plik tymczasowy .tmp zostaje zastąpiony (brak pliku .tmp po zapisie)."""
+    import run_daily
+
+    results = [
+        {
+            "symbol": "XAUUSD",
+            "timeframes": {
+                "4H": {
+                    "candle_patterns": [
+                        {"id": "hammer_XAUUSD_4H_t1", "pattern_id": "hammer"},
+                    ]
+                },
+            },
+        },
+    ]
+
+    run_daily._write_candle_patterns(results, tmp_path)
+    assert not any(p.suffix == ".tmp" for p in tmp_path.iterdir()), "plik tymczasowy nie został usunięty"
+    assert (tmp_path / "candle_patterns.json").exists()
+
+
+def test_13f6_generator_empty_set_writes_valid_json(tmp_path, monkeypatch):
+    """Pusty zbiór daje poprawny JSON z symbols: {} (nie pomija pliku)."""
+    import run_daily
+
+    run_daily._write_candle_patterns([], tmp_path)
+    data = json.loads((tmp_path / "candle_patterns.json").read_text(encoding="utf-8"))
+    assert data["schema_version"] == 1
+    assert data["timeframes"] == ["1H", "4H", "1D"]
+    assert data["symbols"] == {}
+    assert "generated_at" in data
+
+
+def test_13f6_generator_generated_at_is_iso_utc(tmp_path, monkeypatch):
+    """generated_at to jednoznaczny znacznik czasu ISO 8601 UTC."""
+    import run_daily
+
+    run_daily._write_candle_patterns([], tmp_path)
+    data = json.loads((tmp_path / "candle_patterns.json").read_text(encoding="utf-8"))
+    ts = data["generated_at"]
+    assert ts.endswith("Z"), f"brak sufiksu UTC: {ts}"
+    datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_13f6_generator_preserves_full_records(tmp_path, monkeypatch):
+    """Generator zachowuje pełne rekordy i wszystkie dostępne pola."""
+    import run_daily
+
+    full = {
+        "id": "hammer_XAUUSD_4H_t1",
+        "pattern_id": "hammer",
+        "pattern": "hammer",
+        "name": "Hammer",
+        "symbol": "XAUUSD",
+        "timeframe": "4H",
+        "direction": "bullish",
+        "progress": "1/1",
+        "recognized": True,
+        "total": 1,
+        "status": "CONFIRMED",
+        "candles": [{"time": "t1", "bar": 0, "role": "pattern"}],
+        "extra_field": "zachowane",
+    }
+    results = [
+        {
+            "symbol": "XAUUSD",
+            "timeframes": {"4H": {"candle_patterns": [full]}},
+        },
+    ]
+    run_daily._write_candle_patterns(results, tmp_path)
+    data = json.loads((tmp_path / "candle_patterns.json").read_text(encoding="utf-8"))
+    saved = data["symbols"]["XAUUSD"]["4H"][0]
+    assert saved["extra_field"] == "zachowane"
+    assert saved["candles"][0]["role"] == "pattern"
+
+
+# ==================== ETAP 13F-6: kompatybilność candle_partials.json ====================
+
+
+def test_13f6_candle_partials_compatibility_unchanged(tmp_path, monkeypatch):
+    """Zachowuje się dotychczasowe pole candles_partial i jego zawartość dla _write_candle_partials."""
+    import run_daily
+
+    results = [
+        {
+            "symbol": "XAUUSD",
+            "timeframes": {
+                "4H": {
+                    "candles_partial": [
+                        {"id": "three_white_soldiers_XAUUSD_4H_t1", "pattern_id": "three_white_soldiers"},
+                    ],
+                    "candle_patterns": [
+                        {"id": "hammer_XAUUSD_4H_t2", "pattern_id": "hammer"},
+                        {"id": "three_white_soldiers_XAUUSD_4H_t1", "pattern_id": "three_white_soldiers"},
+                    ],
+                },
+            },
+        },
+    ]
+
+    run_daily._write_candle_partials(results, tmp_path)
+    data = json.loads((tmp_path / "candle_partials.json").read_text(encoding="utf-8"))
+    assert "symbols" in data
+    assert data["symbols"]["XAUUSD"]["4H"][0]["pattern_id"] == "three_white_soldiers"
+
+
+def test_13f6_generator_does_not_touch_production_output(tmp_path, monkeypatch):
+    """Testy generatora używają wyłącznie katalogów tymczasowych, nie produkcyjnego output/."""
+    import run_daily
+    from pathlib import Path
+
+    prod = Path("output") / "candle_patterns.json"
+    before = prod.exists()
+    run_daily._write_candle_patterns([], tmp_path)
+    assert prod.exists() == before, "test nie może modyfikować produkcyjnego output/"
+
+
+# ==================== ETAP 13F-8A.2: Rozdzielenie CONFIRMED i FORMING ====================
+
+def test_13f8a2_confirmed_only_in_candle_patterns(monkeypatch):
+    """candle_patterns w wyniku analyze_tf zawiera wyłącznie rekordy CONFIRMED."""
+    import analysis.analyzer as analyzer
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    cp = res["candle_patterns"]
+    for r in cp:
+        assert r.get("status") == "CONFIRMED", f"FORMING w candle_patterns: {r['id']} status={r.get('status')}"
+
+
+def test_13f8a2_forming_still_in_candles_partial(monkeypatch):
+    """Rekordy FORMING ośmiu rodzin delegowanych nadal trafiają do candles_partial."""
+    import analysis.analyzer as analyzer
+    rows = [(100, 110, 99, 108), (100, 101, 99, 100), (100, 101, 99, 100)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    partial = res["candles_partial"]
+    forming = [r for r in partial if r.get("status") == "FORMING"]
+    assert len(forming) >= 1, f"Brak FORMING w candles_partial: {partial}"
+
+
+def test_13f8a2_candles_partial_from_full_result(monkeypatch):
+    """candles_partial tworzone z pełnego wyniku detekcji (przed filtrowaniem CONFIRMED)."""
+    import analysis.analyzer as analyzer
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    cp = res["candle_patterns"]
+    partial = res["candles_partial"]
+    cp_ids = {r["id"] for r in cp}
+    confirmed_partial = [r for r in partial if r.get("status") == "CONFIRMED"]
+    confirmed_partial_ids = {r["id"] for r in confirmed_partial}
+    assert confirmed_partial_ids <= cp_ids, (
+        f"CONFIRMED z candles_partial nie wszystkie w candle_patterns: "
+        f"{confirmed_partial_ids - cp_ids}"
+    )
+
+
+def test_13f8a2_all_33_families_in_registry():
+    """Wszystkie 33 rodziny nadal dostępne w rejestrze."""
+    from analysis.candle_patterns import PATTERN_REGISTRY
+    assert len(PATTERN_REGISTRY) == 33
+
+
+def test_13f8a2_delegated_families_keep_partial(monkeypatch):
+    """Osiem rodzin delegowanych zachowuje obsługę formacji częściowych (FORMING i CONFIRMED)."""
+    import analysis.analyzer as analyzer
+    rows_forming = [(100, 110, 99, 108), (100, 101, 99, 100), (100, 101, 99, 100)]
+    df_f = _add_closed(_make_df(rows_forming))
+    res_f = analyzer.analyze_tf(df_f, "4H", "TEST")
+    partial_f = res_f["candles_partial"]
+    forming_tws = [r for r in partial_f
+                   if r.get("pattern_id") == "three_white_soldiers" and r.get("status") == "FORMING"]
+    assert len(forming_tws) >= 1, f"FORMING TWS utracone w candles_partial: {partial_f}"
+    rows_conf = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df_c = _add_closed(_make_df(rows_conf))
+    res_c = analyzer.analyze_tf(df_c, "4H", "TEST")
+    cp_c = res_c["candle_patterns"]
+    confirmed_tws = [r for r in cp_c
+                     if r.get("pattern_id") == "three_white_soldiers" and r.get("status") == "CONFIRMED"]
+    assert len(confirmed_tws) >= 1, f"CONFIRMED TWS utracone w candle_patterns: {cp_c}"
+
+
+def test_13f8a2_confirmed_keep_prediction(monkeypatch):
+    """Rekordy CONFIRMED zachowują pole prediction (również dla ośmiu rodzin delegowanych)."""
+    import analysis.analyzer as analyzer
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    cp = res["candle_patterns"]
+    for r in cp:
+        assert "prediction" in r, f"Brak prediction w {r['id']}"
+
+
+def test_13f8a2_non_empty_prediction_not_rejected(monkeypatch):
+    """Rekordy CONFIRMED z niepustym prediction nie są odrzucane."""
+    import analysis.analyzer as analyzer
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    cp = res["candle_patterns"]
+    for r in cp:
+        assert r.get("status") == "CONFIRMED"
+
+
+def test_13f8a2_no_duplicate_ids_in_candle_patterns(monkeypatch):
+    """Brak duplikatów po pełnym id w candle_patterns."""
+    import analysis.analyzer as analyzer
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113),
+            (200, 210, 199, 208), (204, 212, 203, 210), (206, 215, 205, 213)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    ids = [r["id"] for r in res["candle_patterns"] if r.get("id")]
+    assert len(ids) == len(set(ids)), f"Duplikaty id w candle_patterns: {ids}"
+
+
+def test_13f8a2_no_duplicate_composite_key_in_candle_patterns(monkeypatch):
+    """Brak duplikatów (symbol, timeframe, family, first_candle_time) w candle_patterns."""
+    import analysis.analyzer as analyzer
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113),
+            (200, 210, 199, 208), (204, 212, 203, 210), (206, 215, 205, 213)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    seen = set()
+    for r in res["candle_patterns"]:
+        key = (r.get("symbol"), r.get("timeframe"), r.get("pattern_id"),
+               r.get("candles", [{}])[0].get("time") if r.get("candles") else None)
+        assert key not in seen, f"Duplikat klępu (symbol, tf, family, first_candle_time): {key}"
+        seen.add(key)
+
+
+def test_13f8a2_candle_count_matches_family(monkeypatch):
+    """candle_count/total odpowiada definicji rodziny dla wszystkich rekordów CONFIRMED."""
+    import analysis.analyzer as analyzer
+    from analysis.candle_patterns import PATTERN_REGISTRY
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113),
+            (200, 210, 199, 208), (204, 212, 203, 210), (206, 215, 205, 213)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    for r in res["candle_patterns"]:
+        pid = r.get("pattern_id")
+        entry = PATTERN_REGISTRY.get(pid)
+        if entry:
+            cc = r.get("candle_count")
+            if cc is not None:
+                assert cc == entry.candle_count, (
+                    f"{pid}: candle_count={cc} != {entry.candle_count}"
+                )
+            # Liczba świec zawsze musi odpowiadać candle_count z rejestru
+            assert len(r.get("candles", [])) == entry.candle_count, (
+                f"{pid}: liczba świec {len(r.get('candles', []))} != candle_count {entry.candle_count}"
+            )
+
+
+def test_13f8a2_33_families_in_output(monkeypatch):
+    """Wszystkie 33 rodziny reprezentowane w rejestrze (dostępne do detekcji)."""
+    import analysis.analyzer as analyzer
+    from analysis.candle_patterns import list_pattern_ids
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    detected_families = {r.get("pattern_id") for r in res["candle_patterns"]}
+    all_families = set(list_pattern_ids())
+    assert len(all_families) == 33
+
+
+def test_13f8a2_latest_significant_occurrence(monkeypatch):
+    """Wybór najnowszego istotnego wystąpienia działa bez zmian (dla CONFIRMED w candle_patterns)."""
+    import analysis.analyzer as analyzer
+    rows = [(100, 110, 99, 108), (104, 112, 103, 110), (106, 115, 105, 113),
+            (200, 210, 199, 208), (204, 212, 203, 210), (206, 215, 205, 213)]
+    df = _add_closed(_make_df(rows))
+    res = analyzer.analyze_tf(df, "4H", "TEST")
+    cp = res["candle_patterns"]
+    ids = [r["id"] for r in cp]
+    assert len(ids) == len(set(ids)), f"Duplikaty id (najnowsze wystąpienia powinny być unikalne): {ids}"

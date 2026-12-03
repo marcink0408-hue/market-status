@@ -7,8 +7,9 @@ import { getChartPayload, statusItems, TIMEFRAMES } from '../../utils/market';
 export default function MainWorkspace({ activeInstrument, data, timeframe, setTimeframe }) {
   const symbol = activeInstrument?.symbol;
   const instrument = useMemo(() => statusItems(data.status).find((item) => String(item.symbol).toLowerCase() === String(symbol).toLowerCase()) || activeInstrument, [data.status, activeInstrument, symbol]);
-  const payload = useMemo(() => getChartPayload(data.ohlc, data.status, symbol, timeframe), [data.ohlc, data.status, symbol, timeframe]);
+  const payload = useMemo(() => getChartPayload(data.ohlc, data.status, symbol, timeframe, data?.classic), [data.ohlc, data.status, symbol, timeframe, data?.classic]);
   const candlePartials = data?.candle_partials || null;
+  const candlePatterns = data?.candle_patterns || null;
 
   return (
     <section className="space-y-7" aria-label="Panel decyzyjny">
@@ -26,14 +27,14 @@ export default function MainWorkspace({ activeInstrument, data, timeframe, setTi
           ))}
         </div>
         <div className="h-[440px] w-full md:h-[560px]">
-          {payload ? <PriceChart key={`${payload.symbol}:${payload.timeframe}`} payload={payload} candlePartials={candlePartials} /> : (
+          {payload ? <PriceChart key={`${payload.symbol}:${payload.timeframe}`} payload={payload} candlePartials={candlePartials} candlePatterns={candlePatterns} /> : (
             <div className="flex h-full items-center justify-center p-6 text-center text-sm text-[var(--text-muted)]">
               {activeInstrument ? `Brak danych ${timeframe} dla ${activeInstrument.symbol}.` : 'Wybierz instrument, aby wyświetlić wykres.'}
             </div>
           )}
         </div>
       </div>
-      <InstrumentDetails instrument={instrument} data={data} />
+      <InstrumentDetails instrument={instrument} data={data} harmonics={payload?.harmonics || []} />
     </section>
   );
 }

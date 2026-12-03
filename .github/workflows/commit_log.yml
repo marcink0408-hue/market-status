@@ -1,10 +1,11 @@
-﻿name: Manual Market Analysis
+name: Manual Market Analysis
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  actions: write
 
 jobs:
   analyze:
@@ -26,22 +27,3 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-
-      - name: Commit results
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-          git add output/ohlc.json output/decisions_log.json output/status.json || true
-          git diff --staged --quiet || git commit -m "Daily update"
-          git push
-
-      - name: Upload log jako artefakt
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: decisions-log
-          path: |
-            output/status.json
-            output/decisions_log.json
-            output/ohlc.json
-          retention-days: 30

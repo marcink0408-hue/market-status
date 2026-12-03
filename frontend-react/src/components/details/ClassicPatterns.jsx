@@ -2,6 +2,7 @@ const NAMES = {
   double_top: 'Podwójny szczyt', double_bottom: 'Podwójne dno',
   head_and_shoulders: 'Głowa z ramionami', inverse_head_and_shoulders: 'Odwrócona głowa z ramionami',
   triangle: 'Trójkąt', wedge: 'Klin', flag: 'Flaga / Chorągiewka', channel: 'Kanał',
+  rectangle: 'Prostokąt',
 };
 
 const SUBTYPE_LABELS = {

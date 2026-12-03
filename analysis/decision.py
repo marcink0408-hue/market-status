@@ -57,12 +57,7 @@ def _opposing_harmonic(harmonics: list, direction: str):
     return _best_harmonic(harmonics, opp)
 
 
-def _renko_leg_strength(renko: dict, atr: float) -> float:
-    prev = int(renko.get("prev_leg_length") or 0)
-    return float(prev) + min(prev * 0.5, 4)
-
-
-def _levels(direction: str, last_close: float, atr: float, renko: dict, harmonic):
+def _levels(direction: str, last_close: float, atr: float, harmonic):
     entry = last_close
     if harmonic:
         if harmonic.get("status") == "forming" and "D_projected" in harmonic:
@@ -73,8 +68,6 @@ def _levels(direction: str, last_close: float, atr: float, renko: dict, harmonic
             d = None
         if d is not None and abs(d - last_close) / max(abs(last_close), 1e-9) < 0.015:
             entry = d
-    if renko.get("last_reversal") and renko.get("last_close"):
-        entry = float(renko["last_close"])
 
     atr = atr if atr > 0 else abs(entry) * 0.005
     min_stop_dist = atr * 1.0
@@ -102,11 +95,8 @@ def _levels(direction: str, last_close: float, atr: float, renko: dict, harmonic
     return round(entry, 5), round(stop, 5), round(target, 5)
 
 
-def _confidence(has_renko, has_harm, has_candle, renko_leg, harmonic, candle, contradiction, daily_align) -> int:
+def _confidence(has_harm, has_candle, harmonic, candle, contradiction, daily_align) -> int:
     score = 0
-    if has_renko:
-        score += 30
-        score += int(min(renko_leg, 8) * 2.5)
     if has_harm:
         score += 28 if harmonic and harmonic.get("status") == "completed" else 14
         err = (harmonic or {}).get("error")
@@ -119,10 +109,8 @@ def _confidence(has_renko, has_harm, has_candle, renko_leg, harmonic, candle, co
                 score += 4
         else:
             score += 6
-    pillars = sum([has_renko, has_harm, has_candle])
-    if pillars >= 3:
-        score += 15
-    elif pillars == 2:
+    pillars = sum([has_harm, has_candle])
+    if pillars == 2:
         score += 3
     if contradiction:
         score -= 20
@@ -133,14 +121,8 @@ def _confidence(has_renko, has_harm, has_candle, renko_leg, harmonic, candle, co
     return int(min(max(score, 0), 95))
 
 
-def _min_conf_for_combo(has_renko, has_harm, has_candle) -> int:
-    if has_renko and has_harm and has_candle:
-        return 42
-    if has_renko and has_candle and not has_harm:
-        return 40
-    if has_renko and has_harm and not has_candle:
-        return 45
-    if has_harm and has_candle and not has_renko:
+def _min_conf_for_combo(has_harm, has_candle) -> int:
+    if has_harm and has_candle:
         return 55
     return 99
 
@@ -208,7 +190,7 @@ def _apply_mtf_alignment(result, side, daily_analysis, hourly_analysis):
 
 
 def make_decision(
-    df_4h, renko: dict, harmonics: list, candles: list, daily_renko=None,
+    df_4h, renko: dict, harmonics: list, candles: list,
     daily_analysis=None, hourly_analysis=None, timeframe="4H",
 ) -> dict:
     last_close = float(df_4h["close"].iloc[-1]) if df_4h is not None and len(df_4h) else None
@@ -229,25 +211,14 @@ def make_decision(
         result["reasons"] = ["Brak danych 4H"]
         return result
 
-    renko_long = bool(renko.get("local_low") or (renko.get("last_reversal") and renko.get("direction") == "up"))
-    renko_short = bool(renko.get("local_high") or (renko.get("last_reversal") and renko.get("direction") == "down"))
-    leg = _renko_leg_strength(renko, atr)
     h_bull = _best_harmonic(harmonics, "bullish")
     h_bear = _best_harmonic(harmonics, "bearish")
     c_bull = _best_candle(candles, "bullish")
     c_bear = _best_candle(candles, "bearish")
 
-    daily_align_long = daily_align_short = 0
-    if daily_renko and daily_renko.get("direction") in ("up", "down"):
-        if daily_renko["direction"] == "up":
-            daily_align_long, daily_align_short = 1, -1
-        else:
-            daily_align_long, daily_align_short = -1, 1
-
     def eval_side(is_long: bool, daily_analysis=None, hourly_analysis=None):
         reasons = []
         direction = "bullish" if is_long else "bearish"
-        has_renko = renko_long if is_long else renko_short
         h = h_bull if is_long else h_bear
         c = c_bull if is_long else c_bear
         has_harm = h is not None
@@ -256,17 +227,12 @@ def make_decision(
         contradiction = False
         opp_c = _opposing_candle(candles, direction)
         opp_h = _opposing_harmonic(harmonics, direction)
-        if has_renko and opp_c:
+        if opp_c:
             contradiction = True
             reasons.append(f"UWAGA: sprzeczna swieca {opp_c['name']}")
-        if has_renko and opp_h and opp_h.get("status") == "completed":
+        if opp_h and opp_h.get("status") == "completed":
             contradiction = True
             reasons.append(f"UWAGA: sprzeczna harmoniczna {opp_h['name']}")
-        if has_renko:
-            leg_i = max(int(renko.get("prev_leg_length") or 1), 1)
-            reasons.append(
-                f"Renko: lokalny {'dolek / odwrocenie w gore' if is_long else 'szczyt / odwrocenie w dol'} (noga x{leg_i})"
-            )
         if has_harm:
             st = "ukonczona" if h.get("status") == "completed" else "formuje sie (PRZ)"
             reasons.append(f"Harmoniczna: {h['name']} {direction} ({st})")
@@ -274,22 +240,17 @@ def make_decision(
             reasons.append(f"Swieca: {c['name']} (potwierdzenie)")
         elif c and c.get("direction") == direction:
             reasons.append(f"Swieca: {c['name']} (slabsza)")
-        daily_align = daily_align_long if is_long else daily_align_short
-        if daily_align == 1:
-            reasons.append("Daily: zgodny kierunek Renko")
-        elif daily_align == -1:
-            reasons.append("Daily: przeciwny kierunek Renko")
-        context_align = daily_align if daily_analysis is None and hourly_analysis is None else 0
-        base_conf = _confidence(has_renko, has_harm, has_candle, leg, h, c, contradiction, context_align)
-        mtf_adj, mtf_relations = _mtf_adjustment_for_side("LONG" if is_long else "SHORT", daily_analysis, hourly_analysis)
-        conf = int(min(max(round(base_conf + mtf_adj), 0), 100))
-        pillars = sum([has_renko, has_harm, has_candle])
-        min_conf = _min_conf_for_combo(has_renko, has_harm, has_candle)
+        # B3: H4 podejmuje decyzję kierunkową wyłącznie na podstawie danych 4H (OHLC + formacje).
+        # D1 i H1 wpływają wyłącznie na readiness (gotowość setupu), nie na confidence decyzji 4H.
+        base_conf = _confidence(has_harm, has_candle, h, c, contradiction, 0)
+        conf = base_conf
+        pillars = sum([has_harm, has_candle])
+        min_conf = _min_conf_for_combo(has_harm, has_candle)
         return {
             "pillars": pillars, "conf": conf, "base_conf": base_conf, "min_conf": min_conf, "reasons": reasons,
-            "h": h, "c": c, "has_renko": has_renko, "has_harm": has_harm, "has_candle": has_candle,
-            "contradiction": contradiction, "daily_align": daily_align,
-            "mtf_adjustment": mtf_adj, "mtf_relations": mtf_relations,
+            "h": h, "c": c, "has_renko": False, "has_harm": has_harm, "has_candle": has_candle,
+            "contradiction": contradiction, "daily_align": 0,
+            "mtf_adjustment": 0.0, "mtf_relations": {},
         }
 
     long_s = eval_side(True, daily_analysis, hourly_analysis)
@@ -314,7 +275,7 @@ def make_decision(
     if pick in ("LONG", "SHORT"):
         s = long_s if pick == "LONG" else short_s
         direction = "bullish" if pick == "LONG" else "bearish"
-        entry, stop, target = _levels(direction, last_close, atr, renko, s["h"])
+        entry, stop, target = _levels(direction, last_close, atr, s["h"])
         risk = abs(entry - stop)
         reward = abs(target - entry)
         rr = round(reward / risk, 2) if risk > 0 else None
@@ -322,16 +283,16 @@ def make_decision(
             "decision": pick, "confidence": s["conf"], "entry": entry, "stop": stop,
             "target": target, "rr": rr, "reasons": s["reasons"], "harmonic": s["h"], "candle": s["c"],
             "pillars": s["pillars"],
-            "modules": {"renko": s["has_renko"], "harmonic": s["has_harm"], "candle": s["has_candle"]},
+            "modules": {"renko": False, "harmonic": s["has_harm"], "candle": s["has_candle"]},
             "contradiction": s["contradiction"], "daily_align": s["daily_align"],
-            "renko_signal": s["reasons"][0] if s["reasons"] else "renko",
+            "renko_signal": "brak",
         })
     else:
         best = long_s if long_s["conf"] >= short_s["conf"] else short_s
         side = "LONG" if long_s["conf"] >= short_s["conf"] else "SHORT"
         result["confidence"] = best["conf"]
         result["pillars"] = best["pillars"]
-        result["modules"] = {"renko": best["has_renko"], "harmonic": best["has_harm"], "candle": best["has_candle"]}
+        result["modules"] = {"renko": False, "harmonic": best["has_harm"], "candle": best["has_candle"]}
         result["contradiction"] = best["contradiction"]
         result["daily_align"] = best["daily_align"]
         if best["reasons"]:

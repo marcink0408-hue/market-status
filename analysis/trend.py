@@ -158,7 +158,7 @@ def direction_v2(
     if trend_1d == "DOWN" and trend_4h == "DOWN":
         return "SHORT", "wysoka", "1D DOWN + 4H DOWN"
     if trend_1d == "RANGE" and trend_4h in ("UP", "DOWN"):
-        return trend_4h, "niska", "1D RANGE, kierunek 4H"
+        return ("LONG" if trend_4h == "UP" else "SHORT"), "niska", "1D RANGE, kierunek 4H"
     if trend_1d in ("UP", "DOWN") and trend_4h == "RANGE":
         return "BRAK", None, "1D kierunkowy, 4H w zakresie"
     if trend_1d == "RANGE" and trend_4h == "RANGE":

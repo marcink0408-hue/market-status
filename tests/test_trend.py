@@ -167,13 +167,13 @@ def test_direction_v2_conflict():
 
 def test_direction_v2_1d_range_4h_up():
     d, c, r = direction_v2("RANGE", "UP", True, True)
-    assert d == "UP"
+    assert d == "LONG"
     assert c == "niska"
 
 
 def test_direction_v2_1d_range_4h_down():
     d, c, r = direction_v2("RANGE", "DOWN", True, True)
-    assert d == "DOWN"
+    assert d == "SHORT"
     assert c == "niska"
 
 

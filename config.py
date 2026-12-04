@@ -102,3 +102,10 @@ CLASSIC_STATE_FILE = "classic_patterns_state.json"
 CLASSIC_OUTPUT_FILE = "classic_patterns.json"
 # Wersja schematu prezentacyjnego.
 CLASSIC_SCHEMA_VERSION = 2
+
+# --- Parametry okna detekcji świecowej (optymalizacja wydajności) ---
+# Liczba ostatnich świec analizowanych przez detect_candle_patterns (prezentacja/recency).
+CANDLE_DETECT_WINDOW = 200
+# Margines (świec) dla wzorców wieloświecowych i wskaźników liczonych wewnątrz detektora
+# (np. ATR okno 14, prior_trend lookback 3). Domyślnie 50.
+CANDLE_DETECT_MARGIN = 50

@@ -1512,7 +1512,11 @@ if len(PATTERN_REGISTRY) != _PATTERN_COUNT:
 # ---------------------------------------------------------------------------
 
 def detect_candle_patterns(
-    df: pd.DataFrame, symbol: str = "", timeframe: str = "4H"
+    df: pd.DataFrame,
+    symbol: str = "",
+    timeframe: str = "4H",
+    window: int | None = None,
+    margin: int = 0,
 ) -> list[dict[str, Any]]:
     """Wykrywa formacje świecowe zgodnie z PATTERN_REGISTRY.
 
@@ -1522,9 +1526,19 @@ def detect_candle_patterns(
     - nie używa otwartej świecy do potwierdzania formacji
     - brak lookahead; niezależność instrumentów i interwałów
     - nie modyfikuje wejściowego DataFrame
+
+    `window` ogranicza analizę do ostatnich `window + margin` świec (optymalizacja).
+    Gdy podano, indeksy wyników (bar, bar_index) są przesuwane o offset, aby
+    pozostać zgodne z pełną serią. Znaczniki czasu (time) są niezmienione.
     """
     if df is None or not isinstance(df, pd.DataFrame) or df.empty:
         return []
+
+    offset = 0
+    if window is not None and margin >= 0 and len(df) > window + margin:
+        start = len(df) - window - margin
+        df = df.iloc[start:].copy()
+        offset = start
 
     results: list[dict[str, Any]] = []
     for entry in PATTERN_REGISTRY.values():
@@ -1535,6 +1549,17 @@ def detect_candle_patterns(
             continue
         if detected:
             results.extend(detected)
+
+    # Przesuń indeksy o offset, by wyniki były zgodne z pełną serią.
+    if offset:
+        for r in results:
+            if r.get("bar") is not None:
+                r["bar"] = int(r["bar"]) + offset
+            if r.get("bar_index") is not None:
+                r["bar_index"] = int(r["bar_index"]) + offset
+            for c in r.get("candles") or []:
+                if c.get("bar") is not None:
+                    c["bar"] = int(c["bar"]) + offset
     return results
 
 

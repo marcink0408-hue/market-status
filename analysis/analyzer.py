@@ -13,6 +13,7 @@ from analysis.decision import make_decision
 from analysis.lifecycle import evaluate_harmonic, evaluate_signal, harmonic_is_visible
 from analysis.sr_zones import compute_zones_for_symbol, zones_for_chart, validate_zones, _atr
 from analysis.readiness import calculate_readiness
+from typing import Any
 from analysis.setup_lifecycle import (
     manage_lifecycle,
     SetupLifecycle,
@@ -21,7 +22,13 @@ from analysis.setup_lifecycle import (
     STATUS_WYGASŁY,
 )
 from analysis.chart_data import build_chart_payload
-from config import SYMBOLS, MAX_DATA_AGE, INVALIDATION_BUFFER_ATR_MULT
+from config import (
+    SYMBOLS,
+    MAX_DATA_AGE,
+    INVALIDATION_BUFFER_ATR_MULT,
+    CANDLE_DETECT_WINDOW,
+    CANDLE_DETECT_MARGIN,
+)
 from typing import Any
 import json
 from datetime import datetime, timezone
@@ -38,7 +45,10 @@ def analyze_tf(df, tf: str, symbol: str = "") -> dict:
             item["created_at"] = item.get("time_D") or item.get("time_C")
             harms.append(item)
         cands = [dict(p, symbol=symbol, timeframe=canonical_tf) for p in detect_candlestick_patterns(df)]
-        candle_patterns = detect_candle_patterns(df, symbol=symbol, timeframe=canonical_tf)
+        candle_patterns = detect_candle_patterns(
+            df, symbol=symbol, timeframe=canonical_tf,
+            window=CANDLE_DETECT_WINDOW, margin=CANDLE_DETECT_MARGIN,
+        )
         _DELEGATED_PATTERN_IDS = {
             "three_white_soldiers", "three_black_crows",
             "morning_star", "morning_doji_star",

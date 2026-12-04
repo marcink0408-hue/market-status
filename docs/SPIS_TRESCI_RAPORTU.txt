@@ -1,0 +1,303 @@
+SPIS TREŚCI — ENGINE DEEP ANALYSIS
+===================================
+Źródło: docs/ENGINE_DEEP_ANALYSIS.md
+Spis odpowiada aktualnej wersji raportu (5 352 linii).
+Wszystkie numery linii wskazują rzeczywiste położenie nagłówków w pliku Markdown.
+
+1. Cel i zakres analizy ........................................................ linia 3
+2. Stan repozytorium i analizowany commit .................................... linia 10
+3. Podsumowanie architektury ................................................. linia 19
+4. Mapa plików (realny wpływ na silnik) ...................................... linia 23
+   Kod nieaktywny / pomocniczy ............................................ linia 44
+5. Źródła i struktura danych ................................................. linia 50
+   Wymagana liczba świec — szczegóły ...................................... linia 69
+6. Wymagania dotyczące danych dla każdego modułu ............................. linia 56
+7. Brakujące dane — reakcja kodu ............................................. linia 75
+8. Wskaźniki i obliczenia techniczne ......................................... linia 96
+9. Formacje świecowe — katalog ............................................... linia 107
+10. Formacje klasyczne ....................................................... linia 120
+11. Formacje harmoniczne ..................................................... linia 136
+12. Wsparcia i opory (S/R) ................................................... linia 140
+13. Renko .................................................................... linia 144
+14. Multi-timeframe (1D, 4H, 1H) ............................................. linia 149
+15. Readiness — pełna analiza matematyczna ................................... linia 165
+    15.1. Wagi składników .................................................. linia 169
+    15.2. Progi klasyfikacji ............................................... linia 182
+    15.3. Wzory poszczególnych składników .................................. linia 193
+    15.4. Rzeczywisty wzór końcowy ......................................... linia 226
+    15.5. LONG i SHORT — niezależne obliczenia ............................. linia 242
+    15.6. Rozdzielanie kierunku (direction) ................................ linia 250
+    15.7. Stage (etykieta gotowości) ....................................... linia 272
+    15.8. entry_allowed .................................................... linia 283
+    15.9. Blokady (_check_blockers) ........................................ linia 293
+    15.10. Walidacja poziomów (_validate_levels) ........................... linia 311
+    15.11. Zachowanie przy braku danych .................................... linia 325
+    15.12. Czy wynik może wyjść poza 0-100? ................................. linia 339
+    15.13. Podwójne naliczanie w readiness ................................. linia 343
+16. Decyzja końcowa i blokady ................................................ linia 356
+17. Entry, SL, TP, RR i ryzyko — analiza analyzer.py oraz decision.py .... linia 364
+    17.1. Entry ............................................................ linia 366
+    17.2. Stop Loss (calculate_sl) ......................................... linia 379
+    17.3. Take Profit (calculate_tp) ....................................... linia 391
+    17.4. RR (calculate_rr) ................................................ linia 403
+    17.5. Walidacja poziomów (_validate_levels) ............................ linia 413
+    17.6. Czy poziomy mogą być nieprawidłowe? .............................. linia 427
+    17.7. Czy walidacja jest przed czy po readiness? ....................... linia 435
+    17.8. Wpływ na entry_allowed ........................................... linia 439
+18. Lifecycle i aktualność setupów — analiza setup_lifecycle.py .......... linia 444
+    18.1. Przegląd modułu .................................................. linia 446
+    18.2. Stan setupu (_empty_state) ....................................... linia 459
+    18.3. Wczytywanie stanu (_load_state) .................................. linia 463
+    18.4. Zapis stanu (_save_state) ........................................ linia 469
+    18.5. Główna funkcja update (l. 196-354) ............................... linia 473
+    18.6. Tworzenie nowego setupu (_create_new_setup, l. 356-421) ........ linia 493
+    18.7. Sprawdzenie zmiany kierunku (_check_direction_change, l. 423-444) linia 502
+    18.8. Sprawdzenie unieważnienia (_check_invalidation, l. 446-463) .... linia 506
+    18.9. Ostatnia zamknięta świeca (_last_closed_bar_index, l. 465-500) . linia 511
+    18.10. Sprawdzenie wygaśnięcia (_check_expiry, l. 502-526) ........... linia 524
+    18.11. Tabela przejść statusów ......................................... linia 535
+    18.12. Izolacja symboli ................................................ linia 552
+    18.13. Brak / uszkodzenie pliku stanu .................................. linia 556
+    18.14. Wykorzystanie świec zamkniętych / brak lookahead ................ linia 560
+    18.15. Wpływ lifecycle na readiness .................................... linia 564
+    14.1. D1 ............................................................... linia 151
+    14.2. H4 ............................................................... linia 154
+    14.3. H1 ............................................................... linia 157
+19. Wyzwalacz 1H — analiza evaluate_trigger_1h (analyzer.py l. 135-196) . linia 572
+    19.1. Sygnatura i wejście .............................................. linia 574
+    19.2. Przepływ funkcji ................................................. linia 584
+    19.3. Świeca zamknięta czy bieżąca? .................................... linia 600
+    19.4. Obsługa braków, NaN, nieprawidłowe indeksy ....................... linia 604
+    19.5. Czy trigger liczony niezależnie od kierunku? ..................... linia 611
+    19.6. Wpływ na readiness i decyzję ................................... linia 615
+    19.7. Ryzyko lookahead / niezamknięta świeca ........................... linia 620
+20. Formacje harmoniczne — analiza harmonics.py ............................ linia 626
+    20.1. Przegląd modułu .................................................. linia 628
+    20.2. Wzorce i proporcje Fibonacciego (l. 18-25) ....................... linia 632
+    20.3. Wykrywanie swingów (find_pivots, l. 28-45) ....................... linia 643
+    20.4. Detekcja ukończonej formacji (_try_completed, l. 91-145) ....... linia 653
+    20.5. Detekcja formującej się formacji (_try_forming, l. 147-185) .... linia 670
+    20.6. Wynik ............................................................ linia 681
+    20.7. Walidacja danych wejściowych (l. 69-82) .......................... linia 692
+    20.8. Wpływ na decyzję i readiness ................................... linia 699
+    20.9. Czy tylko zakończone formacje? ................................... linia 705
+    20.10. Wiek formacji / aktualność ...................................... linia 709
+    20.11. Look-ahead bias ................................................. linia 713
+21. Strefy wsparcia/oporu (S/R) — analiza sr_zones.py ...................... linia 717
+    21.1. Przegląd modułu .................................................. linia 719
+    21.2. Konfiguracja (config.py) ......................................... linia 723
+    21.3. Interwał źródłowy ................................................ linia 733
+    21.4. Wykrywanie swingów (detect_swings, l. 31-73) ................... linia 737
+    21.5. Grupowanie swingów w strefy (group_swings_into_zones, l. 76-136) linia 750
+    21.6. Ranking stref (rank_zones, l. 139-162) ........................... linia 764
+    21.7. Filtrowanie stref (filter_top_zones, l. 165-177) ............... linia 775
+    21.8. Dopasowanie wielointerwałowe (match_multitf_zones, l. 180-220) . linia 782
+    21.9. Obliczenie stref dla symbolu (compute_zones_for_symbol, l. 223-245) linia 786
+    21.10. Strefy do wykresu (zones_for_chart, l. 248-255) ............... linia 790
+    21.11. Walidacja stref (validate_zones, l. 258-275) .................. linia 794
+    21.12. Użycie ATR ...................................................... linia 798
+    21.13. Czy strefy z niezamkniętych świec? .............................. linia 806
+    21.14. Wpływ na silnik ................................................. linia 810
+    21.15. Podwójne naliczanie S/R ......................................... linia 816
+22. Renko — analiza renko.py ................................................. linia 825
+    22.1. Przegląd modułu .................................................. linia 827
+    22.2. Jak powstają cegły (build_renko, l. 18-68) ....................... linia 835
+    22.3. Status Renko (renko_status, l. 71-106) ........................... linia 852
+    22.4. Czy Renko wpływa na decyzję? ..................................... linia 856
+    22.5. Czy Renko jest aktywnie obliczane? ............................... linia 866
+23. _safe_tol() — ryzyko zastępowania NaN ATR wartością 1.0 .............. linia 872
+    23.1. Definicja (classic_patterns.py l. 123-131) ....................... linia 874
+    23.2. Miejsca wywołania (w classic_patterns.py) ........................ linia 888
+    23.3. Jednostki i skala ................................................ linia 892
+    23.4. Kiedy ATR może być NaN/None/0? ................................... linia 898
+    23.5. Wpływ wartości 1.0 na tolerancje ................................. linia 905
+    23.6. Czy 1.0 jest błędne? ............................................. linia 922
+    23.7. Przykładowe sytuacje problemowe .................................. linia 926
+24. Analiza przepływu i podwójnego naliczania .............................. linia 934
+    24.1. Zależności między modułami ....................................... linia 936
+    24.2. Odpowiedzi na pytania F1.1 ....................................... linia 950
+    24.3. Podsumowanie podwójnego naliczania ................................ linia 973
+25. Testy i pokrycie — analiza statyczna ................................... linia 983
+    25.1. Wykaz istniejących testów ........................................ linia 985
+    25.2. Luki w pokryciu (NIEUSTALONE / wymagają weryfikacji) ............ linia 1005
+    25.3. Czy testy sprawdzają rzeczywiste wartości matematyczne? ........ linia 1021
+    25.4. Znane wcześniejsze niepowodzenia ................................. linia 1025
+26. Mapa zależności .......................................................... linia 1029
+    26.1. Schemat przepływu danych ......................................... linia 1031
+    26.2. Tabela zależności funkcja → funkcja (część 1) .................... linia 1052
+    26.3. Miejsca przekształceń danych ..................................... linia 1076
+    26.4. Miejsca odrzucania/filtrowania danych ............................ linia 1090
+    26.5. Ponowne wykorzystanie wyniku jednego modułu przez inny ......... linia 1103
+27. Zakres uzupełnienia F1.1 ................................................. linia 1113
+    27.1. Co zostało uzupełnione (potwierdzone z kodu) ..................... linia 1115
+    27.2. Co pozostaje NIEUSTALONE ......................................... linia 1132
+    27.3. Ograniczenia i niewiadome analizy F1.1 ........................... linia 1142
+28. Podsumowanie końcowe F1.1 ................................................ linia 1150
+    28.1. Potwierdzone ustalenia (kluczowe) ................................ linia 1152
+    28.2. Potwierdzone ryzyka .............................................. linia 1166
+    28.3. Zmienione pliki dokumentacji ..................................... linia 1173
+    28.4. Potwierdzenie .................................................... linia 1178
+F3.0. Projekt docelowej architektury silnika Market Status ............... linia 3612
+    1. Stan obecny ........................................................... linia 3614
+        1.1. Przepływ danych (FAKT POTWIERDZONY W KODZIE) ................ linia 3616
+        1.2. Moduły i ich rola (FAKT POTWIERDZONY W KODZIE) .............. linia 3620
+        1.3. Źródła prawdy (FAKT POTWIERDZONY W KODZIE) ................... linia 3635
+    2. Zidentyfikowane problemy .............................................. linia 3646
+        2.1. Podwójne naliczanie punktów (WNIOSEK Z ANALIZY) .............. linia 3648
+        2.2. Decyzja i gotowość są nierozdzielalne (WNIOSEK Z ANALIZY) .... linia 3658
+        2.3. Brak jawnego rozpoznania kierunku rynku niezależnego od setupu (WNIOSEK Z ANALIZY) linia 3668
+        2.4. Multitf S/R źródłem niespójności (WNIOSEK Z ANALIZY) ......... linia 3673
+        2.5. Niejawne użycie niezamkniętych świec (KWESTIA WYMAGAJĄCA DECYZJI) linia 3678
+    3. Proponowana architektura .............................................. linia 3686
+        3.1. Założenia (PROPOZYCJA ARCHITEKTURALNA) ........................ linia 3688
+        3.2. Dziesięć obszarów odpowiedzialności (PROPOZYCJA ARCHITEKTURALNA) linia 3696
+        3.3. Trzy niezależne wyniki: kierunek, gotowość, możliwość wejścia (POPRAWIONO W F3.0.1) linia 3711
+    4. Podział odpowiedzialności (szczegółowy) ............................. linia 3745
+        4A. Dane rynkowe i jakość ............................................ linia 3747
+        4B. Kontekst rynku na 1D ............................................. linia 3755
+        4C. Struktura rynku na 4H ............................................ linia 3763
+        4D. Analiza techniczna i dodatkowe potwierdzenia ................... linia 3771
+        4E. Ocena gotowości setupu (readiness) ............................. linia 3779
+        4F. Decyzja LONG / SHORT / BRAK KIERUNKU ........................... linia 3787
+        4G. Potwierdzenie wejścia na 1H ...................................... linia 3795
+        4H. Entry, SL, TP i RR ............................................... linia 3803
+        4I. Cykl życia setupu ................................................ linia 3811
+        4J. Wynik i prezentacja danych ..................................... linia 3819
+    5. Docelowy przepływ decyzyjny ........................................... linia 3832
+        5.1. Kolejność kroków (POPRAWIONO W F3.0.1) ........................ linia 3834
+        5.3. Przykłady (ilustracja logiki, nie wyniki rzeczywiste) ....... linia 3871
+    6. Zasady punktacji (PROPOZYCJA ARCHITEKTURALNA) ....................... linia 3942
+        6.1. Rozdzielenie punktacji od kierunku (WNIOSEK Z ANALIZY) ...... linia 3944
+        6.2. Składniki readiness i wagi (WARIANT DO PÓŹNIEJSZEJ DECYZJI) . linia 3952
+        6.3. Zasada eliminacji podwójnego naliczania (PROPOZYCJA ARCHITEKTURALNA) linia 3966
+        6.4. Progi (zachowane z config.py — opis obecnej implementacji) .. linia 3972
+        6.5. KWESTIA WYMAGAJĄCA DECYZJI ...................................... linia 3992
+    7. Zasady analizy wielointerwałowej (PROPOZYCJA ARCHITEKTURALNA) ...... linia 4001
+        7.1. Podział ról per interwał ........................................ linia 4003
+        7.2. Rozwiązywanie konfliktów między interwałami (PROPOZYCJA ARCHITEKTURALNA) linia 4011
+        7.3. Kiedy wynikiem jest BRAK KIERUNKU (PROPOZYCJA ARCHITEKTURALNA) linia 4045
+        7.4. Brak danych — rozdzielenie interwałów (PROPOZYCJA F3.0.2) .... linia 4034
+    8. Rekomendacje dotyczące wskaźników (PROPOZYCJA ARCHITEKTURALNA) ..... linia 4059
+        8.1. Zalecenia dla wersji 1 (PROPOZYCJA ARCHITEKTURALNA) .......... linia 4074
+    9. Klasyfikacja istniejących modułów (PROPOZYCJA ARCHITEKTURALNA) ..... linia 4096
+    10. Ryzyka i nierozstrzygnięte kwestie ................................. linia 4126
+        10.1. Ryzyka potwierdzone (FAKT POTWIERDZONY W KODZIE) ............ linia 4128
+        10.2. Nierozstrzygnięte kwestie (KWESTIA WYMAGAJĄCA DECYZJI) ..... linia 4138
+        10.3. Zabezpieczenia do zachowania bez zmian (FAKT POTWIERDZONY W KODZIE) linia 4148
+    11. Proponowana kolejność dalszych etapów .............................. linia 4166
+    Podsumowanie F3.0 ........................................................ linia 4181
+F3.0.1. Korekta i doprecyzowanie architektury (POPRAWIONO W F3.0.1) ..... linia 4191
+    F3.0.1.1. Rozdzielenie trzech niezależnych wyników (sekcja 3.3 poprawiona) linia 4195
+    F3.0.1.2. Kolejność obliczeń (sekcje 4E, 5.1, 5.2 poprawione) ........ linia 4217
+    F3.0.1.3. Rola Renko (doprecyzowanie, sekcja 4.4 nowa) ............... linia 4233
+    F3.0.1.4. Harmonie, formacje świecowe i klasyczne (doprecyzowanie, sekcja 4.5 nowa) linia 4246
+    F3.0.1.5. S/R i interwały (doprecyzowanie, sekcja 4.6 nowa) .......... linia 4261
+    F3.0.1.6. Konflikt 1D/4H — warianty postępowania (doprecyzowanie, sekcja 4.7 nowa) linia 4275
+    F3.0.1.7. Wskaźniki (doprecyzowanie, sekcja 4.8 nowa) ................ linia 4293
+    F3.0.1.8. Bezpieczeństwo i dotychczasowe zabezpieczenia (sekcja 4.9 nowa) linia 4311
+    F3.0.1.9. Podsumowanie korekt F3.0.1 ................................... linia 4327
+F3.1 — AUDYT RZECZYWISTEGO PRZEPŁYWU DECYZJI ............................. linia 4339
+    1. Cel etapu ........................................................... linia 4341
+    2. Zakres roboczy ...................................................... linia 4349
+    3. Ograniczenia ........................................................ linia 4359
+    AUDYT A — GŁÓWNY PRZEPŁYW DECYZJI ...................................... linia 4365
+        A1. Punkt wejścia i orkiestracja ................................. linia 4367
+        A2. Moduły wywoływane w ścieżce decyzyjnej (rzeczywiste wywołania w kodzie) linia 4387
+        B3. Porównanie make_decision vs calculate_readiness .............. linia 4415
+        B4. Ustalenia dotyczące obu mechanizmów ............................ linia 4426
+        C2. Formacje harmoniczne (harmonics.py + lifecycle.py) ........... linia 4448
+        C3. Formacje klasyczne (classic_patterns.py) ....................... linia 4469
+        C4. Renko (renko.py) ............................................... linia 4479
+        C5. Wskaźniki — rzeczywisty wpływ na decyzję ..................... linia 4497
+AUDYT D — TREND I INTERWAŁY ................................................ linia 4517
+    D1. Jak powstaje kontekst 1D ........................................... linia 4519
+    D2. Jak wyznaczana jest struktura 4H ................................. linia 4531
+    D3. Jak ustalany jest kierunek LONG/SHORT ............................ linia 4545
+    D4. Czy 1D i 4H są niezależnymi filtrami, czy jeden nadpisuje drugi .. linia 4564
+    D5. Jak obsługiwany jest konflikt 1D/4H .............................. linia 4576
+    D6. Czy występuje wykrywanie HH/HL i LH/LL ............................ linia 4584
+    D7. Czy EMA jest używana do oceny trendu ............................. linia 4588
+    D8. Czy konsolidacja jest rozpoznawana ............................... linia 4592
+    D9. Czy BRAK KIERUNKU ma jednoznaczne warunki ........................ linia 4596
+    D10. Czy brak danych na jednym interwale blokuje wszystkie pozostałe obliczenia linia 4603
+AUDYT E — STREFY SUPPORT/RESISTANCE ........................................ linia 4603
+    E1. Gdzie strefy są obliczane i z jakich danych ...................... linia 4605
+    E2. Czy istnieje kilka niezależnych implementacji S/R ................ linia 4622
+    E3. Czy istnieje wspólna baza stref .................................... linia 4628
+    E4. Czy strefy są scalane czy duplikowane .............................. linia 4632
+    E5. Jak wyznaczana jest odległość ceny od stref ........................ linia 4636
+    E6. Jak strefy wpływają na trigger ................................... linia 4640
+    E7. Jak strefy wpływają na Entry ....................................... linia 4646
+    E8. Jak strefy wpływają na SL .......................................... linia 5320
+    E9. Jak strefy wpływają na TP .......................................... linia 5326
+    E10. Czy strefy są wykorzystywane w readiness .......................... linia 5334
+    E11. Rozbieżność S/R 1D vs S/R per interwał ............................ linia 5338
+AUDYT F — TRIGGER 1H I CZĘSTOŚĆ ............................................ linia 4653
+    F1. Sposób pobierania danych 1H ........................................ linia 4655
+    F2. Warunki triggera LONG .............................................. linia 4665
+    F3. Warunki triggera SHORT ............................................. linia 4674
+    F4. Zależność triggera od kierunku 1D/4H ............................. linia 4683
+    F5. Zależność triggera od S/R .......................................... linia 4687
+    F6. Sposób wyznaczania poziomu triggera .............................. linia 5305
+    F7. Zachowanie przy braku danych ....................................... linia 5310
+    F8. Zachowanie przy nieaktualnych danych ............................... linia 5316
+    F9. Harmonogram uruchamiania generatora .............................. linia 4691
+    F10. Odpowiedzi na pytania F (harmonogram) ............................. linia 4701
+AUDYT G — ENTRY, SL, TP I RR ............................................... linia 4729
+    G1. Skąd pochodzi Entry ................................................ linia 4731
+    G2. Jak wyznaczany jest SL ............................................. linia 4747
+    G3. Jak wyznaczany jest TP ............................................. linia 4759
+    G4. Czy wykorzystywane są strefy S/R ................................... linia 4769
+    G5. Jak wykorzystywany jest ATR ........................................ linia 4773
+    G6. Czy stosowany jest bufor 0,25 ATR .................................. linia 4780
+    G7. Jak liczony jest RR ................................................ linia 5254
+    G8. Gdzie znajduje się minimalne RR .................................... linia 5268
+    G9. Czy Entry/SL/TP są walidowane ...................................... linia 5272
+    G10. Jakie warunki blokują wejście ..................................... linia 5279
+    G11. Czy poziomy są ponownie obliczane ................................. linia 5291
+    G12. Czy poziomy mogą być nieaktualne względem bieżących danych ...... linia 5295
+    G13. Czy mechanizm jest spójny dla LONG i SHORT ........................ linia 5299
+AUDYT H — LIFECYCLE I WYGAŚNIĘCIE .......................................... linia 4784
+    H1. Wszystkie statusy setupu ........................................... linia 4786
+    H2. Warunki przejścia między statusami ................................. linia 4798
+    H3. Moment utworzenia setupu ........................................... linia 4814
+    H4. Moment aktywacji ................................................... linia 4825
+    H5. Moment potwierdzenia ............................................... linia 4829
+    H6. Moment unieważnienia ............................................... linia 4833
+    H7. Moment wygaśnięcia ................................................. linia 4839
+    H8. Obsługa zamkniętych świec .......................................... linia 4848
+    H9. Sposób przechowywania stanu ........................................ linia 4855
+    H10. Izolacja per symbol ............................................... linia 5226
+    H11. Zachowanie po restarcie silnika ................................... linia 5230
+    H12. Weryfikacja reguły 5 dni (pytanie kluczowe F3.1) .................. linia 5237
+AUDYT I — DANE I AKTUALNOŚĆ ............................................... linia 4859
+    I1. Źródło danych ...................................................... linia 4861
+    I2. Instrumenty ........................................................ linia 4871
+    I3. Pobierane dane OHLC ................................................ linia 4875
+    I4. Zakres historii .................................................... linia 4883
+    I5. Czyszczenie i walidacja _clean_ohlc() (l. 10-26) ................. linia 4895
+    I6. Resampling 4H ...................................................... linia 5097
+    I7. Dzienne z godzinowych (fallback) ................................... linia 5101
+    I8. Obsługa brakujących świec .......................................... linia 5105
+    I9. Aktualność danych .................................................. linia 5109
+    I10. Obsługa błędów .................................................... linia 5157
+    I11. Sposób przechowywania danych ...................................... linia 5161
+    I12. Moment generowania JSON ........................................... linia 5165
+    I13. Czy błędne lub nieaktualne dane mogą doprowadzić do wygenerowania sygnału linia 5219
+AUDYT J — MAPA ZALEŻNOŚCI MODUŁÓW ......................................... linia 4899
+    J1. Diagram przepływu danych (Mermaid) ............................... linia 4901
+    J2. Tabela zależności z oznaczeniem pewności ......................... linia 4938
+    J3. Moduły niepodłączone (potwierdzone brakiem wywołań) .............. linia 4965
+AUDYT K — OCENA ZŁOŻONOŚCI I DUPLIKACJI ................................. linia 4974
+    K1. Kategoryzacja modułów .............................................. linia 4976
+    K2. Podejrzane duplikaty — szczegółowa analiza ....................... linia 5029
+AUDYT L — WNIOSKI I REKOMENDACJE ........................................... linia 5059
+    L1. Najważniejsze problemy (usporządkowane według znaczenia) ......... linia 5061
+    L2. Rzeczy działające prawidłowo (bez proponowanych zmian) ............ linia 5112
+    L3. Rzeczy wymagające uproszczenia ...................................... linia 5129
+    L4. Możliwe duplikacje (z dowodami) ..................................... linia 5136
+    L5. Braki funkcjonalne .................................................. linia 5144
+    L6. Ryzyka .............................................................. linia 5167
+    L7. Rekomendowany kierunek architektury (ocena koncepcji) ............. linia 5177
+F3.1 — PODSUMOWANIE KOŃCOWE AUDYTU ......................................... linia 5194
+    14.4. Spójność MTF ..................................................... linia 160

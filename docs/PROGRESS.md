@@ -1945,6 +1945,97 @@ Nowe sekcje:
 
 ### Nie zmieniono
 
-Kod źródłowy silnika, config.py, un_daily.py, nalysis/, data/, rontend/index.html, pp.py, rontend-react/, .github/workflows/ — bez zmian. Nie wykonano commitów, nie uruchomiono un_daily.py, nie generowano output/*.json. git diff --check — czysty.
+Kod źródłowy silnika, config.py, 
+un_daily.py, nalysis/, data/, rontend/index.html, pp.py, rontend-react/, .github/workflows/ — bez zmian. Nie wykonano commitów, nie uruchomiono 
+un_daily.py, nie generowano output/*.json. git diff --check — czysty.
 
 Zmodyfikowano wyłącznie dwa pliki dokumentacyjne: docs/ENGINE_DEEP_ANALYSIS.md i docs/PROGRESS.md.
+
+## 2026-12-03 — F2.0: Kompleksowa ocena obecnego silnika i inwentaryzacja
+
+### Zakres F2.0
+Pełna inwentaryzacja i ocena silnika Market Status na podstawie dokumentu ENGINE_DEEP_ANALYSIS.md oraz weryfikacji bezpośrednio w kodzie źródłowym (Python, config, analysis/). Brak zmian w kodzie, danych ani konfiguracji.
+
+### Kluczowe ustalenia F2.0
+
+**Wartościowe i powinny pozostać (ZOSTAWIĆ):**
+- Pobieranie i czyszczenie OHLC (`data/fetcher.py`) — poprawna walidacja, brak lookahead
+- Resamplowanie 1H→4H — bez lookahead
+- Detekcja swingów S/R i grupowanie w strefy (`analysis/sr_zones.py`)
+- Readiness — 5 składników, jasne wagi i progi (`analysis/readiness.py`)
+- Blokady gotowości, trigger 1H, Entry/SL/TP/RR ze stref S/R 1D (`analysis/analyzer.py`)
+- Lifecycle setupu — 5 statusów, wygaśnięcie 5 dni, zapis atomowy (`analysis/setup_lifecycle.py`)
+- Brak lookahead we wszystkich detektorach; izolacja błędów per symbol
+
+**Wymagają poprawy (POPRAWIĆ / PRZEBUDOWAĆ):**
+- Readiness "Struktura 4H" — opiera się wyłącznie na harmonicznych, ignoruje HH/HL, BOS, CHoCH
+- Decyzja _levels() — duplikuje logikę `analyzer.py:calculate_sl/tp/rr()`
+- MTF adjustment obliczany ale nie używany w confidence
+- Koordynator `analyze_symbol()` — zbyt duża funkcja (400+ linii)
+- Harmonics — brak wygaśnięcia w samej detekcji
+- `_safe_tol()` fallback 1.0 przy ATR=0/NaN — ryzyko fałszywych detekcji
+
+**Niepotrzebne / do odłączenia (ODŁĄCZYĆ):**
+- Renko — nie uczestniczy w żadnej decyzji
+- Formacje klasyczne — tylko prezentacja, brak wpływu na决策
+- Strefy S/R wielointerwałowe (`match_multitf_zones`) — nigdy nie wywoływane
+- Decyzja `_levels()` — duplikuje `analyzer.py`
+
+**Brakujące elementy (DODAĆ):**
+- Analiza struktury rynku: HH/HL/LH/LL, BOS, CHoCH, konsolidacja (nowy moduł `market_structure.py`)
+- Wskaźniki: EMA 20/50/200, ADX, RSI, MACD, Bollinger Bands, OBV, Pivot Points, dywergencje (nowy moduł `indicators.py`)
+- Walidacja aktualności danych w frontendzie
+
+**Podwójne naliczanie (POTWIERDZONE):**
+- S/R: 20 pkt (readiness) + 30 pkt (trigger) z tych samych stref 1D = 50/100 pkt
+- Harmoniczne: 25 pkt (readiness "struktura 4H") + do 28 pkt (confidence decision)
+
+### Zmienione pliki
+- `docs/ENGINE_DEEP_ANALYSIS.md` — dodana sekcja F2.0 (ocena silnika, tabela mechanizmów, brakujące elementy, powielanie informacji, logika decyzyjna, architektura docelowa, ryzyka, kolejność prac)
+- `docs/PROGRESS.md` — ten wpis
+
+### Nie zmieniono
+Kod źródłowy silnika, config.py, un_daily.py, analysis/, data/, frontend/, .github/workflows/ — bez zmian. Nie wykonano commitów, nie uruchomiono un_daily.py, nie generowano output/*.json.
+
+
+## 2026-12-03 — F3.0.1: Korekta i doprecyzowanie architektury Market Status
+
+- Zakres F3.0.1: korekta i doprecyzowanie projektu architektury z F3.0 (bez implementacji, bez zmian w kodzie).
+- Zaktualizowano rozdział `F3.0. Projekt docelowej architektury silnika Market Status` w `docs/ENGINE_DEEP_ANALYSIS.md` — dodano sekcję F3.0.1 (korekty i doprecyzowania).
+- Główne korekty:
+  1. Rozdzielenie trzech niezależnych wyników: kierunek rynku (LONG/SHORT/BRAK KIERUNKU), gotowość setupu (0-100), możliwość wejścia (TAK/NIE). Brak triggera 1H, niski readiness, RR poniżej minimum lub brak poziomów NIE OZNACZA automatycznie BRAKU KIERUNKU.
+  2. Poprawiona kolejność obliczeń: dane → kontekst 1D → struktura 4H → kierunek → potwierdzenia → trigger 1H → Entry/SL/TP/RR → readiness → cykl życia → JSON. Readiness nie jest już obliczany przed triggerem i poziomami.
+  3. Doprecyzowanie roli Renko (1D = kontekst, 4H = struktura), harmonicznych, formacji świecowych i klasycznych, S/R per interwał, wariantów konfliktu 1D/4H, wskaźników (EMA, ADX, RSI, dywergencje; MACD, Bollinger Bands, OBV, Pivot Points tylko prezentacja) oraz zabezpieczeń do zachowania.
+  4. Wagi readiness 15/25/15/30/10/5 pozostawione jako wariant do decyzji, nie zatwierdzone samodzielnie.
+  5. Wszystkie nierozstrzygnięte kwestie oznaczone jako KWESTIA WYMAGAJĄCA DECYZJI lub KWESTIA NIEROZSTRZYGNIĘTA.
+- Żaden plik kodu źródłowego nie został zmodyfikowany. Żaden plik output/*.json nie został zmieniony. Nie uruchomiono run_daily.py. Nie wykonano commitów ani pushy.
+- Zmienione pliki: `docs/ENGINE_DEEP_ANALYSIS.md` (sekcja F3.0.1), `docs/PROGRESS.md` (ten wpis).
+- Architektura nadal wymaga zatwierdzenia przez użytkownika.
+
+## 2026-12-03 — F3.0.2: Kocowe uporzdkowanie architektury Market Status
+
+- Zakres F3.0.2: kocowa korekta i doprecyzowanie projektu architektury z F3.0 i F3.0.1 (bez implementacji, bez zmian w kodzie).
+- Zaktualizowano rozdzia `F3.0. Projekt docelowej architektury silnika Market Status` w `docs/ENGINE_DEEP_ANALYSIS.md` — dodano sekcj F3.0.2 (kocowe uporzdkowanie) oraz poprawiono istniejce sekcje F3.0 i F3.0.1.
+- Gówne poprawione sprzecznoci:
+  1. Rozdzielenie trzech niezalenych wyników: kierunek rynku (LONG/SHORT/BRAK KIERUNKU), gotowo setupu (0-100), moliwo wejcia (TAK/NIE). Brak triggera 1H, niska gotowo, niskie RR lub brak poziomów NIE ZMIENIA kierunku rynku na BRAK KIERUNKU.
+  2. Poprawiona kolejno oblicze (12 kroków): dane → jako danych per interwa → kontekst 1D → struktura 4H → kierunek → potwierdzenia → trigger 1H → Entry/SL/TP/RR → readiness → kwalifikacja wejcia TAK/NIE → cykl ycia → JSON. Readiness jest obliczany po uzyskaniu wszystkich danych wejciowych.
+  3. Usunicie etykiety BRAK KIERUNKU jako najniszego poziomu readiness — zastpiono propozycj neutralnej nazwy (NISKA GOTOWO / BRAK SETUPU), wymagajc decyzji uytkownika.
+  4. Rozdzielenie odpowiedzialnoci: F (kierunek), G (trigger 1H), H (Entry/SL/TP/RR), E (gotowo), osobna kwalifikacja wejcia TAK/NIE, I (lifecycle), J (serializacja). E nie ustala kierunku ani poziomów; H nie zastpuje readiness.
+  5. Brak danych rozdzielony per interwa (1D, 4H, 1H) — brak 1H nie uniewania kierunku z 1D/4H, tylko moliwo wejcia.
+  6. Wyganicie setupów rozrónione: kod uywa bar-based (SETUP_EXPIRY_BARS, CONFIRMED_VALID_BARS), nie 5-dniowego (wzmianka z F1 nie jest potwierdzona w kodzie).
+  7. Wskaniki (EMA, ADX, RSI, dywergencje) tylko jako propozycja, nie dodane do readiness, nie jako róda kierunku.
+  8. Wszystkie nierozstrzygnite kwestie oznaczone jako KWESTIA WYMAGAJCA DECYZJI lub KWESTIA NIEROZSTRZYGNITA — adna nie zostaa zatwierdzona samodzielnie.
+- aden plik kodu ródowego nie zosta zmodyfikowany. aden plik output/*.json nie zosta zmieniony. Nie uruchomiono run_daily.py. Nie wykonano commitów ani pushy.
+- Zmienione pliki: `docs/ENGINE_DEEP_ANALYSIS.md` (sekcja F3.0.2 + poprawki w F3.0/F3.0.1), `docs/PROGRESS.md` (ten wpis).
+- Architektura nadal wymaga zatwierdzenia przez uytkownika.
+
+## 2026-12-03 — F3.1: Audyt rzeczywistego przepływu decyzji Market Status
+
+- Zakres F3.1: szczegółowy audyt aktualnego kodu silnika Market Status — ustalenie jak system rzeczywiście działa, skąd pobiera informacje, jak podejmuje decyzje i które moduły wpływają na końcowy wynik.
+- Obszary sprawdzone: AUDYT A (główny przepływ decyzyjny), B (make_decision i calculate_readiness), C (formacje i wskaźniki), D (trend i interwały), E (strefy S/R), F (trigger 1H i częstotliwość), G (Entry/SL/TP/RR), H (lifecycle i wygaśnięcie), I (dane i aktualność), J (mapa zależności), K (złożoność i duplikacje), L (wnioski i rekomendacje).
+- Wyniki zapisane w `docs/ENGINE_DEEP_ANALYSIS.md` — rozdział `F3.1 — AUDYT RZECZYWISTEGO PRZEPŁYWU DECYZJI`.
+- Najważniejsze ustalenia: podwójne naliczanie stref S/R (readiness 20 pkt + trigger 30 pkt) i formacji harmonicznych (readiness 25 pkt + decision confidence) POTWIERDZONE W KODZIE; make_decision i calculate_readiness oceniają kierunek niezależnie i mogą dawać sprzeczne wyniki; trigger 1H oceniany tylko raz dziennie (cron 6:00 UTC); Renko i formacje klasyczne niepodłączone do ścieżki decyzyjnej; reguła wygaśnięcia 5 dni od activated_at potwierdzona w kodzie.
+- Żaden plik kodu źródłowego nie został zmodyfikowany. Żaden plik output/*.json nie został zmieniony. Nie uruchomiono run_daily.py. Nie wykonano commitów ani pushy.
+- Zmienione pliki: `docs/ENGINE_DEEP_ANALYSIS.md` (rozdział F3.1), `docs/PROGRESS.md` (ten wpis).
+- Architektura docelowa nie została zatwierdzona. Wnioski wymagają przejrzenia i zatwierdzenia przez użytkownika.
+

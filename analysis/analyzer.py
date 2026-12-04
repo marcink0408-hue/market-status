@@ -12,8 +12,8 @@ from analysis.classic_patterns import detect_for_symbol_tf, update_patterns_for_
 from analysis.decision import make_decision
 from analysis.lifecycle import evaluate_harmonic, evaluate_signal, harmonic_is_visible
 from analysis.sr_zones import compute_zones_for_symbol, zones_for_chart, validate_zones, _atr
+from analysis.trend import analyze_trend, direction_v2
 from analysis.readiness import calculate_readiness
-from typing import Any
 from analysis.setup_lifecycle import (
     manage_lifecycle,
     SetupLifecycle,
@@ -756,6 +756,21 @@ def analyze_symbol(symbol_key: str) -> dict:
     else:
         result["summary"] = f"{name}: brak danych 4H"
         result["reasons"] = ["Brak danych 4H"]
+
+    # --- Faza 2 / F3-LITE: kierunek trendu (tryb SHADOW, nie zmienia opublikowanego decision) ---
+    atr_4h = (result["timeframes"].get("4H") or {}).get("atr")
+    atr_1d = (result["timeframes"].get("1D") or {}).get("atr")
+    trend_4h_res = analyze_trend(data.get("4H"), symbol_key, "4H", atr_4h)
+    trend_1d_res = analyze_trend(data.get("Daily"), symbol_key, "1D", atr_1d)
+    direction_v2_val, conviction_v2_val, reason_v2_val = direction_v2(
+        trend_1d_res["trend"], trend_4h_res["trend"],
+        trend_1d_res["data_ok"], trend_4h_res["data_ok"],
+    )
+    result["direction_v2"] = direction_v2_val
+    result["conviction_v2"] = conviction_v2_val
+    result["trend_1d"] = trend_1d_res["trend"]
+    result["trend_4h"] = trend_4h_res["trend"]
+    result["direction_v2_reason"] = reason_v2_val
 
     result["overall_bias"] = (
         result["decision"] if result.get("signal_status") in {"PENDING", "ACTIVE"} else "NIC"

@@ -103,6 +103,12 @@ CLASSIC_OUTPUT_FILE = "classic_patterns.json"
 # Wersja schematu prezentacyjnego.
 CLASSIC_SCHEMA_VERSION = 2
 
+# --- Parametry trendu (Faza 2, specyfikacja F3-LITE pkt 2-3) ---
+# Minimalna wielkość swingu w wielokrotnościach ATR (filtr szumu).
+TREND_MIN_SWING_ATR = 0.5
+# Minimalna liczba świec danego interwału do oceny trendu.
+TREND_MIN_BARS = 50
+
 # --- Parametry okna detekcji świecowej (optymalizacja wydajności) ---
 # Liczba ostatnich świec analizowanych przez detect_candle_patterns (prezentacja/recency).
 CANDLE_DETECT_WINDOW = 200

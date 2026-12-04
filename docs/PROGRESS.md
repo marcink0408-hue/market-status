@@ -2189,3 +2189,74 @@ Po każdej fazie aktualizować dokumenty (docs/PROGRESS.md, docs/F3_LITE.md) w t
 ### Commit E — offline_run.py + dokumentacja (w tym pliku)
 
 Dokumentacja zaktualizowana w commicie E (docs/PROGRESS.md — niniejsza sekcja; docs/F3_LITE.md — harmonogram faz).
+
+---
+
+## 2026-12-04 — Faza 2b: Regresja testów, naprawa direction_v2, diagnostyka trendu i triggera
+
+### Commit F — Regresja test_13f6 + okno detekcji z config
+
+**Problem:** `test_13f6_analyze_tf_single_detect_call` nie przechodził na `f3-lite` (0 wywołań `detect_candle_patterns` zamiast 1). Przyczyna: `analyze_tf` wywoływał `detect_candle_patterns` z kwargs `window=`/`margin=`, a monkeypatch-wrapper w teście nie przyjmuje tych parametrów → `TypeError` przed wejściem do ciała funkcji, licznik zostawał na 0.
+
+**Rozwiązanie:**
+- `analysis/analyzer.py` — wywołanie `detect_candle_patterns(df, symbol=symbol, timeframe=canonical_tf)` bez `window`/`margin` (powrót do sygnatury z `main`).
+- `analysis/candle_patterns.py` — `detect_candle_patterns` przyjmuje `window`/`margin` z config (`CANDLE_DETECT_WINDOW=200`, `CANDLE_DETECT_MARGIN=50`) jako wartości domyślne, gdy nie podane explicit. Pozwala to na okno detekcji (wydajność) przy jednoczesnym zachowaniu zgodności z testem.
+
+**Miejsce wywołania:** `analysis/analyzer.py:48` — dokładnie 1 wywołanie `detect_candle_patterns` na jedno `analyze_tf`.
+
+**Wynik:** test przechodzi (1/1 wywołanie).
+
+### Commit G — direction_v2: LONG/SHORT zamiast UP/DOWN
+
+**Problem:** W gałęzi "1D RANGE + 4H UP/DOWN" `direction_v2` zwracał `"UP"`/`"DOW
+N"` zamiast `"LONG"`/`"SHORT"`, co łamie kontrakt (kierunek v2 musi być LONG/SHORT/BRAK).
+
+**Rozwiązanie:** `analysis/trend.py:160-161` — `return ("LONG" if trend_4h == "UP" else "SHORT"), "niska", "1D RANGE, kierunek 4H"`.
+
+**Zmiany w plikach:**
+- `analysis/trend.py` — mapowanie 4H UP→LONG, 4H DOWN→SHORT w wierszu "1D RANGE + 4H kierunkowy".
+- `tests/test_trend.py` — zaktualizowane `test_direction_v2_1d_range_4h_up` (d → "LONG") i `test_direction_v2_1d_range_4h_down` (d → "SHORT"). Wszystkie 7 wierszy tabeli 1D/4H pokryte testami:
+  1. 1D UP + 4H UP → LONG (wysoka)
+  2. 1D DOWN + 4H DOWN → SHORT (wysoka)
+  3. 1D RANGE + 4H UP → LONG (niska)
+  4. 1D RANGE + 4H DOWN → SHORT (niska)
+  5. 1D UP + 4H RANGE → BRAK
+  6. 1D DOWN + 4H RANGE → BRAK
+  7. 1D RANGE + 4H RANGE → BRAK
+  + przypadki braku danych i konfliktu → BRAK.
+
+**Wszystkie 21 testów `test_trend.py` przechodzą.**
+
+**trend_1d i trend_4h pozostają UP/DOWN/RANGE bez zmian.** Opublikowany `decision` niezmieniony (tryb SHADOW).
+
+### Commit H — Diagnostyka trendu i triggera (skrypty diagnostyczne, nie wdrażane)
+
+**Diagnostyka trendu (`diagnose_trend.py`):** wywołuje `analyze_trend` bezpośrednio na danych z `output/ohlc.json` (omija wolne `detect_candle_patterns`).
+
+**Per interwał dla us500, eurusd, copper (TREND_MIN_SWING_ATR=0.5):**
+
+| Symbol | TF | Swingi raw | Znaczące | Odrzucone ATR | Trend | BOS | Ostatnia cena |
+|--------|----|------------|----------|---------------|-------|-----|---------------|
+| us500 | 1D | 100 | 95 | 5 | DOWN | False | 7182.78 |
+| us500 | 4H | 50 | 46 | 4 | DOWN | False | 7182.73 |
+| eurusd | 1D | 100 | 100 | 0 | RANGE | False | 1.0970 |
+| eurusd | 4H | 171 | 171 | 0 | UP | False | 1.0976 |
+| copper | 1D | 103 | 102 | 1 | DOWN | True | 5.6480 |
+| copper | 4H | 122 | 118 | 4 | DOWN | False | 5.4925 |
+
+**Wszystkie 11 symboli:** 1D=RANGE: 7/11 (w20, gold, eurpln, eurusd, usdpln, usdjpy, uk100 — wszystkie z powodu "niezgodna sekwencja HH-HL", nie "za mało swingów"); 4H=RANGE: 1/11 (usdpln); 1D=RANGE i 4H=RANGE: 1/11 (usdpln).
+
+**Warianty TREND_MIN_SWING_ATR = 0.3 i 0.7 (test bez wdrażania):** zero zmian wyników trendu dla żadnego symbolu — wyniki identyczne dla 0.3 / 0.5 / 0.7.
+
+**Diagnostyka triggera (`diagnose_trigger.py`):** bramek per symbol — kierunek v2, cena w strefie/<=0.5 ATR, trigger_confirmed, trigger_level, entry/stop/target/rr, powód jeśli None.
+
+**Test syntetyczny triggera (`test_trigger_synthetic.py`):** nie wdrażane.
+- LONG: trend UP 1D+4H, cena przy wsparciu, świeca 1H wybija opór RESISTANCE → trigger_confirmed=True, level=108.0, Entry=108.0, SL=99.5, TP=121.0, RR=1.53 ≥ 1.5 ✓
+- SHORT: trend DOWN 1D+4H, cena przy oporze, świeca 1H wybija wsparcie SUPPORT → trigger_confirmed=True, level=88.0, Entry=88.0, SL=95.375, TP=72.0, RR=2.17 ≥ 1.5 ✓
+
+**Wydajność (`cProfile`, eurusd, --skip-presentation):**
+- Wąskie gardło: `detect_candle_patterns` (98.2 s cumulative) → `detect` / `detect_partial_patterns` → `_single_candle_row` / `_double_candle_row` z powolnym dostępem `.iloc[i]` do DataFrame (782k wywołań `__getitem__`).
+- Czas: >120 s/symbol (timeout), cel: <10 s/symbol, <2 min dla 11.
+- Proponowana optymalizacja (nie wdrożona bez zgody): konwersja DataFrame do list/numpy raz na wywołanie `detect_candle_patterns`, eliminacja powtarzających się dostępów `.iloc[i]`.
+
+**Testy pytest:** 768 passed, 62 failed — zbiór niepowodzeń identyczny z baseline na `main` (62 failed, 735 passed). Brak nowych regresji.

@@ -38,6 +38,8 @@ from analysis.candles import (
     WICK_SHORT_MAX,
 )
 
+from config import CANDLE_DETECT_WINDOW, CANDLE_DETECT_MARGIN
+
 DIRECTION_BULLISH = "bullish"
 DIRECTION_BEARISH = "bearish"
 DIRECTION_NEUTRAL = "neutral"
@@ -1516,7 +1518,7 @@ def detect_candle_patterns(
     symbol: str = "",
     timeframe: str = "4H",
     window: int | None = None,
-    margin: int = 0,
+    margin: int | None = None,
 ) -> list[dict[str, Any]]:
     """Wykrywa formacje świecowe zgodnie z PATTERN_REGISTRY.
 
@@ -1528,9 +1530,16 @@ def detect_candle_patterns(
     - nie modyfikuje wejściowego DataFrame
 
     `window` ogranicza analizę do ostatnich `window + margin` świec (optymalizacja).
-    Gdy podano, indeksy wyników (bar, bar_index) są przesuwane o offset, aby
-    pozostać zgodne z pełną serią. Znaczniki czasu (time) są niezmienione.
+    Gdy nie podano, używa wartości z config (CANDLE_DETECT_WINDOW /
+    CANDLE_DETECT_MARGIN). Gdy podano, indeksy wyników (bar, bar_index)
+    są przesuwane o offset, aby pozostać zgodne z pełną serią.
+    Znaczniki czasu (time) są niezmienione.
     """
+    if window is None:
+        window = CANDLE_DETECT_WINDOW
+    if margin is None:
+        margin = CANDLE_DETECT_MARGIN
+
     if df is None or not isinstance(df, pd.DataFrame) or df.empty:
         return []
 

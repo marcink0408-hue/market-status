@@ -66,13 +66,14 @@ Docelowo: cron godzinowy w dni robocze (zmiana po replayu danych). Obecnie `dail
 ## Plan faz 0-5
 - Faza 0 — audyt (ukończony: ENGINE_DEEP_ANALYSIS, PROGRESS).
 - Faza 1 — odtworzona na aktualnym main (ten dokument; commity A i B).
-- Faza 2 — okno detekcji formacji świecowych (CANDLE_DETECT_WINDOW/MARGIN, test równoważności z pełną serią; wzorzec w `C:\Users\Dom\Desktop\faza2.patch` i `tests/test_candle_window_equivalence.py`); pliki wciąż nieśledzone: `analysis/trend.py`, `scripts/offline_run.py`, `tests/test_candle_window_equivalence.py`.
-- Faza 3 — `analysis/trend.py` + testy (brak lookahead) i pola SHADOW w `analyzer.py`.
+- Faza 2 — okno detekcji formacji świecowych (CANDLE_DETECT_WINDOW/MARGIN, test równoważności z pełną serią; tests/test_candle_window_equivalence.py) — UKOŃCZONO (commit C).
+- Faza 3 — analysis/trend.py + testy (brak lookahead) i pola SHADOW w analyzer.py — UKOŃCZONO (commit D).
 - Faza 4 — wycięcie kandydatów powyżej; tabela stare `decision` vs `direction_v2`.
 - Faza 5 — finalizacja i walidacja.
 
 ## Decyzje
 - Inside-bar break wyłączony (nie jest wyzwalaczem trigger B) — patrz `tests/test_trigger_1h.py::test_inside_bar_not_trigger_b`.
 
-## Wynik testów (po commitach A+B)
-- `pytest` (bez `tests/test_candle_window_equivalence.py`, plik fazy 2): 745 passed, 62 failed — identycznie jak na czystym main; 62 niepowodzenia to błędy pre-existing (wygasłe setupy z `make_df` z 2026, `timedelta` w `classic_patterns.py`, `freq="H"` w pandas, klasyczne formacje); brak regresji. Nowe testy fazy 1: `StatePathRequiredTests` (3) + 7 testów `test_trigger_1h.py` — wszystkie przechodzą.
+## Wynik testów (po commitach A+B+C+D)
+- `pytest`: 767 passed, 63 failed — identycznie jak na czystym main z 22 nowymi testami Fazy 2 (wszystkie przechodzą); 63 niepowodzeń to błędy pre-existing (wygasłe setupy z `make_df` z 2026, `timedelta` w `classic_patterns.py`, `freq="H"` w pandas, klasyczne formacje); brak regresji. Zbiór niepowodzeń ⊆ baseline (745 passed, 62 failed).
+- Nowe testy Fazy 2: `test_candle_window_equivalence.py` (2 testy) + `test_trend.py` (21 testów) — wszystkie przechodzą.

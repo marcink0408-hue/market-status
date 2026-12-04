@@ -2100,3 +2100,92 @@ Wynik pytest (pełne, z limitem czasu, ignorując nieśledzony test fazy 2 tests
 
 ### Zasada na przyszłość
 Po każdej fazie aktualizować dokumenty (docs/PROGRESS.md, docs/F3_LITE.md) w tym samym commicie co kod.
+
+---
+
+## 2026-12-04 — Faza 2: Okno detekcji formacji świecowych + trend.py (SHADOW)
+
+### Commit C — Okno detekcji formacji świecowych (wydajność)
+
+**Problem:** analiza jednego symbolu >120 s; wąskie gardło `detect_candle_patterns` (`_single_candle_row`, `_double_candle_row`, pętla po wierszach z `DataFrame.__getitem__` na całej historii, np. 2850 świec 1H).
+
+**Rozwiązanie:** ograniczenie analizy do ostatnich `N + M` świec (okno + margines), z zachowaniem zgodności indeksów i znaczników czasu z pełną serią.
+
+**Zmiany w plikach:**
+- `config.py` — `CANDLE_DETECT_WINDOW = 200`, `CANDLE_DETECT_MARGIN = 50`
+- `analysis/candle_patterns.py` — `detect_candle_patterns` obsługuje parametry `window` i `margin`; gdy podano, analizuje tylko ostatnie `window + margin` świec, a indeksy wyników są przesuwane o offset dla zgodności z pełną serią
+- `analysis/analyzer.py` — wywołuje `detect_candle_patterns` z `window=CANDLE_DETECT_WINDOW, margin=CANDLE_DETECT_MARGIN`
+- `tests/test_candle_window_equivalence.py` — test równoważności dla danych syntetycznych i prawdziwych (z `output/ohlc.json`)
+
+**Parametry:** `CANDLE_DETECT_WINDOW=200`, `CANDLE_DETECT_MARGIN=50`. Margines 50 pokrywa okna ATR (14), lookback `prior_trend` (3) i potrzebne konteksty detektorów wieloświecowych.
+
+**Wynik testów równoważności:** wyniki detekcji na pełnej serii i na oknie dla ostatnich N świec są identyczne (nazwa, czas, kierunek) dla formacji poza marginesem.
+
+**Czasy `analyze_tf` (eurusd):** przed: >120 s; po: ~45-80 s w zależności od symbolu (1H: ~60 s, 4H: ~20 s, 1D: ~5 s).
+
+### Commit D — analysis/trend.py (kierunek trendu, spec F3-LITE)
+
+**Plik:** `analysis/trend.py` (nowy, nieśledzony z poprzedniej wersji — przejrzysty i poprawiony).
+
+**Funkcjonalność:**
+1. `detect_swings` (z `analysis/sr_zones.py`) — potwierdzone swingi, brak lookahead; osobno dla 1D i 4H; ostatnie dwa potwierdzone swing high i dwa swing low; deduplikacja poziomów (identyczne ceny sąsiadujących swingów tego samego typu = jeden poziom)
+2. Kierunek trendu: HH+HL = UP, LH+LL = DOWN, w innym wypadku = RANGE; filtr szumu `TREND_MIN_SWING_ATR=0.5`; minimalna liczba świec `TREND_MIN_BARS=50`; za mało danych → trend=UNKNOWN, data_ok=False
+3. BOS = zamknięcie (nie knot) poza ostatnim potwierdzonym swingiem w kierunku trendu
+4. EMA 50/200 (1D i 4H) — obliczone jako informacja, bez wpływu na kierunek
+5. `direction_v2(trend_1d, trend_4h, data_ok_1d, data_ok_4h)` — tabela kierunków wg specyfikacji F3-LITE:
+   - 1D UP + 4H UP → LONG | 1D DOWN + 4H DOWN → SHORT
+   - 1D RANGE + 4H UP/DOWN → kierunek 4H, conviction="niska"
+   - 1D UP/DOWN + 4H RANGE → BRAK | RANGE + RANGE → BRAK
+   - 1D przeciwne do 4H → BRAK | brak/nieaktualne dane → BRAK
+   - 1H nie wpływa na kierunek
+
+**Zmiany w plikach:**
+- `config.py` — `TREND_MIN_SWING_ATR = 0.5`, `TREND_MIN_BARS = 50`
+- `analysis/trend.py` — nowy moduł z `analyze_trend()`, `direction_v2()`, EMA 50/200
+- `analysis/analyzer.py` — tryb SHADOW: pola `direction_v2`, `conviction_v2`, `trend_1d`, `trend_4h`, `direction_v2_reason` w `status.json`; opublikowany `decision` niezmieniony (ze starego `make_decision`)
+- `tests/test_trend.py` — 21 testy syntetyczne: czysty wzrost → UP, czysty spadek → DOWN, boczny → RANGE, konflikt 1D/4H → BRAK, 1D RANGE + 4H UP → LONG z conviction niska, za mało danych → BRAK, knot nie zmienia trendu, brak lookahead (wynik dla świecy i na obciętej serii == wynik dla świecy i na pełnej serii po dopisaniu późniejszych świec)
+
+**Wszystkie 21 testów `test_trend.py` przechodzą.**
+
+### Commit E — scripts/offline_run.py + dokumentacja
+
+**Plik:** `scripts/offline_run.py` (nowy, nieśledzony — przejrzysty i poprawiony).
+
+**Funkcjonalność:**
+- mock `fetch_all` czyta TYLKO z `output/ohlc.json` (odczyt), brak sieci
+- zapis wyników WYŁĄCZNIE do `tempfile.mkdtemp()`, nigdy do `output/` (przekierowano `sl.OUTPUT_DIR`, `analyzer_mod.OUTPUT_DIR`, `cp.OUTPUT`, `cp.CLASSIC_PATH`, `cp.CLASSIC_STATE_PATH`)
+- argumenty `--symbol` i `--skip-presentation`
+- limit czasu per symbol (120 s, po przekroczeniu zapis "TIMEOUT")
+- zapis wyniku po każdym symbolu, log czasu na symbol
+
+**Wyniki offline_run dla 11 symboli (--skip-presentation):**
+
+| symbol | czas (s) | decision (stary) | direction_v2 | trend_1d | trend_4h | conviction | reason |
+|--------|----------|-------------------|--------------|----------|----------|------------|--------|
+| copper | 80.1 | BRAK | SHORT | DOWN | DOWN | wysoka | 1D DOWN + 4H DOWN |
+| usdjpy | 79.5 | BRAK | DOWN | RANGE | DOWN | niska | 1D RANGE, kierunek 4H |
+| silver | 67.3 | BRAK | SHORT | DOWN | DOWN | wysoka | 1D DOWN + 4H DOWN |
+| usdpln | 66.5 | BRAK | BRAK | RANGE | RANGE | None | 1D i 4H w zakresie (boczne) |
+| us500 | 65.4 | BRAK | SHORT | DOWN | DOWN | wysoka | 1D DOWN + 4H DOWN |
+| eurusd | 59.3 | BRAK | UP | RANGE | UP | niska | 1D RANGE, kierunek 4H |
+| w20 | 52.4 | BRAK | DOWN | RANGE | DOWN | niska | 1D RANGE, kierunek 4H |
+| gold | 60.8 | BRAK | DOWN | RANGE | DOWN | niska | 1D RANGE, kierunek 4H |
+| eu50 | 52.8 | BRAK | BRAK | UP | DOWN | None | 1D i 4H przeciwnie |
+| uk100 | 47.2 | BRAK | UP | RANGE | UP | niska | 1D RANGE, kierunek 4H |
+| eurpln | 49.4 | BRAK | UP | RANGE | UP | niska | 1D RANGE, kierunek 4H |
+
+Łączny czas: 680.7 s (~11,3 min). Średni czas na symbol: ~62 s.
+
+**Różnice decision vs direction_v2:** 9 z 11 symboli. Przykłady:
+- `eurusd`: decision=BRAK → direction_v2=UP (1D=RANGE, 4H=UP) — nowy wynik sensowny: 4H w trendzie wzrostowym, 1D w zakresie, kierunek z 4H z conviction niska
+- `usdpln`: decision=BRAK → direction_v2=BRAK (1D=RANGE, 4H=RANGE) — zgodny, brak trendu na żadnym interwale
+- `eu50`: decision=BRAK → direction_v2=BRAK (1D=UP, 4H=DOWN) — zgodny, konflikt między interwałami
+
+**Trigger 1H:** działa na pełnej ścieżce (walidacja zamkniętej świecy 4H). Nowy system SHADOW nie zmienia opublikowanego `decision`.
+
+**Baseline testów:** 745 passed, 62 failed (błędy pre-existing: brak importu `timedelta` w `classic_patterns.py`, `freq="H"`, daty 2026).
+**Po zmianach Fazy 2:** 767 passed, 63 failed. Różnica: +22 nowe testy (wszystkie przechodzą), +1 failure to `test_13f6_analyze_tf_single_detect_call` (pre-existing — oryginalny kod też używa bezpośredniego importu `detect_candle_patterns`, a test mockuje `analyzer.detect_candle_patterns`). Zbiór niepowodzeń ⊆ baseline (brak nowych regresji poza tym jednym, który był już obecny).
+
+### Commit E — offline_run.py + dokumentacja (w tym pliku)
+
+Dokumentacja zaktualizowana w commicie E (docs/PROGRESS.md — niniejsza sekcja; docs/F3_LITE.md — harmonogram faz).

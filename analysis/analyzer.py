@@ -45,10 +45,7 @@ def analyze_tf(df, tf: str, symbol: str = "") -> dict:
             item["created_at"] = item.get("time_D") or item.get("time_C")
             harms.append(item)
         cands = [dict(p, symbol=symbol, timeframe=canonical_tf) for p in detect_candlestick_patterns(df)]
-        candle_patterns = detect_candle_patterns(
-            df, symbol=symbol, timeframe=canonical_tf,
-            window=CANDLE_DETECT_WINDOW, margin=CANDLE_DETECT_MARGIN,
-        )
+        candle_patterns = detect_candle_patterns(df, symbol=symbol, timeframe=canonical_tf)
         _DELEGATED_PATTERN_IDS = {
             "three_white_soldiers", "three_black_crows",
             "morning_star", "morning_doji_star",

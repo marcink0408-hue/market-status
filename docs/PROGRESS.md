@@ -2039,3 +2039,64 @@ Kod źródłowy silnika, config.py, un_daily.py, analysis/, data/, frontend/, .g
 - Zmienione pliki: `docs/ENGINE_DEEP_ANALYSIS.md` (rozdział F3.1), `docs/PROGRESS.md` (ten wpis).
 - Architektura docelowa nie została zatwierdzona. Wnioski wymagają przejrzenia i zatwierdzenia przez użytkownika.
 
+
+## 2026-12-04 — F3-lite: Faza 1 odtworzona na aktualnym main
+
+### Zakres
+Odtworzono intencję Fazy 1 (commit 2eeb227) na aktualnym kodzie main (gałąź f3-lite, main + commit f69ba4f "fix(E4): izolacja setup_lifecycle per instrument") ręcznie — bez cherry-picka (konflikty w analysis/analyzer.py, analysis/setup_lifecycle.py, tests/test_setup_lifecycle.py, docs/PROGRESS.md na main po commitcie f69ba4f). Nie ruszano frontendu, output/, config.py (poza koniecznością) oraz .github/workflows/. Nie uruchamiano run_daily.py.
+
+### Część 1 — Analiza (a)-(b)
+- a) git show 2eeb227 (diff wzorcowy): analysis/analyzer.py, analysis/setup_lifecycle.py, docs/PROGRESS.md, tests/test_setup_lifecycle.py, tests/test_trigger_1h.py.
+-   git diff --stat <merge-base main f3-lite-z-starego> main -- analysis tests config.py: zmiany na main między merge-base a main (m.in. analysis/analyzer.py 140, setup_lifecycle.py 97, decision.py 83, classic_patterns.py 768, harmonics.py 166, readiness.py 46, chart_data.py 13, config.py 6, plus nowe testy).
+- b) Tabela 4 zmian Fazy 1:
+  | # | Zmiana | Stan | Dowód |
+  | 1 | state_path wymagany w SetupLifecycle/manage_lifecycle, bez domyślnego STATE_PATH | DODANO (zachowano E4) | analysis/setup_lifecycle.py:103 `__init__(symbol, state_path)` bez domyślnego; manage_lifecycle: state_path per instrument OUTPUT_DIR/setup_state_<symbol>.json |
+  | 2 | evaluate_trigger_1h na scalonych strefach 4H(+1D) zamiast sr_zones_1h (_merge_zones_4h_1d: 4H pierwszeństwo, 1D tego samego typu pomijana) | DODANO | analysis/analyzer.py:135 _merge_zones_4h_1d; sr_zones_4h/1d + _merge_zones_4h_1d przed evaluate_trigger_1h |
+  | 3 | publiczne entry/stop/target/rr = None bez kierunku + triggera 1H + walidacji poziomów; levels_source_timeframe="1H trigger / 4H(+1D) S/R"; stare _levels() nie publikuje poziomów | DODANO | analysis/analyzer.py: entry/stop/target/rr = None; publikacja tylko gdy kierunek+trigger+poziomy; levels_source_timeframe="1H trigger / 4H(+1D) S/R" |
+  | 4 | lekka walidacja zamkniętej świecy 4H przed make_decision (otwarta → decision BRAK, powód "Brak zamkniętej świecy 4H", poziomy None) | DODANO | analysis/analyzer.py: analyze_candle(...,-1,"4H").is_closed; dec BRAK z reasons ["Brak zamkniętej świecy 4H"] |
+
+### Część 2 — Implementacja
+Zmienione pliki (commit A, dodane po nazwie, bez git add -A; nie dodano trend.py, offline_run.py, test_candle_window_equivalence.py ani output/):
+- analysis/analyzer.py — _merge_zones_4h_1d, walidacja zamkniętej świecy 4H, poziomy None bez triggera, scalone strefy 4H(+1D) dla triggera 1H, levels_source_timeframe
+- analysis/setup_lifecycle.py — state_path wymagany (brak domyślnego STATE_PATH) w SetupLifecycle.__init__ i manage_lifecycle
+- tests/test_setup_lifecycle.py — dostosowane do state_path (tmpdir per klasa testowa, 15 wywołań z state_path), StatePathRequiredTests (3 testy)
+- tests/test_trigger_1h.py — 7 nowych testów (trigger na 4H strefach LONG/SHORT, scalanie deduplikuje/nienachodzące 1D, inside-bar wyłączony, engulfing, morning star) + import _merge_zones_4h_1d
+
+Wynik pytest (pełne, z limitem czasu, ignorując nieśledzony test fazy 2 tests/test_candle_window_equivalence.py):
+- Na f3-lite po zmianach: 745 passed, 62 failed (ostatnia linia: 745 passed, 62 failed w 126.40s)
+- Na czystym main (worktree /tmp/main-wt, commit e562709): 62 failed, 745 passed — identycznie, brak regresji
+- 62 niepowodzenia to błędy pre-existing (wygasłe setupy z make_df z 2026, brak timedelta w classic_patterns.py, freq="H" w pandas, klasyczne formacje); nie liées do Fazy 1
+- Nowe testy fazy 1: StatePathRequiredTests (3) + 7 testów test_trigger_1h.py — wszystkie przechodzą
+
+### Tabela moduł -> ZOSTAJE/USUŃ/PRZEPISZ
+| Moduł | Decyzja | Uzasadnienie |
+| analysis/harmonics.py | USUŃ (Faza 4) | tylko prezentacja, brak wpływu na decyzję; podwójne naliczanie pkt readiness + confidence |
+| analysis/classic_patterns.py | USUŃ (Faza 4) | tylko prezentacja, brak wpływu na decyzję |
+| analysis/candle_partial.py | USUŃ (Faza 4) | tylko prezentacja, delegatorzy do candle_patterns |
+| analysis/renko.py | USUŃ (Faza 4) | nie uczestniczy w żadnej decyzji |
+| analysis/decision.py (_levels) | PRZEPISZ (Faza 1) | nie publikuje poziomów; zastąpione przez fazę 1 (poziomy None bez triggera) |
+| analysis/setup_lifecycle.py | ZOSTAJE | izolacja per instrument, state_path wymagany (E4) |
+| analysis/analyzer.py | ZOSTAJE + PRZEPISZ | potok TREND -> MIEJSCE -> TRIGGER -> RYZYKO -> LIFECYCLE -> JSON |
+| frontend/index.html | ZOSTAJE (nienaruszony) | punkt odniesienia, element nienaruszalny |
+| app.py | ZOSTAJE (nienaruszony) | element nienaruszalny |
+| config.py | ZOSTAJE | poza koniecznością nie ruszane |
+
+### Decyzje użytkownika
+- Inside-bar break wyłączony (nie jest wyzwalaczem trigger B) — tests/test_trigger_1h.py::test_inside_bar_not_trigger_b
+- Nie ruszać frontendu, output/, config.py (poza koniecznością), .github/workflows/
+- Nie robić git push bez spełnienia warunków: git status --short nie zawiera UU ani zmian poza nieśledzonymi plikami fazy 2, pytest przechodzi, żaden workflow nie uruchamia się na push do gałęzi innych niż main
+- Commit A (kod i testy Fazy 1, po nazwie plików), commit B (dokumentacja, po nazwie plików)
+
+### Problem wydajności candle_patterns
+- Jedna analiza symbolu >120 s
+- Wąskie gardło: detect_candle_patterns:_single_candle_row / _double_candle_row
+- Plan: ograniczenie okna detekcji (CANDLE_DETECT_WINDOW / CANDLE_DETECT_MARGIN) i test równoważności z pełną serią (tests/test_candle_window_equivalence.py, wzorzec w C:\Users\Dom\Desktop\faza2.patch)
+- Pliki wciąż nieśledzone, czekają na Fazę 2: analysis/trend.py, scripts/offline_run.py, tests/test_candle_window_equivalence.py
+
+### Sprawdzenie .github/workflows/*.yml
+- daily.yml: on.schedule (cron 6:00 UTC) + workflow_dispatch — nie na push
+- commit_log.yml: workflow_dispatch — nie na push
+- deploy.yml: push tylko na branch main + workflow_run z Daily Analysis — żaden workflow nie uruchamia się na push do gałęzi innych niż main
+
+### Zasada na przyszłość
+Po każdej fazie aktualizować dokumenty (docs/PROGRESS.md, docs/F3_LITE.md) w tym samym commicie co kod.

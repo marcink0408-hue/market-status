@@ -132,6 +132,31 @@ def _zone_containing_or_near(
     return None
 
 
+def _merge_zones_4h_1d(zones_4h: list[dict], zones_1d: list[dict]) -> list[dict]:
+    """Scala strefy 4H i 1D w jedna liste (suma rozlaczna z deduplikacja).
+
+    Strefy tego samego typu cuyos zakresy nachodza na siebie sa traktowane
+    jako duplikaty - zachowywana jest tylko pierwsza (z 4H)."""
+    merged: list[dict] = list(zones_4h or [])
+    for z1d in zones_1d or []:
+        z_type = z1d.get("type")
+        z_lower = z1d.get("lower")
+        z_upper = z1d.get("upper")
+        if z_type is None or z_lower is None or z_upper is None:
+            continue
+        duplicate = any(
+            z.get("type") == z_type
+            and z.get("lower") is not None
+            and z.get("upper") is not None
+            and z["lower"] <= z_upper
+            and z_lower <= z["upper"]
+            for z in merged
+        )
+        if not duplicate:
+            merged.append(dict(z1d))
+    return merged
+
+
 def evaluate_trigger_1h(
     df_1h: Any,
     sr_zones: list[dict],
@@ -369,12 +394,32 @@ def analyze_symbol(symbol_key: str) -> dict:
 
     tf4 = result["timeframes"].get("4H")
     if tf4 and "error" not in tf4:
-        # B3: H4 podejmuje decyzję kierunkową wyłącznie na podstawie danych 4H.
-        # D1 i H1 nie wpływają na confidence decyzji 4H — oddziaływują tylko na readiness.
-        dec = make_decision(
-            data.get("4H"), tf4.get("renko") or {}, tf4.get("harmonics") or [],
-            tf4.get("candles") or [], timeframe="4H",
-        )
+        # Faza 1: decision 4H only on closed 4H candle.
+        last_bar_closed = None
+        if data.get("4H") is not None and not data.get("4H").empty:
+            last_bar = analyze_candle(data.get("4H"), -1, "4H")
+            if last_bar:
+                last_bar_closed = bool(last_bar.get("is_closed"))
+        if not last_bar_closed:
+            dec = {
+                "decision": "BRAK", "confidence": 0, "entry": None, "stop": None,
+                "target": None, "rr": None,                 "reasons": ["Brak zamknietej swiecy 4H"],
+                "harmonic": None, "candle": None, "renko_signal": "brak",
+                "price": tf4.get("last_close"), "pillars": 0,
+                "modules": {"renko": False, "harmonic": False, "candle": False},
+                "contradiction": False, "daily_align": 0,
+                "last_bar_time": str(data.get("4H").index[-1]),
+                "atr": None, "timeframe": "4H", "levels_timeframe": "4H",
+                "levels_by_timeframe": {}, "timeframe_alignment": {},
+                "base_confidence": 0,
+            }
+        else:
+            # B3: H4 podejmuje decyzję kierunkową wyłącznie na podstawie danych 4H.
+            # D1 i H1 nie wpływają na confidence decyzji 4H — oddzialywujaą tylko na readiness.
+            dec = make_decision(
+                data.get("4H"), tf4.get("renko") or {}, tf4.get("harmonics") or [],
+                tf4.get("candles") or [], timeframe="4H",
+            )
         if dec.get("levels_timeframe") == "1H" and decisions.get("1H"):
             hourly = decisions["1H"]
             for key in ("signal_status", "can_enter", "signal_origin", "signal_valid_until",
@@ -386,10 +431,12 @@ def analyze_symbol(symbol_key: str) -> dict:
         result["decision"] = dec["decision"]
         result["confidence"] = dec["confidence"]
         result["base_confidence"] = dec.get("base_confidence")
-        result["entry"] = dec["entry"]
-        result["stop"] = dec["stop"]
-        result["target"] = dec.get("target")
-        result["rr"] = dec.get("rr")
+        # Faza 1: poziomy entry/stop/target/rr publikowane wyłącznie po potwierdzonym
+        # wyzwalaczu 1H i walidacji ze stref S/R — nie z make_decision/_levels().
+        result["entry"] = None
+        result["stop"] = None
+        result["target"] = None
+        result["rr"] = None
         result["levels_source_timeframe"] = dec.get("levels_timeframe", "4H")
         result["price"] = dec["price"]
         result["pillars"] = dec.get("pillars", 0)
@@ -531,11 +578,15 @@ def analyze_symbol(symbol_key: str) -> dict:
             except Exception:
                 atr_1d = None
 
+        sr_zones_4h = tf4.get("sr_zones") or [] if tf4 else []
+        sr_zones_1d = (result["timeframes"].get("1D") or {}).get("sr_zones") or []
+        sr_zones_trigger = _merge_zones_4h_1d(sr_zones_4h, sr_zones_1d)
+
         trigger_confirmed_long, trigger_level_long = evaluate_trigger_1h(
-            df_1h, sr_zones_1d, atr_1d, "LONG"
+            df_1h, sr_zones_trigger, atr_1d, "LONG"
         )
         trigger_confirmed_short, trigger_level_short = evaluate_trigger_1h(
-            df_1h, sr_zones_1d, atr_1d, "SHORT"
+            df_1h, sr_zones_trigger, atr_1d, "SHORT"
         )
 
         # --- Etap 10B: Entry, SL, TP, RR osobno dla LONG i SHORT ---
@@ -560,6 +611,22 @@ def analyze_symbol(symbol_key: str) -> dict:
 
         rr_long, rr_long_note = calculate_rr("LONG", entry_long, stop_long, tp_long)
         rr_short, rr_short_note = calculate_rr("SHORT", entry_short, stop_short, tp_short)
+
+        # Faza 1: poziomy entry/stop/target/rr publikowane tylko po potwierdzonym
+        # triggerze 1H i walidacji ze stref S/R (nie z make_decision/_levels()).
+        chosen_direction = dec.get("decision")
+        if chosen_direction == "LONG" and trigger_confirmed_long and entry_long is not None and stop_long is not None and tp_long is not None:
+            result["entry"] = entry_long
+            result["stop"] = stop_long
+            result["target"] = tp_long
+            result["rr"] = rr_long
+            result["levels_source_timeframe"] = "1H trigger / 4H(+1D) S/R"
+        elif chosen_direction == "SHORT" and trigger_confirmed_short and entry_short is not None and stop_short is not None and tp_short is not None:
+            result["entry"] = entry_short
+            result["stop"] = stop_short
+            result["target"] = tp_short
+            result["rr"] = rr_short
+            result["levels_source_timeframe"] = "1H trigger / 4H(+1D) S/R"
 
         long_data = {
             "context_1d": {"bias": (decisions.get("1D") or {}).get("decision", "BRAK"),

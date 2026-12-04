@@ -1,4 +1,5 @@
 import os
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,12 +59,12 @@ class StatusMappingTests(unittest.TestCase):
 
 class LifecycleCreationTests(unittest.TestCase):
     def setUp(self):
-        if os.path.exists(STATE_PATH):
-            os.remove(STATE_PATH)
+        self.tmpdir = tempfile.mkdtemp()
+        self.state_path = Path(self.tmpdir) / "setup_state_test.json"
 
     def test_new_setup_aktywny(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         result = lifecycle.update(
             direction="LONG", readiness_pct=40, trigger_confirmed=False,
             blockers=[], invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
@@ -76,7 +77,7 @@ class LifecycleCreationTests(unittest.TestCase):
 
     def test_new_setup_potwierdzony(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         result = lifecycle.update(
             direction="LONG", readiness_pct=85, trigger_confirmed=True,
             blockers=[], invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
@@ -87,7 +88,7 @@ class LifecycleCreationTests(unittest.TestCase):
 
     def test_no_setup_below_30(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         result = lifecycle.update(
             direction="LONG", readiness_pct=20, trigger_confirmed=False,
             blockers=[], invalidation_level=None, entry=None, stop=None, target=None,
@@ -98,14 +99,14 @@ class LifecycleCreationTests(unittest.TestCase):
 
     def test_setup_id_unique_between_runs(self):
         df = make_df()
-        l1 = SetupLifecycle("test_symbol")
+        l1 = SetupLifecycle("test_symbol", state_path=self.state_path)
         r1 = l1.update(
             direction="LONG", readiness_pct=40, trigger_confirmed=False,
             blockers=[], invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
             df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
         )
         id1 = r1["setup_id"]
-        l2 = SetupLifecycle("test_symbol")
+        l2 = SetupLifecycle("test_symbol", state_path=self.state_path)
         r2 = l2.update(
             direction="LONG", readiness_pct=40, trigger_confirmed=False,
             blockers=[], invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
@@ -116,40 +117,40 @@ class LifecycleCreationTests(unittest.TestCase):
 
 class TransitionTests(unittest.TestCase):
     def setUp(self):
-        if os.path.exists(STATE_PATH):
-            os.remove(STATE_PATH)
+        self.tmpdir = tempfile.mkdtemp()
+        self.state_path = Path(self.tmpdir) / "setup_state_test.json"
 
     def test_aktywny_to_oczekujacy(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=40, trigger_confirmed=False)
         result = _base_update(lifecycle, readiness_pct=60, trigger_confirmed=False)
         self.assertEqual(result["status"], STATUS_OCZEKUJĄCY)
 
     def test_oczekujacy_to_potwierdzony(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=60, trigger_confirmed=False)
         result = _base_update(lifecycle, readiness_pct=85, trigger_confirmed=True)
         self.assertEqual(result["status"], STATUS_POTWIERDZONY)
 
     def test_aktywny_to_potwierdzony(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=40, trigger_confirmed=False)
         result = _base_update(lifecycle, readiness_pct=85, trigger_confirmed=True)
         self.assertEqual(result["status"], STATUS_POTWIERDZONY)
 
     def test_oczekujacy_to_aktywny(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=60, trigger_confirmed=False)
         result = _base_update(lifecycle, readiness_pct=40, trigger_confirmed=False)
         self.assertEqual(result["status"], STATUS_AKTYWNY)
 
     def test_invalidated_is_terminal(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=85, trigger_confirmed=True,
                           invalidation_level=90.0)
         # Symuluj zamkniÄ™cie poniĹĽej poziomu uniewaĹĽnienia dla LONG
@@ -163,7 +164,7 @@ class TransitionTests(unittest.TestCase):
 
     def test_no_recreate_same_setup(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=40, trigger_confirmed=False)
         id1 = lifecycle.state["setup_id"]
         # Ponownie ten sam stan â€” setup_id nie powinien siÄ™ zmieniÄ‡
@@ -173,12 +174,12 @@ class TransitionTests(unittest.TestCase):
 
 class BlockerTests(unittest.TestCase):
     def setUp(self):
-        if os.path.exists(STATE_PATH):
-            os.remove(STATE_PATH)
+        self.tmpdir = tempfile.mkdtemp()
+        self.state_path = Path(self.tmpdir) / "setup_state_test.json"
 
     def test_entry_blocked_no_trigger(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         result = lifecycle.update(
             direction="LONG", readiness_pct=85, trigger_confirmed=False,
             blockers=["Brak potwierdzonego wyzwalacza 1H"],
@@ -190,7 +191,7 @@ class BlockerTests(unittest.TestCase):
 
     def test_data_not_fresh_does_not_change_status(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=85, trigger_confirmed=True)
         status_before = lifecycle.state["status"]
         result = lifecycle.update(
@@ -204,12 +205,12 @@ class BlockerTests(unittest.TestCase):
 
 class StatePersistenceTests(unittest.TestCase):
     def setUp(self):
-        if os.path.exists(STATE_PATH):
-            os.remove(STATE_PATH)
+        self.tmpdir = tempfile.mkdtemp()
+        self.state_path = Path(self.tmpdir) / "setup_state_test.json"
 
     def test_state_has_required_fields(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=85, trigger_confirmed=True)
         state = lifecycle.get_state()
         required = [
@@ -223,7 +224,7 @@ class StatePersistenceTests(unittest.TestCase):
 
     def test_status_history_deterministic(self):
         df = make_df()
-        lifecycle = SetupLifecycle("test_symbol")
+        lifecycle = SetupLifecycle("test_symbol", state_path=self.state_path)
         _base_update(lifecycle, readiness_pct=40, trigger_confirmed=False)
         _base_update(lifecycle, readiness_pct=85, trigger_confirmed=True)
         history = lifecycle.state["status_history"]
@@ -381,6 +382,51 @@ class InstrumentIsolationTests(unittest.TestCase):
         self.assertEqual(result_w20["symbol"], "w20")
         self.assertEqual(result_us500["symbol"], "us500")
         self.assertNotEqual(result_w20["symbol"], result_us500["symbol"])
+
+
+
+
+class StatePathRequiredTests(unittest.TestCase):
+    """state_path jest wymagany - brak wartosci domyslnej STATE_PATH."""
+
+    def test_setup_lifecycle_requires_state_path(self):
+        with self.assertRaises(TypeError):
+            SetupLifecycle("test_symbol")  # type: ignore[call-arg]
+
+    def test_manage_lifecycle_no_domyslny_state_path(self):
+        # E4: manage_lifecycle nie przyjmuje STATE_PATH jako wartosci domyslnej;
+        # brak state_path oznacza sciezke per instrument (output/setup_state_<symbol>.json).
+        import inspect
+
+        sig = inspect.signature(manage_lifecycle)
+        default = sig.parameters["state_path"].default
+        self.assertIs(default, None)
+
+    def test_state_path_per_symbol_used(self):
+        tmpdir = tempfile.mkdtemp()
+        path_a = Path(tmpdir) / "setup_state_A.json"
+        path_b = Path(tmpdir) / "setup_state_B.json"
+        df = make_df()
+        la = SetupLifecycle("symbol_a", state_path=path_a)
+        lb = SetupLifecycle("symbol_b", state_path=path_b)
+        la.update(
+            direction="LONG", readiness_pct=40, trigger_confirmed=False,
+            blockers=[], invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+        )
+        lb.update(
+            direction="SHORT", readiness_pct=40, trigger_confirmed=False,
+            blockers=[], invalidation_level=90.0, entry=100.0, stop=95.0, target=110.0,
+            df_4h=df, current_bar_index=len(df) - 1, data_fresh=True,
+        )
+        self.assertTrue(path_a.exists())
+        self.assertTrue(path_b.exists())
+        state_a = json.loads(path_a.read_text(encoding="utf-8"))
+        state_b = json.loads(path_b.read_text(encoding="utf-8"))
+        self.assertEqual(state_a["symbol"], "symbol_a")
+        self.assertEqual(state_b["symbol"], "symbol_b")
+        self.assertEqual(state_a["direction"], "LONG")
+        self.assertEqual(state_b["direction"], "SHORT")
 
 
 if __name__ == "__main__":

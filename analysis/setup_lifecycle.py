@@ -100,7 +100,7 @@ def _count_session_bars(df, from_index: int, to_index: int, timeframe: str) -> i
 class SetupLifecycle:
     """Zarządza cyklem życia setupu między uruchomieniami silnika."""
 
-    def __init__(self, symbol: str, state_path: Path = STATE_PATH):
+    def __init__(self, symbol: str, state_path: Path):
         self.symbol = symbol
         self.state_path = state_path
         self.state: dict[str, Any] = self._load_state()

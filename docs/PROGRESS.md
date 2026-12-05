@@ -2375,3 +2375,55 @@ copper 4H: 2026-11-04 00:00 | 6.271 | LOW · 2026-11-04 08:00 | 6.474 | HIGH · 
 - Zmienione: `analysis/trend.py` (+analyze_trend_robust), `.gitignore` (+scripts/diag/), `docs/PROGRESS.md` (ten wpis)
 - scripts/diag/ w exclude — nie commita się diagnostyka lokalna.
 
+
+## 2026-12-05 — Faza 2g: Niezmienniki ZigZag, UNSTABLE, bramka jakości, replay trendów
+
+### Zakres zmian
+
+**1. Niezmienniki ZigZag (1a-1b)**
+- a) Wypisano ostatnie 10 pivotów z datami dla eurusd 1D @3.0 (kończy się HIGH 1.1712 @2026-08-21) i copper 1D @2.0 (kończy się LOW 5.3050 @2026-11-25). Pivoty są naprzemienne i poprawne.
+- b) `tests/test_zigzag_invariants.py` — 88 testów (11 symboli × 1D/4H × progi 1.5/2.0/3.0/4.0): pivoty ściśle naprzemienne H/L, każdy HIGH > poprzedni LOW i każdy LOW < poprzedni HIGH (kierunkowo), wszystkie pivoty confirmed=True, brak niepotwierdzonego odcinka na liście. Wszystkie 88 przechodzi.
+- Wniosek: raport 2f zawierał błędne dane ("LOW 1.1354 · HIGH 1.1271" — HIGH niższy niż LOW; "HIGH 6.64 · LOW 6.36" — nie najnowsze pivoty). To błąd raportowania, nie ZigZag. ZigZag działa poprawnie.
+
+**2. ROBUST — UNSTABLE zamiast RANGE (2)**
+- `analysis/trend.py`: `analyze_trend_robust` zwraca `trend='UNSTABLE'`, `unstable=True` gdy progi się nie zgadzają (zamiast 'RANGE'). Kierunek z niestabilnego 1D lub 4H = BRAK (także przez regułę "1D RANGE + 4H").
+- `direction_v2` traktuje UNSTABLE/UNKNOWN jako BRAK.
+- `tests/test_trend_robust.py` zaktualizowane (UNSTABLE zamiast RANGE).
+
+**3. Bramka jakości danych w direction_v2 (3)**
+- `config.py`: TREND_MIN_BARS_1D=250, TREND_MIN_BARS_4H=300, TREND_MAX_AGE_DAYS_1D=2, TREND_MAX_AGE_HOURS_4H=12 (liczone względem ostatniego dnia sesji, tolerując weekend).
+- `analysis/trend.py`: `analyze_trend` z parametrami min_bars, max_age_hours, reference_time; data_ok=False + reason po polsku ("za mało danych 1D/4H", "nieaktualne dane").
+- `analysis/analyzer.py` i `scripts/offline_run.py`: przekazują parametry bramki.
+- `tests/test_data_quality_gate.py` — 5 testów: w20 (120 świec 1D < 250 → BRAK "za mało danych 1D"), eurpln (ostatnia 1D 2026-12-02, wiek 3d > 2d → BRAK "nieaktualne dane"), oraz przypadki 4H i poprawne dane.
+
+**4. Replay wariantów trendu (4)**
+- `scripts/replay_trend.py` (nowy): warianty A (zigzag 2.0), B (+use_break_override), C (robust UNSTABLE→BRAK), D (EMA 50/200).
+- Część I: 1D samodzielnie (cała historia ~2 lata, 11 symboli). Część II: 1D+4H wg direction_v2 (okres 4H, ok. 100-120 dni).
+- Metryki: pokrycie, zmiany kierunku na 100 dni, H5/H10 trafność i średni zwrot w jednostkach ATR(14), stopa bazowa (dni wzrostowe bez kierunku).
+- Brak zapisu do output/, brak sieci, brak lookahead (dla dnia t widzi tylko świece ≤ t).
+- Raport zaznacza: próbka krótka, charakter orientacyjny.
+
+### Zmienione pliki
+- `config.py` — nowe parametry bramki jakości
+- `analysis/trend.py` — bramka jakości, UNSTABLE, direction_v2 z UNSTABLE
+- `analysis/analyzer.py` — przekazuje parametry bramki do analyze_trend
+- `scripts/offline_run.py` — bramka jakości w trybie fast
+- `tests/test_trend.py` — zaktualizowane (max_age_hours=None dla testów syntetycznych)
+- `tests/test_trend_robust.py` — zaktualizowane (UNSTABLE)
+- `tests/test_zigzag_invariants.py` — nowy (88 testów)
+- `tests/test_data_quality_gate.py` — nowy (5 testów)
+- `scripts/replay_trend.py` — nowy
+- `docs/PROGRESS.md` — ten wpis
+
+### Wyniki testów
+- test_trend.py: 26 passed
+- test_trend_robust.py: 6 passed
+- test_zigzag_invariants.py: 88 passed
+- test_data_quality_gate.py: 5 passed
+- Pełny pytest: 59 failed, 874 passed — zbiór niepowodzeń identyczny z baseline main (pre-existing: pandas freq "H", harmonics, setup_lifecycle, mtf, timeframes), brak nowych regresji
+- Opublikowany `decision` niezmieniony (tryb SHADOW)
+
+### Nie zmieniono
+- `frontend/index.html`, `app.py`, `analysis/` (poza trend.py/analyzer.py), `data/`, `run_daily.py`, `.github/workflows/`, `output/*.json`
+
+

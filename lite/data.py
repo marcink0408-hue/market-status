@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from lite.config import SNAPSHOT_TFS  # noqa: E402
+from lite.config import ATR_PERIOD, SNAPSHOT_TFS  # noqa: E402
+from lite.trend import atr as _atr_series  # noqa: E402
 
 COLUMNS = ["open", "high", "low", "close"]
 TF_MAP_LIVE = {"1H": "1H", "4H": "4H", "1D": "Daily"}
@@ -44,7 +45,49 @@ def _clean_frame(df: pd.DataFrame) -> pd.DataFrame:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df = df.dropna(subset=COLUMNS)
     df = df[~df.index.duplicated(keep="last")].sort_index()
+    df = _fix_ohlc_violations(df)
     return df[COLUMNS]
+
+
+def _fix_ohlc_violations(df: pd.DataFrame) -> pd.DataFrame:
+    """Naprawia lub usuwa wiersze z naruszeniem OHLC (high>=max(open,close), low<=min(open,close)).
+
+    Regula (identyczna dla snapshotu, replayu i trybu --live):
+      - naruszenie <= 0.1 * ATR(14) danego dnia -> naprawa:
+        high = max(high, open, close), low = min(low, open, close)
+      - naruszenie > 0.1 * ATR(14) (lub ATR nieobliczalne) -> wiersz usuwany
+    Liczniki zapisuje w df.attrs['ohlc_fixed_rows'] / ['ohlc_removed_rows'].
+    """
+    df = df.copy()
+    df.attrs["ohlc_fixed_rows"] = 0
+    df.attrs["ohlc_removed_rows"] = 0
+    if df is None or df.empty:
+        return df
+
+    high_need = df[["open", "close"]].max(axis=1)
+    low_need = df[["open", "close"]].min(axis=1)
+    viol = (high_need - df["high"]).clip(lower=0.0) + (df["low"] - low_need).clip(lower=0.0)
+    mask = viol > 0.0
+    if not mask.any():
+        return df
+
+    atr_s = _atr_series(df, ATR_PERIOD).reindex(df.index)
+    ratio = viol / atr_s  # NaN gdzie atr == 0 lub NaN
+    fix_mask = mask & (ratio <= 0.10)
+    bad_mask = mask & ((ratio > 0.10) | ratio.isna())
+
+    fixed = int(fix_mask.sum())
+    removed = int(bad_mask.sum())
+
+    if fixed:
+        df.loc[fix_mask, "high"] = df.loc[fix_mask, ["high", "open", "close"]].max(axis=1)
+        df.loc[fix_mask, "low"] = df.loc[fix_mask, ["low", "open", "close"]].min(axis=1)
+    if removed:
+        df = df.drop(index=df.index[bad_mask])
+
+    df.attrs["ohlc_fixed_rows"] = fixed
+    df.attrs["ohlc_removed_rows"] = removed
+    return df
 
 
 def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
@@ -88,6 +131,7 @@ def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
     df.index.name = "datetime"
     df = df[~df.index.duplicated(keep="last")].sort_index()
     df = df.dropna(subset=COLUMNS)
+    df = _fix_ohlc_violations(df)
     return df[COLUMNS]
 
 

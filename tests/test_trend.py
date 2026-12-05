@@ -6,10 +6,15 @@ import pandas as pd
 import pytest
 
 from analysis.trend import analyze_trend, direction_v2, detect_pivots_zigzag
+from config import TREND_MIN_BARS
 
 # Domyślny próg z config.py (TREND_ZIGZAG_ATR = 2.0). Testy syntetyczne są
 # skaliowane tak, by odwrócenia zamknięcia wyraźnie przewyższały 2 × ATR(14).
 ZZ_MULT = 2.0
+
+# Testy syntetyczne używają krótkich serii — min_bars=TREND_MIN_BARS (50)
+# omija bramkę jakości (300/250), która dotyczy tylko danych rynkowych.
+MIN_BARS_TEST = TREND_MIN_BARS
 
 
 def _make_df(closes, high_wick=0.5, low_wick=0.5, start="2024-01-01", freq="h"):
@@ -74,7 +79,7 @@ def _make_range_closes(n_cycles=10):
 def test_analyze_trend_pure_uptrend():
     closes = _make_uptrend_closes(10)
     df = _make_df(closes)
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["trend"] == "UP", f"Oczekiwano UP, otrzymano {res['trend']} ({res['reason']})"
     assert res["data_ok"] is True
     assert res["pivot_count"] >= 4
@@ -83,7 +88,7 @@ def test_analyze_trend_pure_uptrend():
 def test_analyze_trend_pure_downtrend():
     closes = _make_downtrend_closes(10)
     df = _make_df(closes)
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["trend"] == "DOWN", f"Oczekiwano DOWN, otrzymano {res['trend']} ({res['reason']})"
     assert res["data_ok"] is True
     assert res["pivot_count"] >= 4
@@ -92,13 +97,13 @@ def test_analyze_trend_pure_downtrend():
 def test_analyze_trend_range():
     closes = _make_range_closes(10)
     df = _make_df(closes)
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["trend"] in ("RANGE", "UNKNOWN"), f"Oczekiwano RANGE/UNKNOWN, otrzymano {res['trend']} ({res['reason']})"
 
 
 def test_analyze_trend_insufficient_data():
     df = _make_df([100, 101, 102, 103, 104])
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["trend"] == "UNKNOWN"
     assert res["data_ok"] is False
 
@@ -106,7 +111,7 @@ def test_analyze_trend_insufficient_data():
 def test_analyze_trend_ema_values():
     closes = list(range(250, 0, -1))
     df = _make_df(closes)
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["ema50"] is not None
 
 
@@ -114,7 +119,7 @@ def test_analyze_trend_bos_up():
     closes = _make_uptrend_closes(8)
     closes.append(closes[-1] + 30)  # zamknięcie wybija ponad ostatni pivot HIGH
     df = _make_df(closes)
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["trend"] == "UP"
     assert res["bos"] is True
 
@@ -123,7 +128,7 @@ def test_analyze_trend_bos_down():
     closes = _make_downtrend_closes(8)
     closes.append(closes[-1] - 30)  # zamknięcie wybija poniżej ostatniego pivotu LOW
     df = _make_df(closes)
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["trend"] == "DOWN"
     assert res["bos"] is True
 
@@ -140,7 +145,7 @@ def test_analyze_trend_wick_knot_does_not_flip_to_down():
     highs[50] = closes[50] + 1000.0  # gigantyczny knot górny (knot)
     df = _make_df(closes, high_wick=0.5)
     df["high"] = highs
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["trend"] != "DOWN", f"Knot nie może stworzyć trendu DOWN: {res['trend']}"
 
 
@@ -148,7 +153,7 @@ def test_analyze_trend_swing_noise_filter():
     """Szum mniejszy niż próg 2 × ATR(14) nie tworzy trendu."""
     closes = [100.0 + (i % 3) * 0.01 for i in range(200)]
     df = _make_df(closes)
-    res = analyze_trend(df, "TEST", "4H")
+    res = analyze_trend(df, "TEST", "4H", max_age_hours=None)
     assert res["trend"] in ("RANGE", "UNKNOWN"), f"Szum nie powinien tworzyć trendu: {res['trend']}"
     assert res["pivot_count"] == 0
 
@@ -166,9 +171,9 @@ def _series_equal_up_to(a, b, n):
 def test_no_lookahead_trend_stable_after_extension():
     closes = _make_uptrend_closes(16)
     df_full = _make_df(closes)
-    res_full = analyze_trend(df_full, "TEST", "4H")
+    res_full = analyze_trend(df_full, "TEST", "4H", max_age_hours=None)
     df_cut = _make_df(closes[:-40])
-    res_cut = analyze_trend(df_cut, "TEST", "4H")
+    res_cut = analyze_trend(df_cut, "TEST", "4H", max_age_hours=None)
     # Stałe potwierdzone pivoty nie zmieniają się po dopisaniu nowych danych.
     n_cut = len(res_cut["pivots"])
     assert n_cut > 0
@@ -182,8 +187,8 @@ def test_no_lookahead_cut_at_pivot_boundary():
     cut_at = 80
     df_full = _make_df(closes)
     df_cut = _make_df(closes[:cut_at])
-    res_full = analyze_trend(df_full, "TEST", "4H")
-    res_cut = analyze_trend(df_cut, "TEST", "4H")
+    res_full = analyze_trend(df_full, "TEST", "4H", max_age_hours=None)
+    res_cut = analyze_trend(df_cut, "TEST", "4H", max_age_hours=None)
     n_cut = len(res_cut["pivots"])
     assert n_cut > 0
     assert _series_equal_up_to(res_full["pivots"], res_cut["pivots"], n_cut)
@@ -195,15 +200,15 @@ def test_no_lookahead_1d_4h_direction_stable():
     df_full_1d = _make_df(closes)
     df_full_4h = _make_df(closes)
     dir_full = direction_v2(
-        analyze_trend(df_full_1d, "TEST", "1D")["trend"],
-        analyze_trend(df_full_4h, "TEST", "4H")["trend"],
+        analyze_trend(df_full_1d, "TEST", "1D", max_age_hours=None)["trend"],
+        analyze_trend(df_full_4h, "TEST", "4H", max_age_hours=None)["trend"],
         True, True,
     )
     df_cut_1d = _make_df(closes[:-40])
     df_cut_4h = _make_df(closes[:-40])
     dir_cut = direction_v2(
-        analyze_trend(df_cut_1d, "TEST", "1D")["trend"],
-        analyze_trend(df_cut_4h, "TEST", "4H")["trend"],
+        analyze_trend(df_cut_1d, "TEST", "1D", max_age_hours=None)["trend"],
+        analyze_trend(df_cut_4h, "TEST", "4H", max_age_hours=None)["trend"],
         True, True,
     )
     assert dir_cut[0] == dir_full[0], f"Obcięte: {dir_cut}, Pełne: {dir_full}"
@@ -218,9 +223,9 @@ def test_no_lookahead_1d_4h_direction_stable():
 def test_zigzag_higher_threshold_fewer_pivots():
     closes = _make_uptrend_closes(12)
     df = _make_df(closes)
-    p_low = analyze_trend(df, "TEST", "4H", zz_atr_mult=1.0)["pivot_count"]
-    p_base = analyze_trend(df, "TEST", "4H", zz_atr_mult=ZZ_MULT)["pivot_count"]
-    p_high = analyze_trend(df, "TEST", "4H", zz_atr_mult=4.0)["pivot_count"]
+    p_low = analyze_trend(df, "TEST", "4H", zz_atr_mult=1.0, max_age_hours=None)["pivot_count"]
+    p_base = analyze_trend(df, "TEST", "4H", zz_atr_mult=ZZ_MULT, max_age_hours=None)["pivot_count"]
+    p_high = analyze_trend(df, "TEST", "4H", zz_atr_mult=4.0, max_age_hours=None)["pivot_count"]
     assert p_high <= p_base <= p_low, f"1.0:{p_low} 2.0:{p_base} 4.0:{p_high}"
 
 
@@ -230,7 +235,7 @@ def test_zigzag_trend_stable_below_threshold_noise():
     # dodajemy szum ±0.5 do zamknięć (mniejszy niż próg ~5)
     noisy = [c + (0.5 if i % 2 else -0.5) for i, c in enumerate(closes)]
     df = _make_df(noisy)
-    trends = {analyze_trend(df, "TEST", "4H", zz_atr_mult=m)["trend"] for m in (1.5, 2.0, 3.0)}
+    trends = {analyze_trend(df, "TEST", "4H", zz_atr_mult=m, max_age_hours=None)["trend"] for m in (1.5, 2.0, 3.0)}
     # Szum mniejszy niż próg nie może stworzyć fałszywego kierunku (przy 3.0
     # może paść do UNKNOWN — konserwatyzm, nie błąd).
     assert trends <= {"UP", "UNKNOWN"} and "UP" in trends, trends
@@ -244,7 +249,7 @@ def test_zigzag_trend_stable_below_threshold_noise():
 def test_old_swing_path_still_works():
     closes = _make_uptrend_closes(8)
     df = _make_df(closes)
-    res = analyze_trend(df, "TEST", "4H", use_zigzag=False)
+    res = analyze_trend(df, "TEST", "4H", use_zigzag=False, max_age_hours=None)
     assert res["trend"] in ("UP", "RANGE", "UNKNOWN")
     assert res["swing_count"] == res["pivot_count"]
     assert res["pivots"]

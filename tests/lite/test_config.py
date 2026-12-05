@@ -21,13 +21,17 @@ from lite.config import (
 ACTIVE = {"us500", "uk100", "eurusd", "usdjpy", "gold"}
 
 
-def test_symbols_5_active():
-    assert set(SYMBOLS) == ACTIVE
-    assert len(SYMBOLS) == 5
+def test_symbols_all_deferred_after_quality_site():
+    """Po sito jakosci danych (2026-12-05) wszystkie 5 instrumentow odrzucone -> SYMBOLS puste, bez zamiennika."""
+    assert set(SYMBOLS) == set()
+    assert len(SYMBOLS) == 0
 
 
 def test_deferred_reasons():
-    assert set(DEFERRED) == {"w20", "eu50", "silver", "copper", "usdpln", "eurpln"}
+    assert set(DEFERRED) == {
+        "w20", "eu50", "silver", "copper", "usdpln", "eurpln",
+        "us500", "uk100", "eurusd", "usdjpy", "gold",
+    }
     assert DEFERRED and all(isinstance(v, str) and v for v in DEFERRED.values())
 
 

@@ -104,8 +104,11 @@ CLASSIC_OUTPUT_FILE = "classic_patterns.json"
 CLASSIC_SCHEMA_VERSION = 2
 
 # --- Parametry trendu (Faza 2, specyfikacja F3-LITE pkt 2-3) ---
-# Minimalna wielkość swingu w wielokrotnościach ATR (filtr szumu).
+# Minimalna wielkość swingu w wielokrotnościach ATR (filtr szumu, stary detektor).
 TREND_MIN_SWING_ATR = 0.5
+# Próg odwrócenia detektora pivotów ZigZag w wielokrotnościach ATR(14).
+# Pivot jest potwierdzony dopiero po odwróceniu ceny o TREND_ZIGZAG_ATR × ATR(14).
+TREND_ZIGZAG_ATR = 2.0
 # Minimalna liczba świec danego interwału do oceny trendu.
 TREND_MIN_BARS = 50
 

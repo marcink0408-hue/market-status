@@ -1,5 +1,7 @@
-# analysis/trend.py — kierunek trendu (Faza 2, specyfikacja F3-LITE pkt 2-3).
-# Jedyny źródło kierunku w F3-LITE. Nie zmienia opublikowanego `decision` (tryb SHADOW).
+# analysis/trend.py — kierunek trendu (Faza 2c, specyfikacja F3-LITE pkt 2-3).
+# Detekcja pivotów ZigZag bez lookahead (domyślnie). Stary detektor swingów
+# (detect_swings + filtr TREND_MIN_SWING_ATR) zachowany jako opcja use_zigzag=False.
+# Nie zmienia opublikowanego `decision` (tryb SHADOW — decision nadal z make_decision).
 from __future__ import annotations
 
 from typing import Any
@@ -7,10 +9,11 @@ from typing import Any
 import pandas as pd
 
 from analysis.sr_zones import detect_swings
-from config import TREND_MIN_BARS, TREND_MIN_SWING_ATR
+from config import TREND_MIN_BARS, TREND_MIN_SWING_ATR, TREND_ZIGZAG_ATR
 
 EMA_FAST = 50
 EMA_SLOW = 200
+ZIGZAG_ATR_PERIOD = 14
 
 
 def _atr(df: pd.DataFrame, period: int = 14) -> float | None:
@@ -26,6 +29,17 @@ def _atr(df: pd.DataFrame, period: int = 14) -> float | None:
     return float(val) if not pd.isna(val) else None
 
 
+def _atr_series(df: pd.DataFrame, period: int = ZIGZAG_ATR_PERIOD) -> pd.Series:
+    """Seria ATR(period) po jednej wartości na świecę (używana jako próg ZigZag)."""
+    high, low, close = df["high"], df["low"], df["close"]
+    tr = pd.concat([
+        high - low,
+        (high - close.shift()).abs(),
+        (low - close.shift()).abs(),
+    ], axis=1).max(axis=1)
+    return tr.rolling(period).mean()
+
+
 def _ema(close: pd.Series, span: int) -> float | None:
     if close is None or len(close) < span:
         return None
@@ -33,16 +47,124 @@ def _ema(close: pd.Series, span: int) -> float | None:
     return float(val) if not pd.isna(val) else None
 
 
+def detect_pivots_zigzag(
+    df: pd.DataFrame,
+    zz_atr_mult: float = TREND_ZIGZAG_ATR,
+    atr_period: int = ZIGZAG_ATR_PERIOD,
+) -> list[dict]:
+    """Pivoty ZigZag bez lookahead.
+
+    Ekstremum staje się pivotem (potwierdzonym) dopiero po odwróceniu ceny o
+    `zz_atr_mult × ATR(14)` względem tego ekstremum. Ostatni, niepotwierdzony
+    odcinek nie jest pivotem. Zwraca listę pivotów posortowanych po czasie:
+    {type, price, time, bar_index, confirmed}.
+    """
+    n = len(df)
+    pivots: list[dict] = []
+    if n < 2:
+        return pivots
+
+    atr = _atr_series(df, atr_period)
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    times = df.index
+
+    start = atr_period
+    if start >= n:
+        return pivots
+
+    # Kierunek początkowej nogi z pierwszej zmiany ceny zamknięcia względem
+    # ceny sprzed początku skanu (brak lookahead — tylko dane do bar j).
+    ref = close[start - 1]
+    i = start
+    while i < n and close[i] == ref:
+        i += 1
+    if i >= n:
+        return pivots
+    if close[i] > ref:
+        leg_type = "HIGH"
+        leg_ext_price = high[i]
+        leg_ext_idx = i
+    else:
+        leg_type = "LOW"
+        leg_ext_price = low[i]
+        leg_ext_idx = i
+
+    for j in range(i + 1, n):
+        thr = atr.iloc[j]
+        if pd.isna(thr) or thr <= 0:
+            thr = 0.0
+        thr *= zz_atr_mult
+        if leg_type == "HIGH":
+            if high[j] > leg_ext_price:
+                leg_ext_price = high[j]
+                leg_ext_idx = j
+            elif close[j] < leg_ext_price - thr:
+                # Odwrócenie w dół potwierdzone — ekstremum to pivot HIGH.
+                pivots.append({
+                    "type": "HIGH",
+                    "price": float(leg_ext_price),
+                    "time": str(times[leg_ext_idx]),
+                    "bar_index": int(leg_ext_idx),
+                    "confirmed": True,
+                })
+                leg_type = "LOW"
+                leg_ext_price = low[j]
+                leg_ext_idx = j
+        else:  # leg_type == "LOW"
+            if low[j] < leg_ext_price:
+                leg_ext_price = low[j]
+                leg_ext_idx = j
+            elif close[j] > leg_ext_price + thr:
+                # Odwrócenie w górę potwierdzone — ekstremum to pivot LOW.
+                pivots.append({
+                    "type": "LOW",
+                    "price": float(leg_ext_price),
+                    "time": str(times[leg_ext_idx]),
+                    "bar_index": int(leg_ext_idx),
+                    "confirmed": True,
+                })
+                leg_type = "HIGH"
+                leg_ext_price = high[j]
+                leg_ext_idx = j
+    # Ostatni, niepotwierdzony odcinek nie jest pivotem (brak lookahead).
+    return pivots
+
+
+def _trend_from_pivots(highs: list[float], lows: list[float], timeframe: str) -> tuple[str, str]:
+    """HH/HL → UP, LH/LL → DOWN, w przeciwnym razie RANGE/UNKNOWN."""
+    if len(highs) >= 2 and len(lows) >= 2:
+        h1, h2 = highs[-2], highs[-1]
+        l1, l2 = lows[-2], lows[-1]
+        hh = h2 > h1
+        hl = l2 > l1
+        lh = h2 < h1
+        ll = l2 < l1
+        if hh and hl:
+            return "UP", "Wyższe szczyty i wyższe dołki"
+        if lh and ll:
+            return "DOWN", "Niższe szczyty i niższe dołki"
+        return "RANGE", "Brak jasnej sekwencji HH/HL lub LH/LL"
+    return "UNKNOWN", f"Za mało pivotów {timeframe} (H={len(highs)}, L={len(lows)})"
+
+
 def analyze_trend(
     df: pd.DataFrame | None,
     symbol: str,
     timeframe: str,
     atr: float | None = None,
+    use_zigzag: bool = True,
+    zz_atr_mult: float | None = None,
 ) -> dict[str, Any]:
-    """Ocenia trend dla jednego interwału na potwierdzonych swingach (brak lookahead).
+    """Ocenia trend dla jednego interwału (brak lookahead).
+
+    Domyślnie używa pivotów ZigZag (detect_pivots_zigzag, próg
+    TREND_ZIGZAG_ATR × ATR(14)). Przy use_zigzag=False używa starego detektora
+    swingów (detect_swings + filtr TREND_MIN_SWING_ATR) do porównań.
 
     Zwraca dict: trend, data_ok, last_swing_high, last_swing_low, bos,
-    swing_count, ema50, ema200, reason, timeframe, symbol.
+    swing_count/pivot_count, pivots, ema50, ema200, reason, timeframe, symbol.
     """
     result: dict[str, Any] = {
         "symbol": symbol,
@@ -53,6 +175,8 @@ def analyze_trend(
         "last_swing_low": None,
         "bos": False,
         "swing_count": 0,
+        "pivot_count": 0,
+        "pivots": [],
         "ema50": None,
         "ema200": None,
         "reason": "",
@@ -68,68 +192,63 @@ def analyze_trend(
     result["ema50"] = _ema(close, EMA_FAST)
     result["ema200"] = _ema(close, EMA_SLOW) if len(df) >= EMA_SLOW else None
 
-    atr_value = atr if atr is not None else _atr(df)
-    min_swing = TREND_MIN_SWING_ATR * atr_value if (atr_value and atr_value > 0) else 0.0
-
-    swings = detect_swings(df, timeframe, symbol)  # potwierdzone, posortowane po czasie
-    # Filtr szumu: pomiń swingi mniejsze niż próg (różnica do poprzedniego swing opposing).
-    significant: list[dict] = []
-    for s in swings:
-        if min_swing > 0 and significant:
-            opp = [x for x in significant if x["type"] != s["type"]]
-            if opp:
-                last_opp = opp[-1]
-                if abs(s["price"] - last_opp["price"]) < min_swing:
-                    continue  # szum
-        significant.append(s)
-
-    highs = [s for s in significant if s["type"] == "HIGH"]
-    lows = [s for s in significant if s["type"] == "LOW"]
-    result["swing_count"] = len(significant)
-
     last_close = float(close.iloc[-1])
     trend = "UNKNOWN"
     reason = ""
 
-    # Deduplicate swing levels: kolejne swingi tego samego typu w tej samej cenie
-    # reprezentują jeden poziom. Porównujemy ostatnie dwa DYSTYNKTNE poziomy.
-    def _distinct_levels(swings_list: list[dict]) -> list[float]:
-        levels: list[float] = []
-        for s in swings_list:
-            p = s["price"]
-            if not levels or abs(p - levels[-1]) > 1e-9:
-                levels.append(p)
-        return levels
-
-    high_levels = _distinct_levels(highs)
-    low_levels = _distinct_levels(lows)
-
-    if len(high_levels) >= 2 and len(low_levels) >= 2:
-        h1, h2 = high_levels[-2], high_levels[-1]
-        l1, l2 = low_levels[-2], low_levels[-1]
-        hh = h2 > h1
-        hl = l2 > l1
-        lh = h2 < h1
-        ll = l2 < l1
-        if hh and hl:
-            trend = "UP"
-            reason = "Wyższe szczyty i wyższe dołki"
-        elif lh and ll:
-            trend = "DOWN"
-            reason = "Niższe szczyty i niższe dołki"
-        else:
-            trend = "RANGE"
-            reason = "Brak jasnej sekwencji HH/HL lub LH/LL"
+    if use_zigzag:
+        # Nowa ścieżka: pivoty ZigZag bez lookahead.
+        zz_mult = TREND_ZIGZAG_ATR if zz_atr_mult is None else zz_atr_mult
+        pivots = detect_pivots_zigzag(df, zz_mult)
+        result["pivots"] = pivots
+        result["pivot_count"] = len(pivots)
+        result["swing_count"] = len(pivots)
+        highs = [p["price"] for p in pivots if p["type"] == "HIGH"]
+        lows = [p["price"] for p in pivots if p["type"] == "LOW"]
+        trend, reason = _trend_from_pivots(highs, lows, timeframe)
+        result["last_swing_high"] = highs[-1] if highs else None
+        result["last_swing_low"] = lows[-1] if lows else None
     else:
-        trend = "UNKNOWN"
-        reason = f"Za mało swingów {timeframe} (H={len(high_levels)}, L={len(low_levels)})"
+        # Stara ścieżka: detect_swings + filtr szumu TREND_MIN_SWING_ATR
+        # (zachowana do porównań, nie zmieniana).
+        atr_value = atr if atr is not None else _atr(df)
+        min_swing = TREND_MIN_SWING_ATR * atr_value if (atr_value and atr_value > 0) else 0.0
+
+        swings = detect_swings(df, timeframe, symbol)  # potwierdzone, posortowane po czasie
+        significant: list[dict] = []
+        for s in swings:
+            if min_swing > 0 and significant:
+                opp = [x for x in significant if x["type"] != s["type"]]
+                if opp:
+                    last_opp = opp[-1]
+                    if abs(s["price"] - last_opp["price"]) < min_swing:
+                        continue  # szum
+            significant.append(s)
+
+        highs = [s for s in significant if s["type"] == "HIGH"]
+        lows = [s for s in significant if s["type"] == "LOW"]
+        result["swing_count"] = len(significant)
+        result["pivot_count"] = len(significant)
+        result["pivots"] = significant
+
+        def _distinct_levels(swings_list: list[dict]) -> list[float]:
+            levels: list[float] = []
+            for s in swings_list:
+                p = s["price"]
+                if not levels or abs(p - levels[-1]) > 1e-9:
+                    levels.append(p)
+            return levels
+
+        high_levels = _distinct_levels(highs)
+        low_levels = _distinct_levels(lows)
+        trend, reason = _trend_from_pivots(high_levels, low_levels, timeframe)
+        result["last_swing_high"] = high_levels[-1] if high_levels else None
+        result["last_swing_low"] = low_levels[-1] if low_levels else None
 
     result["trend"] = trend
     result["data_ok"] = trend != "UNKNOWN"
-    result["last_swing_high"] = high_levels[-1] if high_levels else None
-    result["last_swing_low"] = low_levels[-1] if low_levels else None
 
-    # BOS = zamknięcie (nie knot) poza ostatnim potwierdzonym swingiem w kierunku trendu.
+    # BOS = zamknięcie (nie knot) poza ostatnim potwierdzonym pivotem/swingiem w kierunku trendu.
     bos = False
     if trend == "UP" and result["last_swing_high"] is not None:
         bos = last_close > result["last_swing_high"]

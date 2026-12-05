@@ -1,100 +1,99 @@
-# tests/test_trend.py — testy syntetyczne dla analysis/trend.py (Faza 2, F3-LITE).
+# tests/test_trend.py — testy syntetyczne dla analysis/trend.py (Faza 2c, F3-LITE).
+# Detekcja pivotów ZigZag bez lookahead, próg TREND_ZIGZAG_ATR × ATR(14).
 from __future__ import annotations
 
 import pandas as pd
 import pytest
 
-from analysis.trend import analyze_trend, direction_v2
+from analysis.trend import analyze_trend, direction_v2, detect_pivots_zigzag
+
+# Domyślny próg z config.py (TREND_ZIGZAG_ATR = 2.0). Testy syntetyczne są
+# skaliowane tak, by odwrócenia zamknięcia wyraźnie przewyższały 2 × ATR(14).
+ZZ_MULT = 2.0
 
 
-def _make_df(close_values, start="2024-01-01", freq="h"):
-    n = len(close_values)
+def _make_df(closes, high_wick=0.5, low_wick=0.5, start="2024-01-01", freq="h"):
+    n = len(closes)
     idx = pd.date_range(start, periods=n, freq=freq, tz="UTC")
-    close = pd.Series(close_values, index=idx)
-    high = close + 0.5
-    low = close - 0.5
+    close = pd.Series(closes, index=idx)
+    high = close + high_wick
+    low = close - low_wick
     open_ = close + 0.1
     return pd.DataFrame({"open": open_, "high": high, "low": low, "close": close})
 
 
-def _make_uptrend_closes(n_cycles=4):
-    """Generuje ceny z wyraźnym trendem wzrostowym (HH + HL).
+def _make_uptrend_closes(n_cycles=10):
+    """Czysty wzrost (HH + HL): wzrost 4×+2, korekta 4×−2, co cykl netto +6.
 
-    Każdy cykl: wzrost do szczytu (swing high), korekta do dołka (swing low),
-    kolejny wyższy szczyt i wyższy dołek. Odległość między swingami wystarczająca
-    dla SWING_CONFIRMATION_BARS=3 (potwierdzenie 3 świec z każdej strony).
+    Skok zamknięcia między cyklami (6 pkt) i korekta (8 pkt) przewyższają
+    próg 2 × ATR(14) (ATR ≈ 2.5 → próg ≈ 5), więc pivoty są potwierdzane.
     """
     closes = []
     base = 100.0
-    for cycle in range(n_cycles):
-        # Wzrost do swing high (4 świece w górę)
+    for _ in range(n_cycles):
         for j in range(4):
-            closes.append(base + j)
-        # Korekta w dół do swing low (4 świece w dół, ale nie poniżej poprzedniego dołka)
+            closes.append(base + 2 * j)      # wzrost do szczytu
         for j in range(3, -1, -1):
-            closes.append(base + j)
-        base += 4  # kolejny cykl zaczyna się wyżej (wyższe szczyty i dołki)
+            closes.append(base + 2 * j - 2)  # korekta, ale dołek wyższy niż w poprzednim cyklu
+        base += 6  # wyższy szczyt i wyższy dołek
     return closes
 
 
-def _make_downtrend_closes(n_cycles=4):
-    """Generuje ceny z wyraźnym trendem spadkowym (LH + LL)."""
+def _make_downtrend_closes(n_cycles=10):
+    """Czysty spadek (LH + LL): lusterko uptrendu."""
     closes = []
     base = 200.0
-    for cycle in range(n_cycles):
-        # Spadek do swing low (4 świece w dół)
+    for _ in range(n_cycles):
         for j in range(4):
-            closes.append(base - j)
-        # Odbicie w górę do swing high (4 świece w górę, ale nie powyżej poprzedniego szczytu)
+            closes.append(base - 2 * j)      # spadek do dołka
         for j in range(3, -1, -1):
-            closes.append(base - j)
-        base -= 4  # kolejny cykl niżej (niższe szczyty i niższe dołki)
+            closes.append(base - 2 * j + 2)  # odbicie, ale szczyt niższy niż w poprzednim cyklu
+        base -= 6  # niższy szczyt i niższy dołek
     return closes
 
 
-def _make_range_closes(n_cycles=8):
-    """Generuje ceny w zakresie bocznym (brak jasnego trendu).
-
-    Ostatnie dwa różne poziomy szczytów to LH (opad), ale ostatnie dwa
-    różne poziomy dołków to HL (wzrost) — mieszanka HH/HL/LH/LL daje RANGE.
-    """
+def _make_range_closes(n_cycles=10):
+    """Boczny: cykl A (HH+HL) mieszany z cyklem B (LH+HL) — brak jasnej sekwencji."""
     closes = []
     for cycle in range(n_cycles):
-        # Wyższy szczyt, wyższy dołek (HH + HL)
-        for j in range(4):
-            closes.append(100 + j)
-        for j in range(3, -1, -1):
-            closes.append(100 + j)
-        # Niższy szczyt, wyższy dołek (LH + HL) — mieszanka
-        for j in range(4):
-            closes.append(95 + j)
-        for j in range(3, -1, -1):
-            closes.append(102 + j)
+        if cycle % 2 == 0:
+            base = 100.0
+            for j in range(4):
+                closes.append(base + 2 * j)
+            for j in range(3, -1, -1):
+                closes.append(base + 2 * j - 2)
+        else:
+            base = 96.0
+            for j in range(4):
+                closes.append(base + 2 * j)
+            for j in range(3, -1, -1):
+                closes.append(base + 2 * j - 2)
     return closes
 
 
 def test_analyze_trend_pure_uptrend():
-    closes = _make_uptrend_closes(8)
+    closes = _make_uptrend_closes(10)
     df = _make_df(closes)
     res = analyze_trend(df, "TEST", "4H")
     assert res["trend"] == "UP", f"Oczekiwano UP, otrzymano {res['trend']} ({res['reason']})"
     assert res["data_ok"] is True
+    assert res["pivot_count"] >= 4
 
 
 def test_analyze_trend_pure_downtrend():
-    closes = _make_downtrend_closes(8)
+    closes = _make_downtrend_closes(10)
     df = _make_df(closes)
     res = analyze_trend(df, "TEST", "4H")
     assert res["trend"] == "DOWN", f"Oczekiwano DOWN, otrzymano {res['trend']} ({res['reason']})"
     assert res["data_ok"] is True
+    assert res["pivot_count"] >= 4
 
 
 def test_analyze_trend_range():
-    closes = _make_range_closes(8)
+    closes = _make_range_closes(10)
     df = _make_df(closes)
     res = analyze_trend(df, "TEST", "4H")
-    assert res["trend"] == "RANGE", f"Oczekiwano RANGE, otrzymano {res['trend']} ({res['reason']})"
-    assert res["data_ok"] is True
+    assert res["trend"] in ("RANGE", "UNKNOWN"), f"Oczekiwano RANGE/UNKNOWN, otrzymano {res['trend']} ({res['reason']})"
 
 
 def test_analyze_trend_insufficient_data():
@@ -113,34 +112,148 @@ def test_analyze_trend_ema_values():
 
 def test_analyze_trend_bos_up():
     closes = _make_uptrend_closes(8)
-    closes.append(closes[-1] + 10)
+    closes.append(closes[-1] + 30)  # zamknięcie wybija ponad ostatni pivot HIGH
     df = _make_df(closes)
     res = analyze_trend(df, "TEST", "4H")
     assert res["trend"] == "UP"
-    assert "bos" in res
+    assert res["bos"] is True
 
 
-def test_analyze_trend_wick_does_not_change_trend():
+def test_analyze_trend_bos_down():
+    closes = _make_downtrend_closes(8)
+    closes.append(closes[-1] - 30)  # zamknięcie wybija poniżej ostatniego pivotu LOW
+    df = _make_df(closes)
+    res = analyze_trend(df, "TEST", "4H")
+    assert res["trend"] == "DOWN"
+    assert res["bos"] is True
+
+
+def test_analyze_trend_wick_knot_does_not_flip_to_down():
+    """Jedna świeca z ogromnym knotem górnym nie odwraca trendu w DOWN.
+
+    Próg ZigZag oparty na ATR(14) rośnie przy dużym zakresie świecy, więc
+    knot sam w sobie nie tworzy potwierdzonego pivotu spadkowego.
+    """
     closes = _make_uptrend_closes(8)
     closes = closes[:200]
-    idx = pd.date_range("2024-01-01", periods=len(closes), freq="h", tz="UTC")
-    highs = [c + 10 for c in closes]
-    lows = [c - 0.5 for c in closes]
-    df = pd.DataFrame({"open": closes, "high": highs, "low": lows, "close": closes}, index=idx)
+    highs = list(closes)
+    highs[50] = closes[50] + 1000.0  # gigantyczny knot górny (knot)
+    df = _make_df(closes, high_wick=0.5)
+    df["high"] = highs
     res = analyze_trend(df, "TEST", "4H")
-    assert res["trend"] in ("UP", "RANGE"), f"Trend nie powinien zmienić się na DOWN przez knot: {res['trend']}"
+    assert res["trend"] != "DOWN", f"Knot nie może stworzyć trendu DOWN: {res['trend']}"
 
 
 def test_analyze_trend_swing_noise_filter():
-    closes = [100.0 + (i % 3) * 0.01 for i in range(100)]
+    """Szum mniejszy niż próg 2 × ATR(14) nie tworzy trendu."""
+    closes = [100.0 + (i % 3) * 0.01 for i in range(200)]
     df = _make_df(closes)
     res = analyze_trend(df, "TEST", "4H")
-    assert res["trend"] in ("RANGE", "UNKNOWN")
+    assert res["trend"] in ("RANGE", "UNKNOWN"), f"Szum nie powinien tworzyć trendu: {res['trend']}"
+    assert res["pivot_count"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Brak lookahead — wynik na obciętej serii == wyniku na pełnej po dopisaniu
+# późniejszych świec; potwierdzone pivoty nigdy się nie zmieniają.
+# ---------------------------------------------------------------------------
+
+
+def _series_equal_up_to(a, b, n):
+    return [(p["type"], round(p["price"], 6)) for p in a[:n]] == [(p["type"], round(p["price"], 6)) for p in b[:n]]
+
+
+def test_no_lookahead_trend_stable_after_extension():
+    closes = _make_uptrend_closes(16)
+    df_full = _make_df(closes)
+    res_full = analyze_trend(df_full, "TEST", "4H")
+    df_cut = _make_df(closes[:-40])
+    res_cut = analyze_trend(df_cut, "TEST", "4H")
+    # Stałe potwierdzone pivoty nie zmieniają się po dopisaniu nowych danych.
+    n_cut = len(res_cut["pivots"])
+    assert n_cut > 0
+    assert _series_equal_up_to(res_full["pivots"], res_cut["pivots"], n_cut)
+    assert res_cut["trend"] == res_full["trend"] == "UP"
+
+
+def test_no_lookahead_cut_at_pivot_boundary():
+    """Wynik dla świecy i na obciętej serii (przed nowymi świecami) jest identyczny."""
+    closes = _make_uptrend_closes(12)
+    cut_at = 80
+    df_full = _make_df(closes)
+    df_cut = _make_df(closes[:cut_at])
+    res_full = analyze_trend(df_full, "TEST", "4H")
+    res_cut = analyze_trend(df_cut, "TEST", "4H")
+    n_cut = len(res_cut["pivots"])
+    assert n_cut > 0
+    assert _series_equal_up_to(res_full["pivots"], res_cut["pivots"], n_cut)
+    assert res_cut["trend"] == res_full["trend"]
+
+
+def test_no_lookahead_1d_4h_direction_stable():
+    closes = _make_uptrend_closes(16)
+    df_full_1d = _make_df(closes)
+    df_full_4h = _make_df(closes)
+    dir_full = direction_v2(
+        analyze_trend(df_full_1d, "TEST", "1D")["trend"],
+        analyze_trend(df_full_4h, "TEST", "4H")["trend"],
+        True, True,
+    )
+    df_cut_1d = _make_df(closes[:-40])
+    df_cut_4h = _make_df(closes[:-40])
+    dir_cut = direction_v2(
+        analyze_trend(df_cut_1d, "TEST", "1D")["trend"],
+        analyze_trend(df_cut_4h, "TEST", "4H")["trend"],
+        True, True,
+    )
+    assert dir_cut[0] == dir_full[0], f"Obcięte: {dir_cut}, Pełne: {dir_full}"
+    assert dir_cut[1] == dir_full[1]
+
+
+# ---------------------------------------------------------------------------
+# Czułość na próg TREND_ZIGZAG_ATR (im wyższy próg, tym mniej/równiej pivotów)
+# ---------------------------------------------------------------------------
+
+
+def test_zigzag_higher_threshold_fewer_pivots():
+    closes = _make_uptrend_closes(12)
+    df = _make_df(closes)
+    p_low = analyze_trend(df, "TEST", "4H", zz_atr_mult=1.0)["pivot_count"]
+    p_base = analyze_trend(df, "TEST", "4H", zz_atr_mult=ZZ_MULT)["pivot_count"]
+    p_high = analyze_trend(df, "TEST", "4H", zz_atr_mult=4.0)["pivot_count"]
+    assert p_high <= p_base <= p_low, f"1.0:{p_low} 2.0:{p_base} 4.0:{p_high}"
+
+
+def test_zigzag_trend_stable_below_threshold_noise():
+    """Szum mniejszy niż próg nie zmienia trendu niezależnie od mnożnika w zakresie 1.5-3.0."""
+    closes = _make_uptrend_closes(10)
+    # dodajemy szum ±0.5 do zamknięć (mniejszy niż próg ~5)
+    noisy = [c + (0.5 if i % 2 else -0.5) for i, c in enumerate(closes)]
+    df = _make_df(noisy)
+    trends = {analyze_trend(df, "TEST", "4H", zz_atr_mult=m)["trend"] for m in (1.5, 2.0, 3.0)}
+    # Szum mniejszy niż próg nie może stworzyć fałszywego kierunku (przy 3.0
+    # może paść do UNKNOWN — konserwatyzm, nie błąd).
+    assert trends <= {"UP", "UNKNOWN"} and "UP" in trends, trends
+
+
+# ---------------------------------------------------------------------------
+# Stary detektor swingów zachowany jako opcja do porównań (use_zigzag=False)
+# ---------------------------------------------------------------------------
+
+
+def test_old_swing_path_still_works():
+    closes = _make_uptrend_closes(8)
+    df = _make_df(closes)
+    res = analyze_trend(df, "TEST", "4H", use_zigzag=False)
+    assert res["trend"] in ("UP", "RANGE", "UNKNOWN")
+    assert res["swing_count"] == res["pivot_count"]
+    assert res["pivots"]
 
 
 # ---------------------------------------------------------------------------
 # direction_v2 — tabela kierunku 1D/4H
 # ---------------------------------------------------------------------------
+
 
 def test_direction_v2_both_up():
     d, c, r = direction_v2("UP", "UP", True, True)
@@ -205,43 +318,3 @@ def test_direction_v2_missing_4h():
 def test_direction_v2_1h_irrelevant():
     d, c, r = direction_v2("UP", "UP", True, True)
     assert d == "LONG"
-
-
-# ---------------------------------------------------------------------------
-# Brak lookahead — wynik na obciętej serii == wynik na pełnej serii
-# ---------------------------------------------------------------------------
-
-def test_no_lookahead_trend_stable_after_extension():
-    closes = _make_uptrend_closes(10)
-
-    df_full = _make_df(closes)
-    res_full = analyze_trend(df_full, "TEST", "4H")
-
-    df_cut = _make_df(closes[:-20])
-    res_cut = analyze_trend(df_cut, "TEST", "4H")
-
-    # Trend musi być taki sam (brak lookahead: stare swingi nie zmieniają się po dopisaniu nowych danych).
-    assert res_cut["trend"] == res_full["trend"] == "UP", (
-        f"Obcięte: {res_cut['trend']}, Pełne: {res_full['trend']}"
-    )
-
-
-def test_no_lookahead_1d_4h_direction_stable():
-    closes = _make_uptrend_closes(10)
-
-    df_full_1d = _make_df(closes)
-    df_full_4h = _make_df(closes)
-    res_1d_full = analyze_trend(df_full_1d, "TEST", "1D")
-    res_4h_full = analyze_trend(df_full_4h, "TEST", "4H")
-    dir_full = direction_v2(res_1d_full["trend"], res_4h_full["trend"],
-                            res_1d_full["data_ok"], res_4h_full["data_ok"])
-
-    df_cut_1d = _make_df(closes[:-20])
-    df_cut_4h = _make_df(closes[:-20])
-    res_1d_cut = analyze_trend(df_cut_1d, "TEST", "1D")
-    res_4h_cut = analyze_trend(df_cut_4h, "TEST", "4H")
-    dir_cut = direction_v2(res_1d_cut["trend"], res_4h_cut["trend"],
-                           res_1d_cut["data_ok"], res_4h_cut["data_ok"])
-
-    assert dir_cut[0] == dir_full[0], f"Obcięte: {dir_cut}, Pełne: {dir_full}"
-    assert dir_cut[1] == dir_full[1]

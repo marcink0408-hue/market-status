@@ -85,19 +85,10 @@ def test_process_symbol_structure_offline():
     for symbol in ["w20", "us500", "gold", "eurusd", "usdjpy"]:
         entry = process_symbol(symbol, snapshot_dir=SNAPSHOT)
         assert set(entry.keys()) >= {
-            "symbol", "cena", "atr_4h", "trend_1d", "trend_4h",
-            "direction", "conviction", "reason", "pullback", "data_ok",
+            "symbol", "cena", "data", "atr", "trend_d1", "trend_w1",
+            "direction", "status", "reason", "watch_zone", "signal",
+            "management", "correlation_group",
         }
         assert entry["symbol"] == symbol
-        assert isinstance(entry["pullback"], bool)
-        if entry["pullback"]:
-            assert entry["direction"] == BRAK
-            assert entry["conviction"] == "brak"
         if entry["cena"] is not None:
-            sym = symbol.lower()
-            if sym in {"usdjpy"}:
-                assert entry["cena"] == round(entry["cena"], 3)
-            elif sym in {"eurusd", "eurpln", "usdpln", "usdjpy"}:
-                assert entry["cena"] == round(entry["cena"], 4)
-            else:
-                assert entry["cena"] == round(entry["cena"], 2)
+            assert isinstance(entry["cena"], float)

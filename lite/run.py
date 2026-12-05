@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 # lite/run.py
 # pylint: disable=import-error
-"""Lekki silnik trendu — uruchomienie dla wszystkich symboli (krok 1).
+"""Runner dzienny sygnałów swing D1 (krok B3).
 
-Dla kazdego symbolu zapisuje lite_out/lite.json (gitignored):
-symbol, cena, data ostatniej swiecy, ATR 4H, trend_1d, trend_4h,
-direction, conviction, reason, data_ok.
+Dla kazdego symbolu laduje D1 ze snapshotu, ocenia sygnal (lite.swing.evaluate),
+zapisuje karte do lite_out/swing.json (atomowo, gitignored) oraz opcjonalnie
+aktualizuje rejestr sygnalow (lite.registry) gdy podano --update-registry.
+
+Domyślnie dry run — brak zapisu rejestru.
 
 Argumenty:
-  --snapshot <katalog>  ladowanie z katalogu snapshotu CSV
-  --live                ladowanie na zywo przez data.fetcher.fetch_ohlc (wymaga sieci/yfinance)
+  --snapshot <katalog>  katalog ze snapshotem CSV (domyslnie lite/fixtures/<najnowsza data>)
   --symbol              opcjonalnie tylko jeden symbol (np. w20)
-
-Blad jednego symbolu nie przerywa reszty. Zapis atomowy (.tmp + replace).
+  --update-registry     wlacz aktualizację rejestru state/signals_history.json
+  --state-dir           katalog rejestru (domyslnie state/)
 """
 
 from __future__ import annotations
@@ -34,28 +35,28 @@ from lite.config import (  # noqa: E402
     FX_SYMBOLS,
     JPY_SYMBOLS,
     OUTPUT_DIR_NAME,
-    OUTPUT_FILE_NAME,
+    SWING_OUTPUT_FILE_NAME,
     SYMBOLS,
 )
-from lite.data import assess_data_ok, load_candles  # noqa: E402
-from lite.trend import (  # noqa: E402
+from lite.data import load_candles  # noqa: E402
+from lite.registry import SignalRegistry  # noqa: E402
+from lite.swing import (  # noqa: E402
     BRAK,
-    DOWN,
-    RANGE,
+    LONG,
+    SHORT,
+    STATUS_NO_DIRECTION,
+    STATUS_OBSERVE,
+    STATUS_PREPARATION,
+    STATUS_SIGNAL,
     UNKNOWN,
-    UP,
-    direction,
-    trend_tf,
+    evaluate,
 )
-from lite.zones import compute_zones, zones_table_row  # noqa: E402
 
 FIXTURES_DIR = ROOT / "lite" / "fixtures"
 
 HEADER = (
-    f"{'symbol':<7} | {'cena':>10} | {'kierunek':<7} "
-    f"| {'najblizsze wsparcie (low-high, tf, t)':<28} "
-    f"| {'najblizszy opor (low-high, tf, t)':<28} "
-    f"| {'odleglosc ATR':>9} | {'in_zone':<7}"
+    f"{'symbol':<7} | {'cena':>10} | {'trend D1':<8} | {'W1':<6} "
+    f"| {'kierunek':<8} | {'status':<16} | {'powód / poziomy'}"
 )
 
 
@@ -81,22 +82,6 @@ def _default_snapshot_dir() -> Path | None:
     return sorted(dirs, key=lambda p: p.name, reverse=True)[0]
 
 
-def _build_entry(symbol: str) -> dict:
-    return {
-        "symbol": symbol,
-        "cena": None,
-        "data_ostatniej_swiecy": None,
-        "atr_4h": None,
-        "trend_1d": UNKNOWN,
-        "trend_4h": UNKNOWN,
-        "direction": BRAK,
-        "conviction": "brak",
-        "reason": "",
-        "pullback": False,
-        "data_ok": False,
-    }
-
-
 def _iso(ts) -> str | None:
     if ts is None or pd.isna(ts):
         return None
@@ -106,159 +91,173 @@ def _iso(ts) -> str | None:
     return ts.tz_convert("UTC").isoformat()
 
 
+def _status_label(status: str) -> str:
+    return {
+        STATUS_NO_DIRECTION: "BRAK KIERUNKU",
+        STATUS_OBSERVE: "OBSERWUJ",
+        STATUS_PREPARATION: "PRZYGOTOWANIE",
+        STATUS_SIGNAL: "SYGNAŁ",
+    }.get(status, status)
+
+
 def process_symbol(
     symbol: str,
     *,
     snapshot_dir: str | Path | None = None,
-    live: bool = False,
     now: pd.Timestamp | None = None,
 ) -> dict:
-    """Przetwarza jeden symbol; zaden wyjatek nie wyplywa na zewnatrz."""
-    entry = _build_entry(symbol)
+    """Ocena sygnału swing dla jednego symbolu (brak lookahead)."""
+    result: dict = {
+        "symbol": symbol,
+        "cena": None,
+        "data": None,
+        "atr": None,
+        "trend_d1": UNKNOWN,
+        "trend_w1": UNKNOWN,
+        "direction": BRAK,
+        "status": STATUS_NO_DIRECTION,
+        "reason": "",
+        "watch_zone": None,
+        "signal": None,
+        "management": None,
+        "correlation_group": None,
+    }
     try:
-        df_1d = load_candles(symbol, "1D", snapshot_dir=snapshot_dir, live=live)
-        df_4h = load_candles(symbol, "4H", snapshot_dir=snapshot_dir, live=live)
-    except Exception as exc:  # blad jednego symbolu nie przerywa reszty
-        entry["reason"] = f"Blad ladowania danych: {exc}"
-        return entry
+        df_1d = load_candles(symbol, "1D", snapshot_dir=snapshot_dir)
+    except Exception as exc:  # błąd jednego symbolu nie przerywa reszty
+        result["reason"] = f"Błąd ładowania danych: {exc}"
+        return result
 
-    t1 = trend_tf(df_1d, "1D")
-    t4 = trend_tf(df_4h, "4H")
-
-    data_ok, info = assess_data_ok(df_1d, df_4h, now=now)
-
-    direction_value, conviction, reason = direction(
-        t1["trend"], t4["trend"], data_ok
+    swing = evaluate(symbol, df_1d)
+    result.update(
+        cena=swing.get("price"),
+        data=_iso(swing.get("date")) if swing.get("date") else None,
+        atr=swing.get("atr"),
+        trend_d1=swing.get("trend_d1"),
+        trend_w1=swing.get("trend_w1"),
+        direction=swing.get("direction"),
+        status=swing.get("status"),
+        reason=swing.get("reason"),
+        watch_zone=swing.get("watch_zone"),
+        signal=swing.get("signal"),
+        management=swing.get("management"),
+        correlation_group=swing.get("correlation_group"),
     )
-
-    last_4h = df_4h.index[-1] if len(df_4h) else None
-    last_1d = df_1d.index[-1] if len(df_1d) else None
-    last_ts = last_4h if last_4h is not None else last_1d
-
-    raw_cena = float(t4["close"]) if t4["close"] is not None else t1["close"]
-    # Pullback: 1D trendowy (UP/DOWN) a 4H w RANGE -> kierunek nadal BRAK.
-    pullback = (t1["trend"] in (UP, DOWN)) and (t4["trend"] == RANGE)
-
-    zones = compute_zones(df_1d, df_4h, raw_cena)
-
-    entry.update(
-        cena=_round_price(symbol, raw_cena),
-        data_ostatniej_swiecy=_iso(last_ts),
-        atr_4h=t4["atr"],
-        trend_1d=t1["trend"],
-        trend_4h=t4["trend"],
-        direction=direction_value,
-        conviction=conviction,
-        reason=reason,
-        pullback=bool(pullback),
-        nearest_support=zones["nearest_support"],
-        nearest_resistance=zones["nearest_resistance"],
-        dist_support_atr=zones["dist_support_atr"],
-        dist_resistance_atr=zones["dist_resistance_atr"],
-        in_zone=bool(zones["in_zone"]),
-        other_zones=zones["other_zones"],
-        data_ok=bool(data_ok),
-        _info=info,  # pomocnicze, nie ladowane do JSON domyslnie
-    )
-    return entry
+    return result
 
 
 def run(
     symbols: list[str],
     *,
     snapshot_dir: str | Path | None = None,
-    live: bool = False,
     now: pd.Timestamp | None = None,
 ) -> list[dict]:
     results = []
     for symbol in symbols:
-        results.append(
-            process_symbol(
-                symbol, snapshot_dir=snapshot_dir, live=live, now=now
-            )
-        )
+        results.append(process_symbol(symbol, snapshot_dir=snapshot_dir, now=now))
     return results
 
 
-def write_json(results: list[dict], output_dir: str | Path = OUTPUT_DIR_NAME) -> Path:
+def write_swing_json(results: list[dict], output_dir: str | Path = OUTPUT_DIR_NAME) -> Path:
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_file = out_dir / OUTPUT_FILE_NAME
-    tmp_file = out_dir / f"{OUTPUT_FILE_NAME}.tmp"
-
-    payload = [
-        {k: v for k, v in entry.items() if k != "_info"} for entry in results
-    ]
+    out_file = out_dir / SWING_OUTPUT_FILE_NAME
+    tmp_file = out_dir / f"{SWING_OUTPUT_FILE_NAME}.tmp"
     tmp_file.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(results, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     os.replace(tmp_file, out_file)
     return out_file
 
 
+def _signal_str(entry: dict) -> str:
+    sig = entry.get("signal")
+    if not sig:
+        return ""
+    return (
+        f"entry={sig['entry']} SL={sig['stop']} TP={sig['target']} RR={sig['rr']}"
+    )
+
+
 def print_table(results: list[dict]) -> None:
     print(HEADER)
     print("-" * len(HEADER))
     for entry in results:
-        zrow = zones_table_row(
-            entry["symbol"],
-            entry["cena"] if entry["cena"] is not None else 0.0,
-            entry["direction"],
-            {
-                "nearest_support": entry.get("nearest_support"),
-                "nearest_resistance": entry.get("nearest_resistance"),
-                "dist_support_atr": entry.get("dist_support_atr"),
-                "dist_resistance_atr": entry.get("dist_resistance_atr"),
-                "in_zone": entry.get("in_zone", False),
-            },
-        )
-        dist = zrow["dist_atr"]
-        dist_str = f"{dist:.4f}" if isinstance(dist, (int, float)) else "-"
+        wz = entry.get("watch_zone") or {}
+        wz_str = ""
+        if wz:
+            wz_str = f"strefa {wz.get('low','-')}-{wz.get('high','-')} ({wz.get('tf','')}, d={wz.get('dist_atr','-')} ATR)"
+        sig_str = _signal_str(entry)
+        reason = entry.get("reason", "")
+        detail = sig_str or wz_str or reason
         print(
             f"{entry['symbol']:<7} | "
             f"{str(entry['cena']):>10} | "
-            f"{entry['direction']:<7} | "
-            f"{zrow['nearest_support']:<28} | "
-            f"{zrow['nearest_resistance']:<28} | "
-            f"{dist_str:>9} | "
-            f"{str(zrow['in_zone']):<7}"
+            f"{entry['trend_d1']:<8} | "
+            f"{entry['trend_w1']:<6} | "
+            f"{entry['direction']:<8} | "
+            f"{_status_label(entry['status']):<16} | "
+            f"{detail}"
         )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Lekki silnik trendu: LONG/SHORT/BRAK z EMA50/EMA200 i ATR14."
+        description="Runner dzienny sygnałów swing D1."
     )
     source = parser.add_mutually_exclusive_group(required=False)
-    source.add_argument("--snapshot", help="katalog ze snapshotem CSV (domyslnie lite/fixtures/<najnowsza data>)")
-    source.add_argument("--live", action="store_true", help="dane na zywo przez data.fetcher.fetch_ohlc")
+    source.add_argument(
+        "--snapshot",
+        help="katalog ze snapshotem CSV (domyślnie lite/fixtures/<najnowsza data>)",
+    )
     parser.add_argument("--symbol", help="opcjonalnie tylko jeden symbol")
+    parser.add_argument(
+        "--update-registry",
+        action="store_true",
+        help="włącz aktualizację rejestru state/signals_history.json",
+    )
+    parser.add_argument(
+        "--state-dir", default="state", help="katalog rejestru (domyślnie state/)"
+    )
     args = parser.parse_args(argv)
 
-    if args.live:
-        snapshot_dir = None
-    elif args.snapshot:
-        snapshot_dir = args.snapshot
-    else:
-        snapshot_dir = _default_snapshot_dir()
-        if snapshot_dir is None:
-            parser.error(
-                "nie znaleziono domyslnego katalogu lite/fixtures/<data>; "
-                "podaj --snapshot lub --live"
-            )
+    snapshot_dir = args.snapshot or _default_snapshot_dir()
+    if snapshot_dir is None:
+        parser.error(
+            "nie znaleziono domyślnego katalogu lite/fixtures/<data>; "
+            "podaj --snapshot"
+        )
 
     symbols = [args.symbol] if args.symbol else list(SYMBOLS)
     t0 = time.perf_counter()
-    results = run(
-        symbols,
-        snapshot_dir=snapshot_dir,
-        live=args.live,
-    )
+    results = run(symbols, snapshot_dir=snapshot_dir)
+    out_file = write_swing_json(results)
+
+    registry = None
+    if args.update_registry:
+        registry = SignalRegistry(args.state_dir)
+        now = pd.Timestamp.now(tz="UTC")
+        for entry in results:
+            if entry.get("signal") and entry.get("status") == STATUS_SIGNAL:
+                df = load_candles(entry["symbol"], "1D", snapshot_dir=snapshot_dir)
+                last_row = df.iloc[-1]
+                row = {
+                    "open": float(last_row["open"]),
+                    "high": float(last_row["high"]),
+                    "low": float(last_row["low"]),
+                    "close": float(last_row["close"]),
+                    "date": _iso(df.index[-1]),
+                }
+                atr = entry.get("atr") or 0.0
+                registry.add_signal(entry["symbol"], entry, atr)
+                registry.update_daily(entry["symbol"], row, atr)
+
     elapsed = time.perf_counter() - t0
-    out_file = write_json(results)
     print_table(results)
     print(f"\nZapisano: {out_file} ({len(results)} symboli)")
+    if registry is not None:
+        print(f"Rejestr: {registry.path} ({len(registry.get_all())} rekordów)")
     print(f"Łączny czas: {elapsed:.3f} s dla {len(results)} symboli")
     return 0
 

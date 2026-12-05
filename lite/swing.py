@@ -75,13 +75,21 @@ def _trend_d1(df: pd.DataFrame) -> tuple[str, float, float, float]:
 def _trend_w1(df_d1: pd.DataFrame) -> tuple[str, float | None]:
     """Resample D1 do tygodni (W-FRI). Tylko zakończone tygodnie.
 
-    Zwraca (trend, close_w). Tydzień niezakończony na dzień t jest pomijany.
+    Zwraca (trend, close_w). Tydzień niezakończony na dzień t jest pominięty:
+    jeśli ostatnia dostępna świeca D1 nie jest piątkiem (W-FRI), najnowszy
+    niepełny tydzień zostaje usunięty przed wyznaczeniem trendu W1.
     """
     weekly = (
         df_d1.resample("W-FRI", label="left", closed="left", origin="epoch")
         .agg({"open": "first", "high": "max", "low": "min", "close": "last"})
         .dropna()
     )
+    if len(weekly) == 0:
+        return UNKNOWN, None
+    # Pomijamy nieukończony bieżący tydzień (ostatnia świeca D1 nie jest piątkiem = dayofweek 4).
+    last_day = pd.Timestamp(df_d1.index[-1])
+    if int(last_day.day_of_week) != 4:
+        weekly = weekly.iloc[:-1]
     if len(weekly) < SWING_W1_EMA + 1:
         return UNKNOWN, None
     close_w = float(weekly["close"].iloc[-1])
@@ -164,8 +172,16 @@ def _trigger(df: pd.DataFrame, direction: str) -> tuple[bool, str]:
 
 
 def _zones(df_1d: pd.DataFrame, price: float) -> dict:
-    """Strefy D1 (k=5) — compute_zones na D1 jako obie ramki."""
-    return compute_zones(df_1d, df_1d, price)
+    """Strefy wyłącznie z D1. compute_zones reçoit D1 jako obie ramki; etykieta tf wymuszona na "1D"."""
+    zones = compute_zones(df_1d, df_1d, price)
+    # Wymuś etykietę D1 na wszystkich strefach zwróconych z compute_zones (brak 4H w tym silniku).
+    for key in ("nearest_support", "nearest_resistance"):
+        z = zones.get(key)
+        if z:
+            z["tf"] = "1D"
+    for z in zones.get("other_zones", []):
+        z["tf"] = "1D"
+    return zones
 
 
 def _in_place(direction: str, price: float, ema50: float, zones: dict, atr_val: float) -> tuple[bool, dict | None]:
@@ -238,10 +254,33 @@ def evaluate(symbol: str, d1: pd.DataFrame) -> dict:
 
     zones = _zones(d1, price)
 
+    # Dystanse od EMA50 i od strefy (w ATR i w %), obliczane gdy kierunek znany.
+    dist_ema50_atr = abs(price - ema50) / atr_val
+    dist_zone_price = 0.0
+    zone_ref = None
+    if direction_val == LONG:
+        sup = zones.get("nearest_support")
+        if sup:
+            zone_ref = sup["high"]
+            if price > sup["high"]:
+                dist_zone_price = price - sup["high"]
+    else:
+        res = zones.get("nearest_resistance")
+        if res:
+            zone_ref = res["low"]
+            if price < res["low"]:
+                dist_zone_price = res["low"] - price
+    dist_zone_atr = dist_zone_price / atr_val if atr_val else 0.0
+    dist_zone_pct = (dist_zone_price / price * 100.0) if price else 0.0
+
     result.update(
         date=last_ts.tz_convert("UTC").isoformat(),
         price=round(price, 6),
         atr=round(atr_val, 6),
+        ema50=round(ema50, 6),
+        dist_ema50_atr=round(dist_ema50_atr, 4),
+        dist_zone_atr=round(dist_zone_atr, 4),
+        dist_zone_pct=round(dist_zone_pct, 4),
         trend_d1=trend_d1,
         trend_w1=trend_w1 if close_w is not None else UNKNOWN,
         direction=direction_val,
@@ -268,15 +307,24 @@ def evaluate(symbol: str, d1: pd.DataFrame) -> dict:
 
     if not in_place:
         result["status"] = STATUS_OBSERVE
+        rozciag = ""
+        if dist_ema50_atr > SWING_MAX_CLOSE_FROM_EMA50_ATR:
+            rozciag = (
+                f" Cena rozciągnięta {dist_ema50_atr:.2f} ATR od EMA50 ({ema50:.4f}) — "
+                "zbyt daleko, czekaj na korektę."
+            )
+        strona = "nad" if price > ema50 else "pod"
+        ema_txt = f"Cena {dist_ema50_atr:.2f} ATR {strona} EMA50 ({ema50:.4f})"
         if zone:
             result["reason"] = (
-                f"Kierunek {direction_val}, ale cena poza miejscem. "
-                f"Obserwuj strefę {zone['low']:.4f}-{zone['high']:.4f} ({zone['tf']}, "
-                f"{zone['touches']} dotknięć)."
+                f"Kierunek {direction_val}, ale cena poza miejscem. {ema_txt} - czekaj na korektę "
+                f"do ok. {ema50:.4f} lub do strefy {zone['low']:.4f}-{zone['high']:.4f} "
+                f"({zone['tf']}, {zone['touches']} dotknięć); potem szukaj świecy potwierdzającej.{rozciag}"
             )
         else:
             result["reason"] = (
-                f"Kierunek {direction_val}, ale cena poza miejscem (brak strefy S/R w pobliżu)."
+                f"Kierunek {direction_val}, ale cena poza miejscem (brak strefy S/R w pobliżu). "
+                f"{ema_txt}{rozciag}"
             )
         return result
 
@@ -284,15 +332,24 @@ def evaluate(symbol: str, d1: pd.DataFrame) -> dict:
     trigger_ok, trigger_type = _trigger(d1, direction_val)
     if not trigger_ok:
         opis = (
-            "engulfing (prev przeciwna, obecna w kierunku, otwarcie<=zamk. prev, zamk.>=otw. prev) "
+            "engulfing (poprzednia przeciwna, obecna w kierunku, otwarcie<=zamknięcie prev, "
+            "zamknięcie>=otwarcie prev) "
             "lub pin bar (knot >=60% zakresu, close w extremo 1/3) "
-            "lub wybicie korekty (>=2 zamknięcia przeciw trendowi, wybicie high/low prev)"
+            "lub wybicie korekty (>=2 zamknięcia przeciw trendowi, wybicie high/low poprzedniej świecy)"
         )
         lvl = zone["high"] if direction_val == LONG else zone["low"]
+        rozciag = ""
+        if dist_ema50_atr > SWING_MAX_CLOSE_FROM_EMA50_ATR:
+            rozciag = (
+                f" Uwaga: cena rozciągnięta {dist_ema50_atr:.2f} ATR od EMA50 ({ema50:.4f}) — "
+                "zbyt daleko, czekaj na korektę przed wejściem."
+            )
         result["status"] = STATUS_PREPARATION
         result["reason"] = (
             f"Cena w miejscu (strefa {lvl:.4f}), brak świecy potwierdzającej. "
-            f"Szukaj: {opis}. Wejście przy zamknięciu powyżej {lvl:.4f} (LONG) / poniżej {lvl:.4f} (SHORT)."
+            f"EMA50: {ema50:.4f}, cena {dist_ema50_atr:.2f} ATR od EMA50 - czekaj na korektę do ok. "
+            f"{ema50:.4f} lub do strefy {zone['low']:.4f}-{zone['high']:.4f}; potem szukaj świecy potwierdzającej. "
+            f"Szukaj: {opis}. Wejście przy zamknięciu powyżej {lvl:.4f} (LONG) / poniżej {lvl:.4f} (SHORT).{rozciag}"
         )
         return result
 
@@ -358,13 +415,18 @@ def evaluate(symbol: str, d1: pd.DataFrame) -> dict:
     move_sl_to_entry_at = price + (risk if direction_val == LONG else -risk)
 
     result["status"] = STATUS_SIGNAL
+    stop_pct = abs(entry - sl) / price * 100.0 if price else 0.0
+    target_pct = abs(target - price) / price * 100.0 if price else 0.0
     result["signal"] = {
         "type": trigger_type,
         "entry": round(price, 6),
         "stop": round(sl, 6),
         "target": round(target, 6),
         "rr": round(rr, 4),
+        "stop_pct": round(stop_pct, 4),
+        "target_pct": round(target_pct, 4),
         "stop_atr": round(stop_atr, 4),
+        "entry_to_stop_atr": round(stop_atr, 4),
         "risk_per_unit": SWING_RISK_PER_UNIT,
         "valid_until": valid_until.tz_convert("UTC").isoformat(),
     }

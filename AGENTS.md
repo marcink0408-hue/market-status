@@ -2,10 +2,14 @@
 
 ## Czym jest Market Status
 
-Market Status to platforma analizy rynku CFD (kontrakty różnic kursowych) działająca w interwale 4H.
-Projekt generuje sygnały, wykrywa formacje (harmoniczne, świecowe, klasyczne)
-oraz udostępnia kalkulator XTB. Dane pochodzą z silnika analitycznego Python i są zapisywane w
-katalogu `output/` jako pliki JSON.
+Market Status to platforma analizy rynku CFD (kontrakty różnic kursowych) działająca w interwale **D1**.
+Silnik lekki (`lite/`) generuje sygnały swing dla **5 aktywnych instrumentów** (us500, uk100, eurusd, usdjpy, gold)
+na zasadzie trendu D1 (EMA50/EMA200) z filtrem W1, strefami S/R wyłącznie z D1 i triggerami świecowymi.
+**Nie ma formacji harmonicznych ani klasycznych.** Dane są zapisywane w katalogu `output/` (generowane przez GitHub Actions)
+oraz `lite_out/` / `web_data/` (lokalnie, gitignored).
+
+Gałęzie: `v2` (rozwój, cel merge do main po uzgodnieniu), `lite` (wyłącznie commity lekkiego silnika), `main` (produkcja,
+bez bezpośrednich commitów bez zgody). Tagi archiwalne oznaczają poprzednie etapy i nie są modyfikowane.
 
 ## Używane technologie
 

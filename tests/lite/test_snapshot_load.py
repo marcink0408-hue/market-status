@@ -10,7 +10,7 @@ import pytest
 from lite.data import load_candles
 
 ROOT = Path(__file__).resolve().parents[2]
-SNAPSHOT = ROOT / "data" / "snapshots" / "2026-12-05"
+SNAPSHOT = ROOT / "lite" / "fixtures" / "2026-12-05"
 
 
 def _snapshot_exists():

@@ -30,6 +30,8 @@ if str(ROOT) not in sys.path:
 import pandas as pd  # noqa: E402
 
 from lite.config import (  # noqa: E402
+    FX_SYMBOLS,
+    JPY_SYMBOLS,
     OUTPUT_DIR_NAME,
     OUTPUT_FILE_NAME,
     SYMBOLS,
@@ -37,16 +39,42 @@ from lite.config import (  # noqa: E402
 from lite.data import assess_data_ok, load_candles  # noqa: E402
 from lite.trend import (  # noqa: E402
     BRAK,
+    DOWN,
     RANGE,
     UNKNOWN,
+    UP,
     direction,
     trend_tf,
 )
+
+FIXTURES_DIR = ROOT / "lite" / "fixtures"
 
 HEADER = (
     f"{'symbol':<7} | {'cena':>10} | {'trend_1d':<7} | {'trend_4h':<7} "
     f"| {'kierunek':<7} | {'conviction':<9} | reason"
 )
+
+
+def _round_price(symbol: str, price) -> float | None:
+    """Zaokragla cene: FX 4 miejsca, JPY 3, reszta 2."""
+    if price is None or (isinstance(price, float) and pd.isna(price)):
+        return None
+    sym = symbol.lower()
+    if sym in JPY_SYMBOLS:
+        return round(float(price), 3)
+    if sym in FX_SYMBOLS:
+        return round(float(price), 4)
+    return round(float(price), 2)
+
+
+def _default_snapshot_dir() -> Path | None:
+    """Domyślny katalog snapshotu: lite/fixtures/<najnowsza data>."""
+    if not FIXTURES_DIR.is_dir():
+        return None
+    dirs = [d for d in FIXTURES_DIR.iterdir() if d.is_dir()]
+    if not dirs:
+        return None
+    return sorted(dirs, key=lambda p: p.name, reverse=True)[0]
 
 
 def _build_entry(symbol: str) -> dict:
@@ -60,6 +88,7 @@ def _build_entry(symbol: str) -> dict:
         "direction": BRAK,
         "conviction": "brak",
         "reason": "",
+        "pullback": False,
         "data_ok": False,
     }
 
@@ -102,8 +131,12 @@ def process_symbol(
     last_1d = df_1d.index[-1] if len(df_1d) else None
     last_ts = last_4h if last_4h is not None else last_1d
 
+    raw_cena = float(t4["close"]) if t4["close"] is not None else t1["close"]
+    # Pullback: 1D trendowy (UP/DOWN) a 4H w RANGE -> kierunek nadal BRAK.
+    pullback = (t1["trend"] in (UP, DOWN)) and (t4["trend"] == RANGE)
+
     entry.update(
-        cena=float(t4["close"]) if t4["close"] is not None else t1["close"],
+        cena=_round_price(symbol, raw_cena),
         data_ostatniej_swiecy=_iso(last_ts),
         atr_4h=t4["atr"],
         trend_1d=t1["trend"],
@@ -111,6 +144,7 @@ def process_symbol(
         direction=direction_value,
         conviction=conviction,
         reason=reason,
+        pullback=bool(pullback),
         data_ok=bool(data_ok),
         _info=info,  # pomocnicze, nie ladowane do JSON domyslnie
     )
@@ -168,16 +202,28 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Lekki silnik trendu: LONG/SHORT/BRAK z EMA50/EMA200 i ATR14."
     )
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--snapshot", help="katalog ze snapshotem CSV (data/snapshots/<data>)")
+    source = parser.add_mutually_exclusive_group(required=False)
+    source.add_argument("--snapshot", help="katalog ze snapshotem CSV (domyslnie lite/fixtures/<najnowsza data>)")
     source.add_argument("--live", action="store_true", help="dane na zywo przez data.fetcher.fetch_ohlc")
     parser.add_argument("--symbol", help="opcjonalnie tylko jeden symbol")
     args = parser.parse_args(argv)
 
+    if args.live:
+        snapshot_dir = None
+    elif args.snapshot:
+        snapshot_dir = args.snapshot
+    else:
+        snapshot_dir = _default_snapshot_dir()
+        if snapshot_dir is None:
+            parser.error(
+                "nie znaleziono domyslnego katalogu lite/fixtures/<data>; "
+                "podaj --snapshot lub --live"
+            )
+
     symbols = [args.symbol] if args.symbol else list(SYMBOLS)
     results = run(
         symbols,
-        snapshot_dir=args.snapshot,
+        snapshot_dir=snapshot_dir,
         live=args.live,
     )
     out_file = write_json(results)

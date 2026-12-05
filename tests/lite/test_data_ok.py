@@ -57,7 +57,7 @@ def test_data_ok_too_few_candles_1d():
 
 def test_data_ok_too_few_candles_4h():
     df_1d = _frame(300)
-    df_4h = _frame(200, freq="4H")  # min 300
+    df_4h = _frame(219, freq="4H")  # min 220 (EMA200 potrzebuje 200 + zapas)
     ok, info = assess_data_ok(df_1d, df_4h, now=NOW)
     assert ok is False
     assert info["4H"]["candles_ok"] is False

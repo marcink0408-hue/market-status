@@ -1,0 +1,6 @@
+# ZASADA REPOZYTORIUM (obowiązkowa)
+# Użytkownik pracuje na 3 komputerach.
+# - Na początku każdej sesji: git pull.
+# - Po kazdym istotnym kroku: commit po nazwach plikow i git push na biezaca galezie (nigdy do main bez zgody uzytkownika).
+# - Nie zostawiac niezacommitowanej pracy po zakonczeniu zadania.
+# - Gałąź robocza: lite (commity wyłącznie na lite, nigdy na main bez zgody).

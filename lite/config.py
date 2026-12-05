@@ -26,11 +26,30 @@ EMA_SLOW = 200
 ATR_PERIOD = 14
 
 # Minimalna liczba zamknietych swiec wymagana do wyznaczenia trendu.
+# 4H: 220 (EMA200 potrzebuje 200 + zapas). 1D: 250. 1H: 300.
 MIN_CANDLES = {
     "1D": 250,
-    "4H": 300,
+    "4H": 220,
     "1H": 300,
 }
+
+# --- Parametry stref wsparcia/oporu (S/R) -- KROK 2 ---
+# Dlugosc okna fraktalnego (2*k+1 swiec). Pivot potwierdzony dopiero po k
+# nastepnych zamknietych swiecach (brak lookahead).
+ZONE_PIVOT_K = 5
+# Tolerancja grupowania pivotow w strefe: 0.5 * ATR(14) danego interwalu.
+ZONE_TOL_ATR_MULT = 0.5
+# Minimalna szerokosc strefy: 0.2 * ATR(14).
+ZONE_MIN_WIDTH_ATR_MULT = 0.2
+# Maksymalna liczba stref pokazywanych powyzej i ponizej ceny.
+ZONE_MAX_ABOVE = 4
+ZONE_MAX_BELOW = 4
+# Maksymalna liczba pozostalych stref na liscie (poza nearest_support/resistance).
+ZONE_MAX_OTHER = 8
+# Bonus za strefę 1D w rankingu scalonym.
+ZONE_BONUS_1D = 2.0
+# Malejacy bonus za swieznosc strefy (mnożnik na wiek w swiecach 4H).
+ZONE_FRESHNESS_DECAY = 0.95
 
 # Maksymalny wiek ostatniej swiecy. Poza tymi granicami dane sa nieaktualne
 # i kierunek wychodzi BRAK, nawet gdy indykatory sie da policzyc.
@@ -38,6 +57,10 @@ MIN_CANDLES = {
 # 4H: 24 godziny (porownanie sygnatury czasowej).
 MAX_AGE_1D_DAYS = 3
 MAX_AGE_4H_HOURS = 24
+
+# Klasyfikacja symboli do zaokraglania cen w wyjsciu (lite.json i tabela).
+FX_SYMBOLS = {"eurpln", "eurusd", "usdpln", "usdjpy"}
+JPY_SYMBOLS = {"usdjpy"}
 
 # Nazwa pliku swiec w katalogu snapshotu: <symbol>_<TF>.csv
 # (np. data/snapshots/2026-12-05/w20_1D.csv).

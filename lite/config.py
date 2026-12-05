@@ -69,6 +69,55 @@ SNAPSHOT_TFS = ("1H", "4H", "1D")
 # Katalog wyjsciowy (gitignored).
 OUTPUT_DIR_NAME = "lite_out"
 OUTPUT_FILE_NAME = "lite.json"
+SWING_OUTPUT_FILE_NAME = "swing.json"
+
+# --- Parametry sygnalu swing D1 (krok B1) ---
+# Minimalna liczba swiec D1 do oceny.
+SWING_MIN_CANDLES = 250
+# Maksymalny wiek ostatniej swiecy D1 (dni kalendarzowe).
+SWING_MAX_AGE_DAYS = 4
+# EMA na trendu D1.
+SWING_EMA_FAST = 50
+SWING_EMA_SLOW = 200
+# EMA na filtrze W1 (resample D1 do tygodni W-FRI).
+SWING_W1_EMA = 20
+# Maksymalny dystans stopa w wielokrotnosciach ATR.
+SWING_MAX_STOP_ATR = 3.0
+# Bufor stopa za krawedzia strefy/ekstremum swiecy, w wielokrotnosciach ATR.
+SWING_SL_BUFFER_ATR = 0.5
+# Tolerancja wejscia (luka) w rejestrze, w wielokrotnosciach ATR.
+SWING_ENTRY_TOLERANCE_ATR = 0.5
+# Maksymalne odleglenie close od EMA50 (nie gon ruchu), w wielokrotnosciach ATR.
+SWING_MAX_CLOSE_FROM_EMA50_ATR = 2.5
+# Minimalny stosunek RR.
+SWING_MIN_RR = 2.0
+# Procent zakresu swiecy dla dolnego/gornego knota pin bara.
+SWING_PIN_BAR_KNOT_PCT = 0.60
+# Liczba kolejnych zamkniec przeciw trendowi dla wyborcia korekty.
+SWING_CORRECTION_BARS = 2
+# Wygasniecie sygnalu wejscia po N swiecach D1.
+SWING_VALID_BARS = 3
+# Wyjscie czasowe po N swiecach D1 bez TP/SL.
+SWING_TIME_EXIT_BARS = 20
+# Ryzyko na jednostke (1% kapitału w Kalkulatorze_XTB.html; tu abstrakcyjnie 1.0).
+SWING_RISK_PER_UNIT = 1.0
+
+# --- Grupy korelacji (ostrzezenie przy kilku sygnalach w grupie) ---
+CORRELATION_GROUPS = {
+    "USD": ["eurusd", "usdpln", "usdjpy", "eurpln"],
+    "AKCJE": ["us500", "eu50", "uk100", "w20"],
+    "METALE": ["gold", "silver", "copper"],
+}
+
+
+def correlation_group(symbol: str) -> str | None:
+    """Zwraca nazwe grupy korelacji dla symbolu lub None."""
+    sym = symbol.lower()
+    for group_name, members in CORRELATION_GROUPS.items():
+        if sym in members:
+            return group_name
+    return None
+
 
 # --- Parametry planu (krok 3) ---
 # Maksymalna odleglosc trigger_level od ceny w wielokrotnosciach ATR(14) 4H.

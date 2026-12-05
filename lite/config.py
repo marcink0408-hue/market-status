@@ -6,7 +6,10 @@ nie wynikami optymalizacji.
 """
 
 # Aktywne instrumenty (krok C0 - zawęzenie do 5). Klucze zgodne z glownym config.py.
-SYMBOLS = ["us500", "uk100", "eurusd", "usdjpy", "gold"]
+# Wszystkie 5 odrzucone przez sito jakosci danych (lite/qualify.py, 2026-12-05) i
+# przeniesione do DEFERRED - nie ma zamiennikow. SYMBOLS pozostaje puste do czasu
+# naprawy danych lub luzu kryteriow.
+SYMBOLS = []
 
 # Instrumenty odroczone (nieaktywne) z powodem - nie sa pobierane ani oceniane.
 DEFERRED = {
@@ -16,6 +19,11 @@ DEFERRED = {
     "usdpln": "mała płynność i szerokie spready na CFD",
     "eurpln": "mała płynność i szerokie spready na CFD",
     "w20": "tylko 120 świec D1 (poniżej progu SWING_MIN_CANDLES)",
+    "us500": "ODRZUCONE przez sito (lite/qualify.py): luki dni handlowych 3.82% > 2%",
+    "uk100": "ODRZUCONE przez sito (lite/qualify.py): luki dni handlowych 3.33% > 2%",
+    "eurusd": "ODRZUCONE przez sito (lite/qualify.py): naruszenia OHLC (high<max(open,close)/low>min): 69",
+    "usdjpy": "ODRZUCONE przez sito (lite/qualify.py): naruszenia OHLC: 161",
+    "gold": "ODRZUCONE przez sito (lite/qualify.py): luki dni handlowych 3.74% > 2%",
 }
 
 # Tickery Yahoo Finance dla aktywnych symboli (klucze zgodne z SYMBOLS).

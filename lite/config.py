@@ -69,3 +69,15 @@ SNAPSHOT_TFS = ("1H", "4H", "1D")
 # Katalog wyjsciowy (gitignored).
 OUTPUT_DIR_NAME = "lite_out"
 OUTPUT_FILE_NAME = "lite.json"
+
+# --- Parametry planu (krok 3) ---
+# Maksymalna odleglosc trigger_level od ceny w wielokrotnosciach ATR(14) 4H.
+PLAN_MAX_TRIGGER_DIST_ATR = 1.5
+# Bufor stopa za krawedzia strefy, w wielokrotnosciach ATR(14) 4H.
+PLAN_SL_BUFFER_ATR = 0.25
+# Minimalny wymagany stosunek nagroda/ryzyko.
+PLAN_MIN_RR = 1.5
+# Maksymalny dystans stopa w wielokrotnosciach ATR(14) 4H.
+PLAN_MAX_STOP_ATR = 3.0
+# ATR okresu (z lite.trend).
+PLAN_ATR_PERIOD = 14

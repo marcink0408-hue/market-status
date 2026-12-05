@@ -2315,3 +2315,35 @@ copper 4H: 2026-11-04 00:00 | 6.271 | LOW · 2026-11-04 08:00 | 6.474 | HIGH · 
 **782 tys. wywołań `__getitem__`:** odpowiada za to `analysis/candle_patterns.py` — `detect_candle_patterns` → `_single_candle_row`/`_double_candle_row` (oraz `detect_partial_patterns` dla formacji delegowanych): pętla po wierszach odczytuje OHLC przez powolny `DataFrame.__getitem__`/`.iloc[i]` dla każdej z ~33 formacji. Okno `CANDLE_DETECT_WINDOW=200` (+margines 50) ogranicza wycinek tylko do ostatnich ~250 świec, ale wewnątrz okna każdy wiersz jest odczytywany osobno dla każdej formacji — stąd setki tysięcy wywołań na symbol (pomiar: ~307k na sam 1H eurusd, ~17,8 s). W trybie --fast ten detektor jest całkowicie pomijany.
 
 **Testy pytest po Faza 2c:** 773 passed, 62 failed (f3-lite przed zmianami: 768/62; baseline czysty `main`: 735/62). Zbiór niepowodzeń identyczny z baseline `main` (te same 62 testy — brak regresji). Opublikowany `decision` niezmieniony (tryb SHADOW: `decision` nadal ze starego `make_decision`; `direction_v2`/`trend_1d`/`trend_4h` to pola cieniowe).
+
+
+## 2026-12-05 — Faza 2e: Snapshot danych, debug ZigZag us500, odporność trendu na próg
+
+### Zakres
+- `scripts/snapshot_raw.py` (nowy): migawka surowych ramek OHLC z `data.fetcher.fetch_all` (te same ramki co produkcja, po `drop_incomplete_bar`) do `data/snapshots/<YYYY-MM-DD>/<symbol>_<1H|4H|1D>.csv` (UTC, open/high/low/close, bez zapisu do `output/`), limit czasu per symbol, log liczby świec i pierwszej/ostatniej świecy.
+- `scripts/offline_run.py`: nowa opcja `--snapshot <katalog>` — mock `fetch_all` czyta CSV z migawki zamiast `output/ohlc.json` (dotychczasowe zachowanie bez zmian gdy opcja niepodana).
+- `analysis/trend.py`: nowy opcjonalny parametr `use_break_override=False` w `analyze_trend`; gdy True — jeśli ostatnie zamknięcie < ostatni potwierdzony pivot LOW -> trend nie może być UP (RANGE/DOWN wg sekwencji); jeśli > ostatni potwierdzony pivot HIGH -> trend nie może być DOWN. Dodatkowe pola: `trend_age`, `price_vs_last_pivot`. Domyślne zachowanie bez zmian.
+- `.gitignore`: dodano `data/snapshots/`.
+
+### Debug ZigZag us500 1D (brak pivotu LOW 6882.66 z 2026-11-20)
+- 6882.66 to **prawdziwe daily low** (1D: L=6882.66 w 2026-11-20; 4H: L=6882.66 o 2026-11-20 20:00 UTC) — nie anomalia.
+- Przyczyna braku potwierdzenia: `analysis/trend.py:119` — potwierdzenie pivotu LOW wymaga `close[j] > leg_ext_price + thr` (zamknięcie, nie knot). Po 2026-11-20 żadne close (23-25.11) nie przewyższa 6882.66 + próg (2×ATR ≈ 337–360).
+- ATR brany per świeca (`atr.iloc[j]`, `analysis/trend.py:95`), nie z końca serii — próg rośnie przy dużej zmienności.
+- High 7295.6 z 23.11 przekracza 6882.66+337.9, ale ZigZag używa **close** do potwierdzenia, nie high — stąd brak pivotu LOW.
+- To **nie jest błąd implementacyjny** — zamierzone działanie ZigZag (potwierdzenie po close, ATR per świeca). Domyślne zachowanie `analyze_trend` niezmienione.
+
+### Porównanie use_break_override (11 symboli, 1D i 4H, progi 1.5/2.0/3.0/4.0)
+- Bez override: 8/11 symboli zmienia trend między progami na 1D (i 8/11 na 4H).
+- Z override: 8/11 symboli zmienia trend między progami na 1D (i 8/11 na 4H) — override koryguje poszczególne wartości w przypadkach granicznych (np. UP→RANGE), ale nie redukuje liczby symboli ze zmiennym trendem między progami, bo działa identycznie we wszystkich progach.
+- Override jest opcjonalny (`use_break_override=False` domyślnie); decyzja o włączeniu należy do użytkownika.
+
+### Pliki nowo utworzone / zmienione
+- Nowe: `scripts/snapshot_raw.py`, `scripts/diag/debug_zigzag_us500.py`, `scripts/diag/compare_override.py`, `tests/test_snapshot_offline.py`, `tests/test_trend_us500_1d_no_low_pivot.py`
+- Zmienione: `scripts/offline_run.py` (--snapshot), `analysis/trend.py` (use_break_override, trend_age, price_vs_last_pivot), `.gitignore` (data/snapshots/), `docs/PROGRESS.md` (ten wpis)
+
+### Testy
+- `tests/test_snapshot_offline.py` — 2 passed (mock, bez sieci).
+- `tests/test_trend_us500_1d_no_low_pivot.py` — 2 passed (regresja syntetyczna: 6882.66 nie jest potwierdzonym pivotem LOW).
+- `tests/test_trend.py` — 26 passed (bez regresji).
+- Pełny pytest: **777 passed, 62 failed** — zbiór niepowodzeń identyczny z baseline `main` (te same 62 testy, brak nowych regresji). Opublikowany `decision` niezmieniony.
+

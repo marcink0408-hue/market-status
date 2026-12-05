@@ -156,6 +156,7 @@ def analyze_trend(
     atr: float | None = None,
     use_zigzag: bool = True,
     zz_atr_mult: float | None = None,
+    use_break_override: bool = False,
 ) -> dict[str, Any]:
     """Ocenia trend dla jednego interwału (brak lookahead).
 
@@ -163,8 +164,15 @@ def analyze_trend(
     TREND_ZIGZAG_ATR × ATR(14)). Przy use_zigzag=False używa starego detektora
     swingów (detect_swings + filtr TREND_MIN_SWING_ATR) do porównań.
 
+    Gdy use_break_override=True: jeśli ostatnie zamknięcie < ostatni
+    potwierdzony pivot LOW -> trend nie może być UP (RANGE/DOWN wg sekwencji);
+    jeśli > ostatni potwierdzony pivot HIGH -> trend nie może być DOWN.
+    Dodatkowo zwracane są trend_age (świec od ostatniego potwierdzonego pivota)
+    i price_vs_last_pivot (różnica ceny zamknięcia do ceny ostatniego pivota).
+
     Zwraca dict: trend, data_ok, last_swing_high, last_swing_low, bos,
-    swing_count/pivot_count, pivots, ema50, ema200, reason, timeframe, symbol.
+    swing_count/pivot_count, pivots, ema50, ema200, reason, timeframe, symbol,
+    trend_age, price_vs_last_pivot.
     """
     result: dict[str, Any] = {
         "symbol": symbol,
@@ -180,6 +188,8 @@ def analyze_trend(
         "ema50": None,
         "ema200": None,
         "reason": "",
+        "trend_age": None,
+        "price_vs_last_pivot": None,
     }
     if df is None or df.empty:
         result["reason"] = f"Brak danych {timeframe}"
@@ -244,6 +254,51 @@ def analyze_trend(
         trend, reason = _trend_from_pivots(high_levels, low_levels, timeframe)
         result["last_swing_high"] = high_levels[-1] if high_levels else None
         result["last_swing_low"] = low_levels[-1] if low_levels else None
+
+    n = len(df)
+
+    # --- pola pomocnicze zawsze obliczane (gdy są pivots/swingi) ---
+    if result["pivots"]:
+        _last_pivot = result["pivots"][-1]
+        result["trend_age"] = (n - 1) - int(_last_pivot["bar_index"])
+        result["price_vs_last_pivot"] = last_close - float(_last_pivot["price"])
+
+    # --- opcjonalny override odporności trendu na próg ---
+    if use_break_override and result["pivots"]:
+        pivots = result["pivots"]
+        highs = [float(p["price"]) for p in pivots if p["type"] == "HIGH"]
+        lows = [float(p["price"]) for p in pivots if p["type"] == "LOW"]
+        last_high = highs[-1] if highs else None
+        last_low = lows[-1] if lows else None
+
+        if trend == "UP" and last_low is not None and last_close < last_low:
+            # cena zamknięcia poniżej ostatniego pivotu LOW -> nie może być UP
+            if len(highs) >= 2 and len(lows) >= 2:
+                h1, h2 = highs[-2], highs[-1]
+                l1, l2 = lows[-2], lows[-1]
+                if h2 < h1 and l2 < l1:
+                    trend = "DOWN"
+                    reason = "Override: close < ostatni pivot LOW, sekwencja LH/LL -> DOWN"
+                else:
+                    trend = "RANGE"
+                    reason = "Override: close < ostatni pivot LOW -> RANGE"
+            else:
+                trend = "RANGE"
+                reason = "Override: close < ostatni pivot LOW -> RANGE"
+        elif trend == "DOWN" and last_high is not None and last_close > last_high:
+            # cena zamknięcia powyżej ostatniego pivotu HIGH -> nie może być DOWN
+            if len(highs) >= 2 and len(lows) >= 2:
+                h1, h2 = highs[-2], highs[-1]
+                l1, l2 = lows[-2], lows[-1]
+                if h2 > h1 and l2 > l1:
+                    trend = "UP"
+                    reason = "Override: close > ostatni pivot HIGH, sekwencja HH/HL -> UP"
+                else:
+                    trend = "RANGE"
+                    reason = "Override: close > ostatni pivot HIGH -> RANGE"
+            else:
+                trend = "RANGE"
+                reason = "Override: close > ostatni pivot HIGH -> RANGE"
 
     result["trend"] = trend
     result["data_ok"] = trend != "UNKNOWN"

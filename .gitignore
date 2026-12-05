@@ -4,3 +4,9 @@ __pycache__/
 
 # Pliki generowane dynamicznie – nie trzymamy ich w repo
 output/status_previous.json
+
+# Lokalne migawki danych (faza 2e) — nie commitać
+data/snapshots/
+
+# Diagnostyka lokalna (faza 2e/2f) — nie commitać
+scripts/diag/

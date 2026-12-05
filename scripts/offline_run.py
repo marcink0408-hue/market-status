@@ -36,6 +36,7 @@ from config import SYMBOLS, TREND_ZIGZAG_ATR, TREND_MIN_BARS, INVALIDATION_BUFFE
 
 SYMBOL_TIMEOUT_S = 120
 RESULT_PATH = REPO / "offline_result.json"
+_SNAPSHOT_DIR: Path | None = None
 
 
 def _load_ohlc() -> dict:
@@ -44,11 +45,31 @@ def _load_ohlc() -> dict:
         return json.load(f)
 
 
-def _mock_fetch_all(symbol_key: str) -> dict:
-    """Zwraca dane OHLC z output/ohlc.json (1H, 4H, 1D) jako dict tf -> DataFrame.
+def _mock_fetch_all(symbol_key: str, snapshot_dir: Path | None = None) -> dict:
+    """Zwraca dane OHLC (1H, 4H, 1D) jako dict tf -> DataFrame.
 
+    Gdy podano snapshot_dir, wczytuje CSV z migawki:
+      <snapshot_dir>/<symbol>_1H.csv, <symbol>_4H.csv, <symbol>_1D.csv
+    W przeciwnym razie używa output/ohlc.json (dotychczasowe zachowanie).
     Brak połączeń sieciowych — wyłącznie zapisane świece.
     """
+    if snapshot_dir is not None:
+        data: dict[str, pd.DataFrame] = {}
+        for file_tf, tf_name in (("1H", "1H"), ("4H", "4H"), ("1D", "Daily")):
+            csv_path = snapshot_dir / f"{symbol_key}_{file_tf}.csv"
+            if not csv_path.exists():
+                continue
+            df = pd.read_csv(csv_path)
+            if "datetime_utc" in df.columns:
+                df["datetime_utc"] = pd.to_datetime(df["datetime_utc"], utc=True)
+                df = df.set_index("datetime_utc").sort_index()
+            else:
+                df["time"] = pd.to_datetime(df["time"], unit="s", utc=True)
+                df = df.set_index("time").sort_index()
+            df = df[["open", "high", "low", "close"]].astype(float)
+            data[tf_name] = df
+        return data
+
     ohlc = _load_ohlc()
     sym = ohlc.get("symbols", {}).get(symbol_key)
     if not sym:
@@ -67,9 +88,9 @@ def _mock_fetch_all(symbol_key: str) -> dict:
     return data
 
 
-def _setup_mocks(skip_presentation: bool) -> None:
+def _setup_mocks(skip_presentation: bool, snapshot_dir: Path | None = None) -> None:
     # Mock sieciowego fetch_all — dane wyłącznie z zapisanych świec.
-    analyzer_mod.fetch_all = _mock_fetch_all
+    analyzer_mod.fetch_all = lambda sym: _mock_fetch_all(sym, snapshot_dir=snapshot_dir)
     if skip_presentation:
         # Wyłącz moduły wyłącznie prezentacyjne w ścieżce decyzyjnej offline.
         analyzer_mod.build_chart_payload = lambda *a, **k: {}
@@ -179,9 +200,10 @@ def _analyze_one_fast(symbol_key: str) -> dict:
         "reason": "",
     }
     try:
-        data = _mock_fetch_all(symbol_key)
+        data = _mock_fetch_all(symbol_key, snapshot_dir=_SNAPSHOT_DIR)
         if not data:
-            return {**row, "status": "ERROR", "reason": "Brak danych w output/ohlc.json",
+            source = str(_SNAPSHOT_DIR) if _SNAPSHOT_DIR else "output/ohlc.json"
+            return {**row, "status": "ERROR", "reason": f"Brak danych w {source}",
                     "elapsed_s": round(time.perf_counter() - t0, 3)}
 
         df_1h = data.get("1H")
@@ -265,6 +287,11 @@ def main() -> None:
         help="Tryb szybki: pomija stare detektory (świece, candle_partial, harmoniki, klasyczne, renko) "
              "oraz stary make_decision; licz tylko dane, trend v2 (ZigZag), strefy S/R, trigger i poziomy.",
     )
+    parser.add_argument(
+        "--snapshot",
+        metavar="KATALOG",
+        help="Użyj CSV z migawki (data/snapshots/<data>/<symbol>_<TF>.csv) zamiast output/ohlc.json.",
+    )
     args = parser.parse_args()
 
     # Przekieruj wszystkie zapisy do katalogu tymczasowego (nie ruszaj output/).
@@ -275,7 +302,9 @@ def main() -> None:
     cp.CLASSIC_PATH = tmp / cp.CLASSIC_OUTPUT_FILE
     cp.CLASSIC_STATE_PATH = tmp / cp.CLASSIC_STATE_FILE
 
-    _setup_mocks(args.skip_presentation)
+    global _SNAPSHOT_DIR
+    _SNAPSHOT_DIR = Path(args.snapshot) if args.snapshot else None
+    _setup_mocks(args.skip_presentation, _SNAPSHOT_DIR)
 
     symbols = [args.symbol] if args.symbol else list(SYMBOLS)
     # Allow subset via env var for batch processing

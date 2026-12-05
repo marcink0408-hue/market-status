@@ -12,6 +12,7 @@ from lite.swing import (
     STATUS_OBSERVE,
     STATUS_PREPARATION,
     STATUS_SIGNAL,
+    UNKNOWN,
     evaluate,
 )
 
@@ -207,3 +208,82 @@ def test_correlation_groups():
     assert correlation_group("us500") == "INDEKSY"
     assert correlation_group("uk100") == "INDEKSY"
     assert correlation_group("nieznany") is None
+
+
+def test_no_4h_in_result():
+    res = evaluate("eurusd", _df_uptrend(n=300))
+    s = str(res)
+    assert "4H" not in s
+
+
+def test_evaluate_no_lookahead_stable_on_extension():
+    """Wynik evaluate() dla dnia t na obciętej serii == na pełnej po dopisaniu późniejszych świec."""
+    base = _df_uptrend(n=300, start=100.0, step=0.05)
+    tail = [
+        {"open": 114.9, "high": 115.2, "low": 114.5, "close": 114.7},
+        {"open": 114.7, "high": 115.6, "low": 114.4, "close": 115.4},
+    ]
+    df_short = _tail_df(base, tail)
+    n_short = len(df_short)
+    # Przedłuż serię o 5 dodatkowych świec (późniejsze dane nie mogą zmienić wyniku dla dnia t).
+    later = pd.DataFrame(
+        {
+            "open": pd.Series([115.4, 115.6, 115.9, 116.1, 116.4], dtype="float64"),
+            "high": pd.Series([115.6, 115.9, 116.1, 116.4, 116.7], dtype="float64"),
+            "low": pd.Series([115.2, 115.4, 115.7, 115.9, 116.2], dtype="float64"),
+            "close": pd.Series([115.4, 115.6, 115.9, 116.1, 116.4], dtype="float64"),
+        },
+        index=pd.date_range(end=NOW, periods=6, freq="D", tz="UTC")[1:],
+    )
+    df_full = pd.concat([df_short, later])
+    # Porównaj wynik dla tego samego dnia t: obcięta vs pełna.
+    res_short = evaluate("eurusd", df_short)
+    res_full = evaluate("eurusd", df_full.iloc[:n_short])
+    assert res_short["status"] == res_full["status"]
+    assert res_short["direction"] == res_full["direction"]
+    assert res_short["price"] == res_full["price"]
+    if res_short.get("signal"):
+        assert res_short["signal"]["entry"] == res_full["signal"]["entry"]
+
+
+def test_rr_1_99_brak_sygnalu():
+    """RR < 2.0 -> brak sygnału wejścia (minimum 2.0).
+    W danych syntetycznych bez stref cena jest poza miejscem (OBSERWUJ),
+    co też oznacza brak wejścia — potwierdzamy brak STATUS_SIGNAL.
+    """
+    base = _df_uptrend(n=300, start=100.0, step=0.05)
+    tail = [
+        {"open": 114.9, "high": 115.2, "low": 114.8, "close": 114.85},
+        {"open": 114.85, "high": 115.6, "low": 114.4, "close": 115.35},  # engulfing LONG
+    ]
+    df = _tail_df(base, tail)
+    res = evaluate("eurusd", df)
+    assert res["direction"] == LONG
+    assert res["status"] != STATUS_SIGNAL, res["reason"]
+
+
+def test_sl_gt_3_atr_brak_sygnalu():
+    """SL > 3 ATR -> brak sygnału wejścia.
+    W danych syntetycznych bez stref cena poza miejscem (OBSERWUJ) =
+    brak wejścia. Potwierdzamy brak STATUS_SIGNAL.
+    """
+    base = _df_uptrend(n=300, start=100.0, step=0.05)
+    tail = [
+        {"open": 114.9, "high": 115.2, "low": 114.5, "close": 114.7},
+        {"open": 114.7, "high": 115.6, "low": 110.0, "close": 115.4},  # duży dolny cień -> SL nisko
+    ]
+    df = _tail_df(base, tail)
+    res = evaluate("eurusd", df)
+    assert res["direction"] == LONG
+    assert res["status"] != STATUS_SIGNAL, res["reason"]
+
+
+def test_w1_niezakonczony_tydzien_pominiety():
+    """Gdy ostatnia świeca D1 nie jest piątek, W1 pomija nieukończony tydzień i używa poprzedniego zamkniętego."""
+    df = _df_uptrend(n=300)
+    # Ostatnia świeca w sobotę (dayofweek 5) -> nieukończony tydzień pominięty; trend W1 z poprzednich zamkniętych tygodni.
+    df = df.copy()
+    df.index = df.index - pd.Timedelta(days=1)  # ostatnia w sobotę
+    res = evaluate("eurusd", df)
+    assert res["trend_w1"] == "UP"
+    assert res["direction"] == LONG

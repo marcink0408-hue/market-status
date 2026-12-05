@@ -28,6 +28,10 @@ from config import (
     INVALIDATION_BUFFER_ATR_MULT,
     CANDLE_DETECT_WINDOW,
     CANDLE_DETECT_MARGIN,
+    TREND_MIN_BARS_1D,
+    TREND_MIN_BARS_4H,
+    TREND_MAX_AGE_DAYS_1D,
+    TREND_MAX_AGE_HOURS_4H,
 )
 from typing import Any
 import json
@@ -757,8 +761,14 @@ def analyze_symbol(symbol_key: str) -> dict:
     # --- Faza 2 / F3-LITE: kierunek trendu (tryb SHADOW, nie zmienia opublikowanego decision) ---
     atr_4h = (result["timeframes"].get("4H") or {}).get("atr")
     atr_1d = (result["timeframes"].get("1D") or {}).get("atr")
-    trend_4h_res = analyze_trend(data.get("4H"), symbol_key, "4H", atr_4h)
-    trend_1d_res = analyze_trend(data.get("Daily"), symbol_key, "1D", atr_1d)
+    trend_4h_res = analyze_trend(
+        data.get("4H"), symbol_key, "4H", atr_4h,
+        min_bars=TREND_MIN_BARS_4H, max_age_hours=float(TREND_MAX_AGE_HOURS_4H),
+    )
+    trend_1d_res = analyze_trend(
+        data.get("Daily"), symbol_key, "1D", atr_1d,
+        min_bars=TREND_MIN_BARS_1D, max_age_hours=float(TREND_MAX_AGE_DAYS_1D * 24),
+    )
     direction_v2_val, conviction_v2_val, reason_v2_val = direction_v2(
         trend_1d_res["trend"], trend_4h_res["trend"],
         trend_1d_res["data_ok"], trend_4h_res["data_ok"],

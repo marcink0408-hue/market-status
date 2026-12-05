@@ -4,12 +4,21 @@
 # Nie zmienia opublikowanego `decision` (tryb SHADOW — decision nadal z make_decision).
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 import pandas as pd
 
 from analysis.sr_zones import detect_swings
-from config import TREND_MIN_BARS, TREND_MIN_SWING_ATR, TREND_ZIGZAG_ATR
+from config import (
+    TREND_MIN_BARS,
+    TREND_MIN_BARS_1D,
+    TREND_MIN_BARS_4H,
+    TREND_MIN_SWING_ATR,
+    TREND_MAX_AGE_DAYS_1D,
+    TREND_MAX_AGE_HOURS_4H,
+    TREND_ZIGZAG_ATR,
+)
 
 EMA_FAST = 50
 EMA_SLOW = 200
@@ -149,6 +158,55 @@ def _trend_from_pivots(highs: list[float], lows: list[float], timeframe: str) ->
     return "UNKNOWN", f"Za mało pivotów {timeframe} (H={len(highs)}, L={len(lows)})"
 
 
+def _min_bars_for_tf(timeframe: str, min_bars: int | None) -> int:
+    if min_bars is not None:
+        return min_bars
+    # Domyślnie 50 (testy syntetyczne). Kod produkcyjny (analyzer.py,
+    # offline_run.py) podaje jawnie TREND_MIN_BARS_1D/TREND_MIN_BARS_4H.
+    return TREND_MIN_BARS
+
+
+def _max_age_hours_for_tf(timeframe: str, max_age_hours: float | None) -> float | None:
+    if max_age_hours is not None:
+        return max_age_hours
+    # None = brak limitu wieku (testy syntetyczne). Kod produkcyjny
+    # (analyzer.py, offline_run.py) przekazuje jawnie TREND_MAX_AGE_*.
+    return None
+
+
+def _data_age_ok(df: pd.DataFrame, timeframe: str, max_age_hours: float | None,
+                 reference_time: datetime | None) -> tuple[bool, str]:
+    """Sprawdza czy ostatnia świeca nie jest nieaktualna (tolerując weekend).
+
+    Wieku liczymy względem ostatniego dnia sesji — dla 1D porównujemy daty
+    kalendarzowe (weekend nie liczy się jako opóźnienie), dla 4H porównujemy
+    godziny UTC.
+    """
+    if max_age_hours is None or df is None or df.empty:
+        return True, ""
+    last_bar = df.index[-1]
+    if hasattr(last_bar, "tz_convert"):
+        last_bar = last_bar.tz_convert("UTC")
+    else:
+        last_bar = last_bar.tz_localize("UTC")
+    now = reference_time or datetime.now(timezone.utc)
+
+    if timeframe == "1D":
+        # Wieku w dniach kalendarzowych — weekend nie jest dniem sesji, więc
+        # porównujemy same daty (ignorujemy godzinę).
+        last_day = last_bar.date()
+        now_day = now.date()
+        age_days = (now_day - last_day).days
+        if age_days > TREND_MAX_AGE_DAYS_1D:
+            return False, f"nieaktualne dane 1D (ostatnia sesja {last_bar.date()}, wiek {age_days} dni)"
+        return True, ""
+    else:
+        age_hours = (now - last_bar).total_seconds() / 3600.0
+        if age_hours > max_age_hours:
+            return False, f"nieaktualne dane {timeframe} (ostatnia świeca {last_bar.isoformat()}, wiek {age_hours:.1f} godz.)"
+        return True, ""
+
+
 def analyze_trend(
     df: pd.DataFrame | None,
     symbol: str,
@@ -157,12 +215,19 @@ def analyze_trend(
     use_zigzag: bool = True,
     zz_atr_mult: float | None = None,
     use_break_override: bool = False,
+    min_bars: int | None = None,
+    max_age_hours: float | None = None,
+    reference_time: datetime | None = None,
 ) -> dict[str, Any]:
     """Ocenia trend dla jednego interwału (brak lookahead).
 
     Domyślnie używa pivotów ZigZag (detect_pivots_zigzag, próg
     TREND_ZIGZAG_ATR × ATR(14)). Przy use_zigzag=False używa starego detektora
     swingów (detect_swings + filtr TREND_MIN_SWING_ATR) do porównań.
+
+    Bramka jakości danych: jeśli za mało świec (min_bars) lub dane są
+    nieaktualne (max_age_hours względem reference_time), ustawia data_ok=False
+    i reason po polsku ("za mało danych X", "nieaktualne dane").
 
     Gdy use_break_override=True: jeśli ostatnie zamknięcie < ostatni
     potwierdzony pivot LOW -> trend nie może być UP (RANGE/DOWN wg sekwencji);
@@ -194,8 +259,18 @@ def analyze_trend(
     if df is None or df.empty:
         result["reason"] = f"Brak danych {timeframe}"
         return result
-    if len(df) < TREND_MIN_BARS:
-        result["reason"] = f"Za mało danych {timeframe} ({len(df)} < {TREND_MIN_BARS})"
+
+    needed_bars = _min_bars_for_tf(timeframe, min_bars)
+    if len(df) < needed_bars:
+        result["reason"] = (
+            f"za mało danych {timeframe} ({len(df)} < {needed_bars})"
+        )
+        return result
+
+    max_age = _max_age_hours_for_tf(timeframe, max_age_hours)
+    age_ok, age_reason = _data_age_ok(df, timeframe, max_age, reference_time)
+    if not age_ok:
+        result["reason"] = age_reason
         return result
 
     close = df["close"]
@@ -326,6 +401,10 @@ def direction_v2(
     """
     if not ok_1d or not ok_4h:
         return "BRAK", None, "Brak lub nieaktualne dane 1D/4H"
+    # Kierunek z niestabilnego 1D lub 4H = BRAK (nigdy kierunek, też przez
+    # regułę "1D RANGE + 4H" — UNSTABLE traktowane jak brak kierunku).
+    if trend_1d in ("UNSTABLE", "UNKNOWN") or trend_4h in ("UNSTABLE", "UNKNOWN"):
+        return "BRAK", None, "Trend niestabilny lub nieznany — brak kierunku"
 
     if trend_1d == "UP" and trend_4h == "UP":
         return "LONG", "wysoka", "1D UP + 4H UP"
@@ -346,6 +425,9 @@ def analyze_trend_robust(
     symbol: str,
     timeframe: str,
     atr: float | None = None,
+    min_bars: int | None = None,
+    max_age_hours: float | None = None,
+    reference_time: datetime | None = None,
 ) -> dict[str, Any]:
     """Ocena trendu z opcją stabilności (nie domyślna).
 
@@ -353,7 +435,7 @@ def analyze_trend_robust(
       - 1D: 2.0 i 3.0
       - 4H: 1.5 i 2.0
     Gdy oba dają identyczny trend -> zwraca ten trend, unstable=False.
-    W przeciwnym razie -> trend='RANGE', unstable=True.
+    W przeciwnym razie -> trend='UNSTABLE', unstable=True (kierunek = BRAK).
     Bez lookahead (`analyze_trend` jest wolna od lookahead).
     Domyślne działanie `analyze_trend` pozostaje bez zmian.
     """
@@ -369,7 +451,9 @@ def analyze_trend_robust(
     trends: list[str] = []
     for m in mults:
         res = analyze_trend(
-            df, symbol, timeframe, atr=atr, use_zigzag=True, zz_atr_mult=m
+            df, symbol, timeframe, atr=atr, use_zigzag=True, zz_atr_mult=m,
+            min_bars=min_bars, max_age_hours=max_age_hours,
+            reference_time=reference_time,
         )
         per_threshold[str(m)] = {
             "trend": res["trend"],
@@ -380,7 +464,11 @@ def analyze_trend_robust(
         }
         trends.append(res["trend"])
 
-    base = analyze_trend(df, symbol, timeframe, atr=atr, use_zigzag=True)
+    base = analyze_trend(
+        df, symbol, timeframe, atr=atr, use_zigzag=True,
+        min_bars=min_bars, max_age_hours=max_age_hours,
+        reference_time=reference_time,
+    )
     out: dict[str, Any] = {
         "symbol": symbol,
         "timeframe": timeframe,
@@ -403,11 +491,11 @@ def analyze_trend_robust(
             f"Stabilny trend {trends[0]} dla progów {mults[0]} i {mults[1]}"
         )
     else:
-        out["trend"] = "RANGE"
+        out["trend"] = "UNSTABLE"
         out["unstable"] = True
         out["data_ok"] = out["trend"] != "UNKNOWN"
         out["reason"] = (
             f"Niestabilny trend między progami {mults[0]} ({trends[0]}) "
-            f"i {mults[1]} ({trends[1]}) -> RANGE"
+            f"i {mults[1]} -> UNSTABLE, kierunek BRAK"
         )
     return out

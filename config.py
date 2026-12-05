@@ -109,8 +109,16 @@ TREND_MIN_SWING_ATR = 0.5
 # Próg odwrócenia detektora pivotów ZigZag w wielokrotnościach ATR(14).
 # Pivot jest potwierdzony dopiero po odwróceniu ceny o TREND_ZIGZAG_ATR × ATR(14).
 TREND_ZIGZAG_ATR = 2.0
-# Minimalna liczba świec danego interwału do oceny trendu.
+# Minimalna liczba świec 1D do oceny trendu (bramka jakości danych).
+TREND_MIN_BARS_1D = 250
+# Minimalna liczba świec 4H do oceny trendu (bramka jakości danych).
+TREND_MIN_BARS_4H = 300
+# Minimalna liczba świec danego interwału do oceny trendu (fallback dla innych TF).
 TREND_MIN_BARS = 50
+# Maksymalny wiek ostatniej zamkniętej świecy 1D w dniach (liczony od ostatniego dnia sesji, tolerując weekend).
+TREND_MAX_AGE_DAYS_1D = 2
+# Maksymalny wiek ostatniej zamkniętej świecy 4H w godzinach (liczony od ostatniego dnia sesji, tolerując weekend).
+TREND_MAX_AGE_HOURS_4H = 12
 
 # --- Parametry okna detekcji świecowej (optymalizacja wydajności) ---
 # Liczba ostatnich świec analizowanych przez detect_candle_patterns (prezentacja/recency).

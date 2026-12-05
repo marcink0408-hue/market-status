@@ -32,7 +32,16 @@ from analysis.analyzer import (  # noqa: E402
 )
 from analysis.trend import analyze_trend, direction_v2  # noqa: E402
 from analysis.sr_zones import compute_zones_for_symbol, validate_zones  # noqa: E402
-from config import SYMBOLS, TREND_ZIGZAG_ATR, TREND_MIN_BARS, INVALIDATION_BUFFER_ATR_MULT  # noqa: E402
+from config import (  # noqa: E402
+    SYMBOLS,
+    TREND_ZIGZAG_ATR,
+    TREND_MIN_BARS,
+    TREND_MIN_BARS_1D,
+    TREND_MIN_BARS_4H,
+    TREND_MAX_AGE_DAYS_1D,
+    TREND_MAX_AGE_HOURS_4H,
+    INVALIDATION_BUFFER_ATR_MULT,
+)
 
 SYMBOL_TIMEOUT_S = 120
 RESULT_PATH = REPO / "offline_result.json"
@@ -220,9 +229,25 @@ def _analyze_one_fast(symbol_key: str) -> dict:
         atr_1d = _atr1d(df_1d)
         row["atr_1d"] = round(atr_1d, 6) if atr_1d else None
 
-        # --- Trend v2 (ZigZag, bez lookahead) ---
-        res_1d = analyze_trend(df_1d, symbol_key, "1D", atr=atr_1d, use_zigzag=True) if df_1d is not None and len(df_1d) >= TREND_MIN_BARS else None
-        res_4h = analyze_trend(df_4h, symbol_key, "4H", use_zigzag=True) if df_4h is not None and len(df_4h) >= TREND_MIN_BARS else None
+        # --- Trend v2 (ZigZag, bez lookahead) z bramką jakości danych ---
+        res_1d = (
+            analyze_trend(
+                df_1d, symbol_key, "1D", atr=atr_1d, use_zigzag=True,
+                min_bars=TREND_MIN_BARS_1D,
+                max_age_hours=float(TREND_MAX_AGE_DAYS_1D * 24),
+            )
+            if df_1d is not None and len(df_1d) >= TREND_MIN_BARS_1D
+            else None
+        )
+        res_4h = (
+            analyze_trend(
+                df_4h, symbol_key, "4H", use_zigzag=True,
+                min_bars=TREND_MIN_BARS_4H,
+                max_age_hours=float(TREND_MAX_AGE_HOURS_4H),
+            )
+            if df_4h is not None and len(df_4h) >= TREND_MIN_BARS_4H
+            else None
+        )
 
         trend_1d = res_1d["trend"] if res_1d else "UNKNOWN"
         trend_4h = res_4h["trend"] if res_4h else "UNKNOWN"

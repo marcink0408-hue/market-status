@@ -47,6 +47,50 @@ def _clean_frame(df: pd.DataFrame) -> pd.DataFrame:
     return df[COLUMNS]
 
 
+def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    """Czyści ramke OHLC zwrocona przez yfinance.download (bez zaleznosci od data.fetcher).
+
+    - spłaszcza MultiIndex kolumn (Poziom 0 = pole ceny, poziom 1 = ticker),
+    - ujednolica nazwy kolumn open/high/low/close (wielkość liter nieistotna),
+    - wymaga wszystkich czterech kolumn OHLC (przeciwnie -> ValueError),
+    - rzutuje kolumny na liczby (bez parametru inplace),
+    - indeks: pd.to_datetime(..., utc=True) -> konwersja do UTC i usuniecie etykiety strefy
+      (indeks jest UTC, nie czasem lokalnym, tz-naive),
+    - sortuje rosnaco, usuwa duplikaty dat (keep="last") oraz wiersze z NaN w OHLC.
+    """
+    if df is None or df.empty:
+        return pd.DataFrame(columns=COLUMNS)
+    df = df.copy()
+    # Spłaszcz MultiIndex (Price, Ticker) -> sam poziom pol OHLC.
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+    # Ujednolicone nazwy kolumn (case-insensitive).
+    rename = {}
+    for col in df.columns:
+        key = str(col).strip().lower()
+        if key == "adj close":
+            continue  # z auto_adjust=True nie wystepuje, ale nie szkodzi zignorowac
+        if key in ("open", "high", "low", "close", "volume"):
+            rename[col] = key
+    df = df.rename(columns=rename)
+    missing = [c for c in COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(
+            f"brak kolumn OHLC: {missing}; dostepne: {list(df.columns)}"
+        )
+    df = df[COLUMNS]
+    for col in COLUMNS:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    # Indeks: UTC, bez strefy czasowej lokalnej (tz-naive, wartosci w UTC).
+    df.index = pd.to_datetime(df.index, utc=True)
+    if df.index.tz is not None:
+        df.index = df.index.tz_convert("UTC").tz_localize(None)
+    df.index.name = "datetime"
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    df = df.dropna(subset=COLUMNS)
+    return df[COLUMNS]
+
+
 def _find_snapshot_file(snapshot_dir: Path, symbol: str, tf: str) -> Path:
     direct = snapshot_dir / f"{symbol}_{tf}.csv"
     if direct.is_file():

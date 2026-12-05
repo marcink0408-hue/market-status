@@ -7,6 +7,8 @@ output/status_previous.json
 
 # Lekki silnik trendu (lite/)
 lite_out/
+# Migawki D1 generowane przez lite/snapshot.py --daily-long (nie trzymamy w repo)
+lite/fixtures_long/
 
 # Frontend React (artefakty budowy – nie trzymamy w repo)
 frontend-react/node_modules/

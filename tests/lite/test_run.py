@@ -29,12 +29,10 @@ def test_round_price_jpy_3_places():
 
 def test_round_price_fx_4_places():
     assert _round_price("eurusd", 1.0854321) == 1.0854
-    assert _round_price("eurpln", 4.32109) == 4.3211
-    assert _round_price("usdpln", 3.99999) == 4.0
 
 
 def test_round_price_other_2_places():
-    assert _round_price("w20", 2123.456) == 2123.46
+    assert _round_price("uk100", 8234.456) == 8234.46
     assert _round_price("gold", 3301.5) == 3301.5
     assert _round_price("us500", 5432.1) == 5432.1
 
@@ -82,7 +80,7 @@ def test_no_pullback_when_4h_not_range():
 def test_process_symbol_structure_offline():
     """Każdy symbol z fixtures daje entry z polami, pullback jest bool,
     cena zaokraglona wedlug klasy symbolu, kierunek BRAk gdy pullback."""
-    for symbol in ["w20", "us500", "gold", "eurusd", "usdjpy"]:
+    for symbol in ["us500", "uk100", "gold", "eurusd", "usdjpy"]:
         entry = process_symbol(symbol, snapshot_dir=SNAPSHOT)
         assert set(entry.keys()) >= {
             "symbol", "cena", "data", "atr", "trend_d1", "trend_w1",

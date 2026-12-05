@@ -4,10 +4,13 @@ yfinance.download jest zastapiane (monkeypatch) ramkami:
 (a) zwykla ramka OHLC,
 (b) ramka z MultiIndex kolumnami (Price, Ticker),
 (c) pusta ramka,
+(d) ramka z niezakonczona swieca dzisiejsza (do odrzucenia),
+(e) ramka z ostatnia swieza o zerowym zakresie high==low (do odrzucenia),
 oraz symulacja błędu pobierania.
 
 Sprawdzane jest rowniez zachowanie CLI lite.snapshot.main --daily-long:
-kod wyjścia != 0 gdy jakikolwiek symbol zawiedzie, 0 gdy wszystkie sie powiodly.
+kod wyjścia != 0 gdy jakikolwiek symbol zawiedzie, 0 gdy wszystkie sie powiodly,
+oraz wypis sumarycznego rozmiaru plikow.
 """
 
 import sys
@@ -19,11 +22,15 @@ import yfinance as yf
 
 from lite.data import fetch_daily_years
 
-SYMBOL = "w20"
+SYMBOL = "eurusd"
+TODAY = pd.Timestamp.now(tz="UTC").normalize()
+YESTERDAY = TODAY - pd.Timedelta(days=1)
 
 
-def _plain_frame(n: int = 40, tz_aware: bool = True) -> pd.DataFrame:
-    idx = pd.date_range("2015-01-01", periods=n, freq="D", tz="UTC" if tz_aware else None)
+def _plain_frame(n: int = 40, tz_aware: bool = True, end: pd.Timestamp | None = None) -> pd.DataFrame:
+    if end is None:
+        end = pd.Timestamp("2015-01-01") + pd.Timedelta(days=n - 1)
+    idx = pd.date_range(end=end, periods=n, freq="D", tz="UTC" if tz_aware else None)
     return pd.DataFrame(
         {
             "open": [100.0 + i for i in range(n)],
@@ -33,6 +40,12 @@ def _plain_frame(n: int = 40, tz_aware: bool = True) -> pd.DataFrame:
         },
         index=idx,
     )
+
+
+def _frame_zero_range_last(n: int = 40) -> pd.DataFrame:
+    df = _plain_frame(n=n)
+    df.iloc[-1] = {"open": 139.0, "high": 139.0, "low": 139.0, "close": 139.0}
+    return df
 
 
 def _monkeypatch_download(monkeypatch, frame: pd.DataFrame) -> None:
@@ -107,7 +120,7 @@ def test_fetch_daily_years_download_error(monkeypatch, capsys):
     assert df is None
     captured = capsys.readouterr()
     assert "Error fetching" in captured.out
-    assert SYMBOL in captured.out or "WIG20.WA" in captured.out
+    assert SYMBOL in captured.out or "EURUSD=X" in captured.out
 
 
 def test_fetch_daily_years_missing_ohlc_columns(monkeypatch, capsys):
@@ -154,6 +167,33 @@ def test_main_daily_long_exit_ok(monkeypatch, capsys, tmp_path):
     assert "| OK |" in out
 
 
+def test_main_daily_long_summary_size(monkeypatch, capsys, tmp_path):
+    _patch_main_download(monkeypatch, _plain_frame())
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "lite/snapshot.py",
+            "--daily-long",
+            "--years",
+            "10",
+            "--symbol",
+            SYMBOL,
+            "--out",
+            str(tmp_path),
+        ],
+    )
+    with pytest.raises(SystemExit) as exc:
+        from lite.snapshot import main
+
+        main()
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    assert "Podsumowanie --daily-long:" in out
+    assert "Sumaryczny rozmiar plikow:" in out
+    assert "KB" in out
+
+
 def test_main_daily_long_exit_error(monkeypatch, capsys, tmp_path):
     _patch_main_download(monkeypatch, None)
     monkeypatch.setattr(
@@ -178,3 +218,43 @@ def test_main_daily_long_exit_error(monkeypatch, capsys, tmp_path):
     out = capsys.readouterr().out
     assert "Podsumowanie --daily-long:" in out
     assert "| ERROR |" in out
+
+
+def test_fetch_daily_years_drops_today_candle(monkeypatch):
+    # Ostatnia swieca ma date dzisiejsza -> ma zostac odrzucona.
+    df_today = _plain_frame(n=40, end=TODAY)
+    _monkeypatch_download(monkeypatch, df_today)
+    df = fetch_daily_years(SYMBOL, years=10)
+    assert df is not None and not df.empty
+    assert len(df) == 39
+    last = df.index[-1]
+    if last.tzinfo is None:
+        last = last.tz_localize("UTC")
+    assert last < TODAY
+
+
+def test_fetch_daily_years_keeps_without_today(monkeypatch):
+    # Ostatnia swieca sprzed dziś -> ramka niezmieniona.
+    df_yesterday = _plain_frame(n=40, end=YESTERDAY)
+    _monkeypatch_download(monkeypatch, df_yesterday)
+    df = fetch_daily_years(SYMBOL, years=10)
+    assert df is not None and not df.empty
+    assert len(df) == 40
+    last = df.index[-1]
+    if last.tzinfo is None:
+        last = last.tz_localize("UTC")
+    assert last == YESTERDAY
+
+
+def test_fetch_daily_years_drops_zero_range_last(monkeypatch):
+    # Ostatnia swieca ma high == low -> ma zostac odrzucona.
+    df_zr = _frame_zero_range_last(n=40)
+    _monkeypatch_download(monkeypatch, df_zr)
+    df = fetch_daily_years(SYMBOL, years=10)
+    assert df is not None and not df.empty
+    assert len(df) == 39
+    assert not (df["high"] == df["low"]).any()
+    last = df.index[-1]
+    if last.tzinfo is None:
+        last = last.tz_localize("UTC")
+    assert last < TODAY

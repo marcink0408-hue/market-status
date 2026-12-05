@@ -1,10 +1,13 @@
 """Testy konfiguracji lite/config.py."""
 from lite.config import (
+    CORRELATION_GROUPS,
+    DEFERRED,
     FX_SYMBOLS,
     JPY_SYMBOLS,
     MIN_CANDLES,
     SNAPSHOT_TFS,
     SYMBOLS,
+    YF_TICKERS,
     ZONE_BONUS_1D,
     ZONE_FRESHNESS_DECAY,
     ZONE_MAX_ABOVE,
@@ -15,9 +18,26 @@ from lite.config import (
     ZONE_TOL_ATR_MULT,
 )
 
+ACTIVE = {"us500", "uk100", "eurusd", "usdjpy", "gold"}
 
-def test_symbols_11():
-    assert len(SYMBOLS) == 11
+
+def test_symbols_5_active():
+    assert set(SYMBOLS) == ACTIVE
+    assert len(SYMBOLS) == 5
+
+
+def test_deferred_reasons():
+    assert set(DEFERRED) == {"w20", "eu50", "silver", "copper", "usdpln", "eurpln"}
+    assert DEFERRED and all(isinstance(v, str) and v for v in DEFERRED.values())
+
+
+def test_yf_tickers_active_only():
+    assert set(YF_TICKERS) == ACTIVE
+    assert YF_TICKERS["us500"] == "^GSPC"
+    assert YF_TICKERS["uk100"] == "^FTSE"
+    assert YF_TICKERS["eurusd"] == "EURUSD=X"
+    assert YF_TICKERS["usdjpy"] == "USDJPY=X"
+    assert YF_TICKERS["gold"] == "GC=F"
 
 
 def test_min_candles_4h_is_220():
@@ -33,9 +53,19 @@ def test_snapshot_tfs():
 
 def test_fx_and_jpy_classification():
     assert "usdjpy" in JPY_SYMBOLS
-    assert "usdjpy" in FX_SYMBOLS
     assert "eurusd" in FX_SYMBOLS
+    assert "usdjpy" not in FX_SYMBOLS
     assert "w20" not in FX_SYMBOLS
+    assert "eurpln" not in FX_SYMBOLS
+    assert "usdpln" not in FX_SYMBOLS
+
+
+def test_correlation_groups_active():
+    assert CORRELATION_GROUPS["USD"] == ["eurusd", "usdjpy", "gold"]
+    assert CORRELATION_GROUPS["INDEKSY"] == ["us500", "uk100"]
+    assert all(
+        s in ACTIVE for group in CORRELATION_GROUPS.values() for s in group
+    )
 
 
 def test_zone_constants():

@@ -202,6 +202,8 @@ def test_correlation_groups():
     from lite.config import correlation_group
 
     assert correlation_group("eurusd") == "USD"
-    assert correlation_group("us500") == "AKCJE"
-    assert correlation_group("gold") == "METALE"
+    assert correlation_group("usdjpy") == "USD"
+    assert correlation_group("gold") == "USD"
+    assert correlation_group("us500") == "INDEKSY"
+    assert correlation_group("uk100") == "INDEKSY"
     assert correlation_group("nieznany") is None

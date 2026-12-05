@@ -5,20 +5,28 @@ Zero zaleznosci od analysis/. Wszystkie wartosci sa jawnymi zalozeniami,
 nie wynikami optymalizacji.
 """
 
-# 11 symboli (klucze zgodne z glownym config.py).
-SYMBOLS = [
-    "w20",
-    "us500",
-    "gold",
-    "silver",
-    "eurpln",
-    "eurusd",
-    "usdpln",
-    "usdjpy",
-    "copper",
-    "eu50",
-    "uk100",
-]
+# Aktywne instrumenty (krok C0 - zawęzenie do 5). Klucze zgodne z glownym config.py.
+SYMBOLS = ["us500", "uk100", "eurusd", "usdjpy", "gold"]
+
+# Instrumenty odroczone (nieaktywne) z powodem - nie sa pobierane ani oceniane.
+DEFERRED = {
+    "eu50": "mocno skorelowany z us500, zastąpiony przez uk100",
+    "silver": "kontrakt terminowy z Yahoo, skoki przy zmianie kontraktu",
+    "copper": "kontrakt terminowy z Yahoo, skoki przy zmianie kontraktu",
+    "usdpln": "mała płynność i szerokie spready na CFD",
+    "eurpln": "mała płynność i szerokie spready na CFD",
+    "w20": "tylko 120 świec D1 (poniżej progu SWING_MIN_CANDLES)",
+}
+
+# Tickery Yahoo Finance dla aktywnych symboli (klucze zgodne z SYMBOLS).
+# gold to kontrakt terminowy (GC=F) - cena orientacyjna względem CFD XTB.
+YF_TICKERS = {
+    "us500": "^GSPC",
+    "uk100": "^FTSE",
+    "eurusd": "EURUSD=X",
+    "usdjpy": "USDJPY=X",
+    "gold": "GC=F",
+}
 
 # Indykatory trendu i zmiennosci.
 EMA_FAST = 50
@@ -59,7 +67,7 @@ MAX_AGE_1D_DAYS = 3
 MAX_AGE_4H_HOURS = 24
 
 # Klasyfikacja symboli do zaokraglania cen w wyjsciu (lite.json i tabela).
-FX_SYMBOLS = {"eurpln", "eurusd", "usdpln", "usdjpy"}
+FX_SYMBOLS = {"eurusd"}
 JPY_SYMBOLS = {"usdjpy"}
 
 # Nazwa pliku swiec w katalogu snapshotu: <symbol>_<TF>.csv
@@ -103,10 +111,11 @@ SWING_TIME_EXIT_BARS = 20
 SWING_RISK_PER_UNIT = 1.0
 
 # --- Grupy korelacji (ostrzezenie przy kilku sygnalach w grupie) ---
+# USD: eurusd i gold rosna przy slabym dolarze, usdjpy odwrotnie.
+# Ostrzegaj, gdy w grupie jest >1 sygnał.
 CORRELATION_GROUPS = {
-    "USD": ["eurusd", "usdpln", "usdjpy", "eurpln"],
-    "AKCJE": ["us500", "eu50", "uk100", "w20"],
-    "METALE": ["gold", "silver", "copper"],
+    "USD": ["eurusd", "usdjpy", "gold"],
+    "INDEKSY": ["us500", "uk100"],
 }
 
 

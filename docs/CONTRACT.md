@@ -23,7 +23,7 @@ Lista obiektów, po jednym na symbol z `lite/swing.py:evaluate`:
   - `risk_per_unit` (float): ryzyko na jednostkę (z configu).
   - `valid_until` (str): data wygaśnięcia sygnału wejścia (+3 świece D1).
 - `management` (dict | null): podpowiedzi UI: {move_sl_to_entry_at, time_exit_bars=20}.
-- `correlation_group` (str | null): grupa korelacji z configu (USD / AKCJE / METALE) lub null.
+- `correlation_group` (str | null): grupa korelacji z configu (USD / INDEKSY) lub null.
 
 ## state/signals_history.json (rejestr, atomowy zapis .tmp + replace)
 

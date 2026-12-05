@@ -1,4 +1,6 @@
-"""Testy sito jakości danych (lite/qualify.py) na ramkach syntetycznych — offline."""
+"""Testy sito jakości danych (lite/qualify.py) na ramkach syntetycznych — offline.
+Kryteria integralnosci danych (nie wynikow handlowych), ustalone przed replayem.
+"""
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -6,7 +8,7 @@ from datetime import date, timedelta
 import pandas as pd
 import pytest
 
-from lite.qualify import qualify_symbol, MIN_CANDLES, MAX_LAST_AGE_DAYS, MAX_GAP_PCT, MAX_JUMPS, MIN_ATR_RATIO
+from lite.qualify import qualify_symbol, MIN_CANDLES, MAX_LAST_AGE_DAYS
 
 SNAPSHOT = date(2026, 12, 5)
 
@@ -43,41 +45,79 @@ def test_nan_rejected():
     assert "NaN" in res.reasons[0]
 
 
-def test_ohlc_violation_rejected():
+def test_zero_rejected():
     df = _base_df()
-    df.iloc[10, df.columns.get_loc("high")] = df.iloc[10]["open"] - 1.0  # high < open
+    df.iloc[10, df.columns.get_loc("close")] = 0.0
     res = qualify_symbol("TEST", df, SNAPSHOT)
     assert res.decision == "ODRZUCONY"
-    assert "naruszenia OHLC" in res.reasons[0]
+    assert "zerowe" in res.reasons[0]
 
 
-def test_gap_too_high_rejected():
-    df = _base_df(n=5000)
-    # Usun co druga swiece -> luki ok. 50% > 2%, a swiec nadal >= 2000.
-    df = df.iloc[::2]
+def test_gap_5_days_is_ok():
+    """Przerwa 5 dni kalendarzowych (weekend/swieta) to nie luka -> OK.
+    Ramka ma >=2000 swiec i konczy sie tuz przed snapshotem."""
+    df = _base_df(n=2500)
+    drop_dates = df.index[1001:1005]
+    df = df.drop(index=drop_dates)
+    res = qualify_symbol("TEST", df, SNAPSHOT)
+    assert res.decision == "OK", res.reasons
+    assert res.gap_events == 0
+    assert res.candles >= MIN_CANDLES
+
+
+def test_gap_7_days_is_a_gap():
+    """Przerwa 7 dni kalendarzowych > 6 = luka (1 luka <= 3 -> OK)."""
+    df = _base_df(n=2500)
+    drop_dates = df.index[1001:1007]
+    df = df.drop(index=drop_dates)
+    res = qualify_symbol("TEST", df, SNAPSHOT)
+    assert res.decision == "OK", res.reasons
+    assert res.gap_events == 1
+    assert res.gap_max_days == 7
+
+
+def test_gap_11_days_rejected():
+    """Luka dluzsza niz 10 dni -> odrzucenie."""
+    df = _base_df(n=2500)
+    drop_dates = df.index[1001:1011]
+    df = df.drop(index=drop_dates)
     res = qualify_symbol("TEST", df, SNAPSHOT)
     assert res.decision == "ODRZUCONY"
-    assert "luki" in res.reasons[0]
+    assert "najdluzsza luka" in res.reasons[0]
 
 
-def test_jumps_too_many_rejected():
-    df = _base_df()
-    # 5 skokow >12% w roznych dniach.
-    for i in (50, 150, 250, 350, 450):
-        df.iloc[i + 1, df.columns.get_loc("close")] = df.iloc[i]["close"] * 1.15
-        df.iloc[i + 1, df.columns.get_loc("high")] = df.iloc[i + 1]["close"] + 1.0
+def test_four_gaps_rejected():
+    """Cztery luki > 6 dni -> odrzucenie (max 3)."""
+    df = _base_df(n=2500)
+    for start in (1001, 1201, 1401, 1601):
+        df = df.drop(index=df.index[start:start + 6])
     res = qualify_symbol("TEST", df, SNAPSHOT)
     assert res.decision == "ODRZUCONY"
-    assert "skoki >12%" in res.reasons[0]
+    assert "luki >6 dni" in res.reasons[0]
 
 
-def test_atr_ratio_too_low_rejected():
-    df = _base_df(step=0.0001)  # minimalne zmiany -> ATR blisko zera
-    df["high"] = df["close"] + 0.00001
-    df["low"] = df["close"] - 0.00001
+def test_ohlc_violation_small_fixed():
+    """Naruszenie <= 0.1 ATR -> naprawiane, instrument OK."""
+    df = _base_df(step=0.5)
+    i = 50
+    atr_est = 1.0
+    bad_high = df.iloc[i]["open"] - 0.05 * atr_est
+    df.iloc[i, df.columns.get_loc("high")] = bad_high
+    res = qualify_symbol("TEST", df, SNAPSHOT)
+    assert res.decision == "OK", res.reasons
+    assert res.ohlc_fixed_rows >= 1
+    assert res.ohlc_removed_rows == 0
+
+
+def test_ohlc_violation_large_removed():
+    """Naruszenie > 0.1 ATR -> wiersz usuwany; >3 takie wiersze odrzucaja instrument."""
+    df = _base_df(step=0.5)
+    for i in (50, 100, 150, 200):
+        df.iloc[i, df.columns.get_loc("low")] = df.iloc[i]["close"] + 5.0
     res = qualify_symbol("TEST", df, SNAPSHOT)
     assert res.decision == "ODRZUCONY", res.reasons
-    assert "ATR" in res.reasons[0]
+    assert res.ohlc_removed_rows >= 4
+    assert "bledne OHLC" in res.reasons[0]
 
 
 def test_last_candle_too_old_rejected():

@@ -7,3 +7,7 @@ output/status_previous.json
 
 # Lekki silnik trendu (lite/)
 lite_out/
+
+# Frontend React (artefakty budowy – nie trzymamy w repo)
+frontend-react/node_modules/
+frontend-react/dist/

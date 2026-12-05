@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,12 +47,15 @@ from lite.trend import (  # noqa: E402
     direction,
     trend_tf,
 )
+from lite.zones import compute_zones, zones_table_row  # noqa: E402
 
 FIXTURES_DIR = ROOT / "lite" / "fixtures"
 
 HEADER = (
-    f"{'symbol':<7} | {'cena':>10} | {'trend_1d':<7} | {'trend_4h':<7} "
-    f"| {'kierunek':<7} | {'conviction':<9} | reason"
+    f"{'symbol':<7} | {'cena':>10} | {'kierunek':<7} "
+    f"| {'najblizsze wsparcie (low-high, tf, t)':<28} "
+    f"| {'najblizszy opor (low-high, tf, t)':<28} "
+    f"| {'odleglosc ATR':>9} | {'in_zone':<7}"
 )
 
 
@@ -135,6 +139,8 @@ def process_symbol(
     # Pullback: 1D trendowy (UP/DOWN) a 4H w RANGE -> kierunek nadal BRAK.
     pullback = (t1["trend"] in (UP, DOWN)) and (t4["trend"] == RANGE)
 
+    zones = compute_zones(df_1d, df_4h, raw_cena)
+
     entry.update(
         cena=_round_price(symbol, raw_cena),
         data_ostatniej_swiecy=_iso(last_ts),
@@ -145,6 +151,12 @@ def process_symbol(
         conviction=conviction,
         reason=reason,
         pullback=bool(pullback),
+        nearest_support=zones["nearest_support"],
+        nearest_resistance=zones["nearest_resistance"],
+        dist_support_atr=zones["dist_support_atr"],
+        dist_resistance_atr=zones["dist_resistance_atr"],
+        in_zone=bool(zones["in_zone"]),
+        other_zones=zones["other_zones"],
         data_ok=bool(data_ok),
         _info=info,  # pomocnicze, nie ladowane do JSON domyslnie
     )
@@ -189,12 +201,28 @@ def print_table(results: list[dict]) -> None:
     print(HEADER)
     print("-" * len(HEADER))
     for entry in results:
+        zrow = zones_table_row(
+            entry["symbol"],
+            entry["cena"] if entry["cena"] is not None else 0.0,
+            entry["direction"],
+            {
+                "nearest_support": entry.get("nearest_support"),
+                "nearest_resistance": entry.get("nearest_resistance"),
+                "dist_support_atr": entry.get("dist_support_atr"),
+                "dist_resistance_atr": entry.get("dist_resistance_atr"),
+                "in_zone": entry.get("in_zone", False),
+            },
+        )
+        dist = zrow["dist_atr"]
+        dist_str = f"{dist:.4f}" if isinstance(dist, (int, float)) else "-"
         print(
             f"{entry['symbol']:<7} | "
             f"{str(entry['cena']):>10} | "
-            f"{entry['trend_1d']:<7} | {entry['trend_4h']:<7} | "
-            f"{entry['direction']:<7} | {entry['conviction']:<9} | "
-            f"{entry['reason']}"
+            f"{entry['direction']:<7} | "
+            f"{zrow['nearest_support']:<28} | "
+            f"{zrow['nearest_resistance']:<28} | "
+            f"{dist_str:>9} | "
+            f"{str(zrow['in_zone']):<7}"
         )
 
 
@@ -221,14 +249,17 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     symbols = [args.symbol] if args.symbol else list(SYMBOLS)
+    t0 = time.perf_counter()
     results = run(
         symbols,
         snapshot_dir=snapshot_dir,
         live=args.live,
     )
+    elapsed = time.perf_counter() - t0
     out_file = write_json(results)
     print_table(results)
     print(f"\nZapisano: {out_file} ({len(results)} symboli)")
+    print(f"Łączny czas: {elapsed:.3f} s dla {len(results)} symboli")
     return 0
 
 

@@ -23,6 +23,7 @@ import json
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -158,13 +159,22 @@ def run(
     return results
 
 
-def write_swing_json(results: list[dict], output_dir: str | Path = OUTPUT_DIR_NAME) -> Path:
+def write_swing_json(
+    results: list[dict],
+    instruments_status: list[dict] | None = None,
+    output_dir: str | Path = OUTPUT_DIR_NAME,
+) -> Path:
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = out_dir / SWING_OUTPUT_FILE_NAME
     tmp_file = out_dir / f"{SWING_OUTPUT_FILE_NAME}.tmp"
+    payload = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "instruments_status": instruments_status or [],
+        "results": results,
+    }
     tmp_file.write_text(
-        json.dumps(results, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     os.replace(tmp_file, out_file)

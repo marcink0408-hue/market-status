@@ -236,7 +236,24 @@ def fetch_daily_years(symbol_key: str, years: int = 10) -> pd.DataFrame | None:
         if df is None or df.empty:
             print(f"No data for {ticker}")
             return None
-        return _clean_ohlc(df)
+        df = _clean_ohlc(df)
+        if df is None or df.empty:
+            return None
+        # Odrzuc niezakonczona swiece D1 (jej data >= dzisiejsza data UTC).
+        today = pd.Timestamp.now(tz="UTC").normalize()
+        last = df.index[-1]
+        if last.tzinfo is None:
+            last = last.tz_localize("UTC")
+        if last.normalize() >= today:
+            df = df.iloc[:-1]
+        if df is None or df.empty:
+            return None
+        # Odrzuc ostatnia swiece o zerowym zakresie (high == low).
+        if (df["high"] == df["low"]).iloc[-1]:
+            df = df.iloc[:-1]
+        if df is None or df.empty:
+            return None
+        return df
     except Exception as e:
         print(f"Error fetching {ticker} ({years}y): {e}")
         return None

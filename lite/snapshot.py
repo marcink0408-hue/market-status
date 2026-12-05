@@ -182,7 +182,18 @@ def main() -> None:
             )
             if r["status"] != "OK":
                 any_error = True
+        # Sumaryczny rozmiar zapisanych plików (tylko symbole OK).
+        total_bytes = sum(
+            p.stat().st_size for p in out_dir.glob("*_1D.csv") if p.is_file()
+        )
+        total_kb = total_bytes / 1024
         print(f"\nZapisano do: {out_dir} (tylko symbole ze statusem OK)")
+        print(f"Sumaryczny rozmiar plikow: {total_kb:.1f} KB")
+        if total_bytes > 10 * 1024 * 1024:
+            print(
+                f"OSTRZEZENIE: sumaryczny rozmiar przekracza 10 MB "
+                f"({total_kb:.1f} KB)"
+            )
         sys.exit(1 if any_error else 0)
 
     if not args.live:

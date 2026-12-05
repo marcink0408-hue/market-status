@@ -2260,3 +2260,58 @@ N"` zamiast `"LONG"`/`"SHORT"`, co łamie kontrakt (kierunek v2 musi być LONG/S
 - Proponowana optymalizacja (nie wdrożona bez zgody): konwersja DataFrame do list/numpy raz na wywołanie `detect_candle_patterns`, eliminacja powtarzających się dostępów `.iloc[i]`.
 
 **Testy pytest:** 768 passed, 62 failed — zbiór niepowodzeń identyczny z baseline na `main` (62 failed, 735 passed). Brak nowych regresji.
+
+---
+
+## 2026-12-05 — Faza 2c: Trend v2 (ZigZag bez lookahead), tryb --fast w offline_run.py, diagnoza triggera
+
+### Commit I — analysis/trend.py + config.py + tests/test_trend.py
+
+**1a) Dlaczego filtr `TREND_MIN_SWING_ATR` nie działał.** W `analysis/trend.py` filtr porównywał każdy swing tylko z ostatnim swingiem przeciwnego typu (`significant`, `opp[-1]`), ignorując swingi tego samego typu, a próg `0.5 × ATR` był mniejszy niż typowe swingi — odrzucał 0-5 swingów na symbol; zmiana `TREND_MIN_SWING_ATR` (0.3/0.5/0.7) nie zmieniała żadnego wyniku (zweryfikowane `diagnose_trend.py`).
+
+**1b) Detektor pivotów ZigZag.** Nowa funkcja `detect_pivots_zigzag(df, zz_atr_mult=TREND_ZIGZAG_ATR)` w `analysis/trend.py`: próg odwrócenia = `TREND_ZIGZAG_ATR × ATR(14)` (`config.py: TREND_ZIGZAG_ATR = 2.0`), bez lookahead — pivot potwierdzony dopiero po odwróceniu ceny o próg; ostatni, niepotwierdzony odcinek nie jest pivotem. Trend z ostatnich dwóch pivotów high i dwóch low (HH+HL → UP, LH+LL → DOWN, inaczej RANGE); BOS = zamknięcie poza ostatnim potwierdzonym pivotem w kierunku trendu. `analyze_trend(..., use_zigzag=True)` jest domyślne.
+
+**1c) Stary detektor zachowany:** `analyze_trend(..., use_zigzag=False)` używa `detect_swings` + filtr `TREND_MIN_SWING_ATR` bez zmian — do porównań, nie usunięto.
+
+**1d) Wyniki na 11 symbolach (output/ohlc.json, ~2 lata świec 1D / 4H), `TREND_ZIGZAG_ATR = 2.0`:**
+
+| symbol | pivots 1D | trend 1D | BOS 1D | pivots 4H | trend 4H | BOS 4H |
+|--------|-----------|----------|--------|-----------|----------|--------|
+| w20 | 7 | UP | F | 28 | DOWN | F |
+| us500 | 42 | DOWN | T | 25 | DOWN | F |
+| gold | 36 | DOWN | T | 48 | DOWN | F |
+| silver | 46 | DOWN | T | 58 | DOWN | F |
+| eurpln | 21 | UP | T | 39 | UP | T |
+| eurusd | 27 | DOWN | T | 59 | DOWN | F |
+| usdpln | 24 | UP | T | 45 | UP | F |
+| usdjpy | 28 | RANGE | F | 43 | DOWN | F |
+| copper | 57 | DOWN | F | 35 | DOWN | F |
+| eu50 | 38 | DOWN | T | 38 | DOWN | F |
+| uk100 | 39 | RANGE | F | 30 | RANGE | F |
+
+**Czułość na `TREND_ZIGZAG_ATR` (1.5 / 2.0 / 3.0) — symbole, u których wynik trendu się zmienia:**
+- 1D: w20=2, us500=1, gold=0, silver=1, eurpln=0, eurusd=1, usdpln=0, usdjpy=1, copper=0, eu50=1, uk100=0 → 8 z 11 symboli ma ≥1 zmianę (łącznie 13 zmian wyniku trendu).
+- 4H: w20=0, us500=1, gold=1, silver=0, eurpln=1, eurusd=1, usdpln=0, usdjpy=0, copper=0, eu50=1, uk100=0 → 5 z 11 (łącznie 5 zmian).
+
+**Ostatnie 6 pivotów (`TREND_ZIGZAG_ATR=2.0`), data | cena | H/L:**
+
+us500 1D: 2026-09-01 | 7611.2002 | LOW · 2026-09-03 | 7756.7598 | HIGH · 2026-09-16 | 7507.77 | LOW · 2026-10-06 | 7844.52 | HIGH · 2026-11-05 | 7350.3501 | LOW · 2026-11-12 | 7652.7598 | HIGH
+us500 4H: 2026-10-30 16:00 | 7527.5601 | LOW · 2026-11-04 16:00 | 7715.5698 | HIGH · 2026-11-05 20:00 | 7350.3501 | LOW · 2026-11-12 12:00 | 7652.7598 | HIGH · 2026-11-20 20:00 | 6882.6602 | LOW · 2026-11-23 12:00 | 7295.6001 | HIGH
+eurusd 1D: 2026-06-24 | 1.1325 | LOW · 2026-07-16 | 1.1478 | HIGH · 2026-07-28 | 1.1354 | LOW · 2026-08-21 | 1.1712 | HIGH · 2026-10-29 | 1.111 | LOW · 2026-11-05 | 1.1271 | HIGH
+eurusd 4H: 2026-11-02 08:00 | 1.124 | HIGH · 2026-11-03 08:00 | 1.1178 | LOW · 2026-11-04 12:00 | 1.1275 | HIGH · 2026-11-06 12:00 | 1.1136 | LOW · 2026-11-10 08:00 | 1.1254 | HIGH · 2026-11-23 16:00 | 1.0885 | LOW
+copper 1D: 2026-09-22 | 6.83 | HIGH · 2026-10-01 | 6.46 | LOW · 2026-10-12 | 6.7255 | HIGH · 2026-10-22 | 6.3595 | LOW · 2026-10-28 | 6.6415 | HIGH · 2026-11-25 | 5.305 | LOW
+copper 4H: 2026-11-04 00:00 | 6.271 | LOW · 2026-11-04 08:00 | 6.474 | HIGH · 2026-11-05 20:00 | 6.1875 | LOW · 2026-11-09 20:00 | 6.396 | HIGH · 2026-11-23 00:00 | 5.408 | LOW · 2026-11-23 12:00 | 5.788 | HIGH
+
+**1e) Testy (`tests/test_trend.py`, 25 testów):** czysty wzrost → UP, czysty spadek → DOWN, boczny → RANGE/UNKNOWN, za mało danych → UNKNOWN, wartości EMA, BOS UP/DOWN (zamknięcie wybija ponad ostatni pivot HIGH → `bos=True`), gigantyczny knot nie tworzy trendu DOWN, szum mniejszy niż próg (0.01) nie tworzy trendu (`pivot_count=0`), brak lookahead (identyczne pivoty i trend na obciętej i pełnej serii; `direction_v2` stabilne po przedłużeniu), czułość na próg (więcej pivotów przy niższym mnożniku; trend stabilny przy szumie ±0.5 dla mnożników 1.5/2.0/3.0), stara ścieżka `use_zigzag=False` nadal działa. `direction_v2`: 7 wierszy tabeli 1D/4H + braku danych i konflikt → BRAK.
+
+**Wszystkie 26 testów `tests/test_trend.py` przechodzą.**
+
+### Commit J — scripts/offline_run.py (+ docs/PROGRESS.md)
+
+**--fast:** pomija stare detektory (świece, candle_partial, harmoniki, klasyczne, renko) oraz stary `make_decision`; liczy tylko dane, trend v2 (ZigZag), strefy S/R (1D), trigger 1H i poziomy (entry/SL/TP/RR). Zapis wyłącznie do pliku tymczasowego/`offline_result.json` — nie rusza `output/`.
+
+**Czas (11 symboli, output/ohlc.json):** średnio ~0,33 s/symbol (min 0.25, max 0.48), łącznie ~3,7 s — cel <5 s/symbol spełniony z dużym zapasem. Każdy symbol zwraca status OK.
+
+**782 tys. wywołań `__getitem__`:** odpowiada za to `analysis/candle_patterns.py` — `detect_candle_patterns` → `_single_candle_row`/`_double_candle_row` (oraz `detect_partial_patterns` dla formacji delegowanych): pętla po wierszach odczytuje OHLC przez powolny `DataFrame.__getitem__`/`.iloc[i]` dla każdej z ~33 formacji. Okno `CANDLE_DETECT_WINDOW=200` (+margines 50) ogranicza wycinek tylko do ostatnich ~250 świec, ale wewnątrz okna każdy wiersz jest odczytywany osobno dla każdej formacji — stąd setki tysięcy wywołań na symbol (pomiar: ~307k na sam 1H eurusd, ~17,8 s). W trybie --fast ten detektor jest całkowicie pomijany.
+
+**Testy pytest po Faza 2c:** 773 passed, 62 failed (f3-lite przed zmianami: 768/62; baseline czysty `main`: 735/62). Zbiór niepowodzeń identyczny z baseline `main` (te same 62 testy — brak regresji). Opublikowany `decision` niezmieniony (tryb SHADOW: `decision` nadal ze starego `make_decision`; `direction_v2`/`trend_1d`/`trend_4h` to pola cieniowe).

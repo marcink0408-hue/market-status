@@ -97,10 +97,51 @@ def main() -> None:
         default=SYMBOL_TIMEOUT_S,
         help="Limit sekund per symbol/TF.",
     )
+    parser.add_argument(
+        "--daily-long",
+        action="store_true",
+        help="Pobierz samo D1 na --years lat do lite/fixtures_long/ (wymaga sieci/yfinance).",
+    )
+    parser.add_argument(
+        "--years",
+        type=int,
+        default=10,
+        help="Liczba lat danych D1 do pobrania przy --daily-long (domyslnie 10).",
+    )
+
     args = parser.parse_args()
 
+    if args.daily_long:
+        from lite.data import fetch_daily_years  # noqa: PLC0415
+
+        symbols = [args.symbol] if args.symbol else list(SYMBOLS)
+        date_dir = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        out_dir = Path(args.out) if args.out else FIXTURES_DIR.parent / "fixtures_long" / date_dir
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for symbol in symbols:
+            df = fetch_daily_years(symbol, years=args.years)
+            if df is None or df.empty:
+                print(f"{symbol:8} | ERROR | brak danych D1 na {args.years} lat")
+                continue
+            # Zostaw tylko zamkniete swiece (yfinance auto_adjust, last bar mozliwie niezmkniety -
+            # usun ostatni wiersz jesli jest dzisiaj i nie ma pelnego dystrybucji; tu zakladamy
+            # ze fetch_daily_years zwraca tylko zamkniete, ale odrzucamy ostatni wiersz gdy jest dzis).
+            last = df.index[-1]
+            if last.tzinfo is None:
+                last = last.tz_localize("UTC")
+            if last.normalize() >= pd.Timestamp.now(tz="UTC").normalize():
+                df = df.iloc[:-1]
+            path = out_dir / f"{symbol}_1D.csv"
+            df.index.name = "datetime_utc"
+            df.to_csv(path, index=True)
+            print(f"{symbol:8} | OK | {len(df)} swiec | {df.index[0]} .. {df.index[-1]} -> {path}")
+        print(f"\nZapisano do: {out_dir}")
+        return
+
     if not args.live:
-        parser.error("Wymagany jest flaga --live (brak sieci poza jawnym trybem live).")
+        parser.error(
+            "Wymagana jest flaga --live lub --daily-long (brak sieci poza jawnym trybem)."
+        )
 
     symbols = [args.symbol] if args.symbol else list(SYMBOLS)
     date_dir = datetime.now(timezone.utc).strftime("%Y-%m-%d")

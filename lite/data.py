@@ -159,3 +159,40 @@ def assess_data_ok(
             "ok": tf_ok,
         }
     return bool(ok), info
+
+
+def fetch_daily_years(symbol_key: str, years: int = 10) -> pd.DataFrame | None:
+    """Pobiera samo D1 przez yfinance na podaną liczbę lat (tylko zamknięte świece).
+
+    Używa bezpośrednio yfinance.download z period=f\"{years}y\" (fetcher.fetch_ohlc
+    nie udostępnia parametru years — tylko sztywny period z configu TIMEFRAMES).
+    Mapowanie tickera z config.py (pole \"yf\").
+    """
+    import yfinance as yf  # import ladunkowy (tylko w tym trybie)
+
+    ROOT = Path(__file__).resolve().parents[1]
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import config  # noqa: PLC0415
+
+    cfg = config.SYMBOLS.get(symbol_key)
+    if not cfg:
+        print(f"Brak mapowania tickera dla symbolu: {symbol_key}")
+        return None
+    ticker = cfg["yf"]
+    try:
+        df = yf.download(
+            ticker,
+            period=f"{years}y",
+            interval="1d",
+            progress=False,
+            auto_adjust=True,
+            threads=False,
+        )
+        if df is None or df.empty:
+            print(f"No data for {ticker}")
+            return None
+        return _clean_ohlc(df)
+    except Exception as e:
+        print(f"Error fetching {ticker} ({years}y): {e}")
+        return None

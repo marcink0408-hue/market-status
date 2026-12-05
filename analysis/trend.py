@@ -339,3 +339,75 @@ def direction_v2(
         return "BRAK", None, "1D i 4H w zakresie (boczne)"
     # 1D przeciwne do 4H
     return "BRAK", None, "1D i 4H przeciwnie"
+
+
+def analyze_trend_robust(
+    df: pd.DataFrame | None,
+    symbol: str,
+    timeframe: str,
+    atr: float | None = None,
+) -> dict[str, Any]:
+    """Ocena trendu z opcją stabilności (nie domyślna).
+
+    Uruchamia `analyze_trend` dla dwóch sąsiednich progów ZigZag:
+      - 1D: 2.0 i 3.0
+      - 4H: 1.5 i 2.0
+    Gdy oba dają identyczny trend -> zwraca ten trend, unstable=False.
+    W przeciwnym razie -> trend='RANGE', unstable=True.
+    Bez lookahead (`analyze_trend` jest wolna od lookahead).
+    Domyślne działanie `analyze_trend` pozostaje bez zmian.
+    """
+    if timeframe == "1D":
+        mults = (2.0, 3.0)
+    elif timeframe == "4H":
+        mults = (1.5, 2.0)
+    else:
+        m = float(TREND_ZIGZAG_ATR)
+        mults = (m, m)
+
+    per_threshold: dict[str, dict[str, Any]] = {}
+    trends: list[str] = []
+    for m in mults:
+        res = analyze_trend(
+            df, symbol, timeframe, atr=atr, use_zigzag=True, zz_atr_mult=m
+        )
+        per_threshold[str(m)] = {
+            "trend": res["trend"],
+            "pivot_count": res["pivot_count"],
+            "bos": res["bos"],
+            "trend_age": res["trend_age"],
+            "price_vs_last_pivot": res["price_vs_last_pivot"],
+        }
+        trends.append(res["trend"])
+
+    base = analyze_trend(df, symbol, timeframe, atr=atr, use_zigzag=True)
+    out: dict[str, Any] = {
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "thresholds": per_threshold,
+        "stable_thresholds": [str(m) for m in mults],
+        "ema50": base["ema50"],
+        "ema200": base["ema200"],
+        "last_swing_high": base["last_swing_high"],
+        "last_swing_low": base["last_swing_low"],
+        "pivots": base["pivots"],
+        "pivot_count": base["pivot_count"],
+        "bos": base["bos"],
+        "reason": "",
+    }
+    if trends[0] == trends[1]:
+        out["trend"] = trends[0]
+        out["unstable"] = False
+        out["data_ok"] = trends[0] != "UNKNOWN"
+        out["reason"] = (
+            f"Stabilny trend {trends[0]} dla progów {mults[0]} i {mults[1]}"
+        )
+    else:
+        out["trend"] = "RANGE"
+        out["unstable"] = True
+        out["data_ok"] = out["trend"] != "UNKNOWN"
+        out["reason"] = (
+            f"Niestabilny trend między progami {mults[0]} ({trends[0]}) "
+            f"i {mults[1]} ({trends[1]}) -> RANGE"
+        )
+    return out

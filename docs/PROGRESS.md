@@ -2347,3 +2347,31 @@ copper 4H: 2026-11-04 00:00 | 6.271 | LOW · 2026-11-04 08:00 | 6.474 | HIGH · 
 - `tests/test_trend.py` — 26 passed (bez regresji).
 - Pełny pytest: **777 passed, 62 failed** — zbiór niepowodzeń identyczny z baseline `main` (te same 62 testy, brak nowych regresji). Opublikowany `decision` niezmieniony.
 
+## 2026-12-05 — Faza 2f: Opcja stabilności trendu + tabela kierunków
+
+### Zakres
+- `analysis/trend.py`: nowa funkcja `analyze_trend_robust(df, symbol, timeframe, atr=None)` (opcja stabilności, **nie domyślna**). Uruchamia `analyze_trend` dla dwóch sąsiednich progów ZigZag (1D: 2.0 i 3.0; 4H: 1.5 i 2.0). Gdy oba dają identyczny trend -> zwraca ten trend, `unstable=False`. W przeciwnym razie -> `trend='RANGE'`, `unstable=True`. Bez lookahead (`analyze_trend` wolna od lookahead). Pola wyjściowe: `trend`, `unstable`, `data_ok`, `thresholds` (trend/pivot_count/bos/trend_age/price_vs_last_pivot per próg), `reason`. Domyślne działanie `analyze_trend` bez zmian.
+- `tests/test_trend_robust.py` (nowy): 6 testów — stabilny trend 4H UP (progi 1.5/2.0), niestabilny 4H (UP vs DOWN → RANGE, unstable=True, data_ok=True), brak lookahead (identyczny wynik na obciętej i pełnej serii), insufficient data 1H → UNKNOWN/nie niestabilny, domyślne `analyze_trend` niezmienione.
+- `scripts/diag/trend_robust_table.py` (nowy): tabela 11 symboli z migawki `data/snapshots/2026-12-05`: direction_v2 domyślny vs z opcją stabilności (LONG/SHORT/BRAK, conviction) + flaga `taki sam kierunek`.
+- `.gitignore`: dodano `scripts/diag/` do exclude (diagnostyka lokalna nie commita).
+- `docs/PROGRESS.md` (ten wpis).
+
+### Tabela stabilności (migawka 2026-12-05, 11 symboli)
+- Symboli z kierunkiem non-BRAK w obu wersjach (default i stabilność): 2/11 (eurusd SHORT, usdjpy LONG).
+- Symboli z identycznym kierunkiem (default vs stabilność): 7/11.
+- Różnice kierunków: eurpln (LONG domyślnie vs BRAK stabilnie — 1D wiek 3,1 d > 3 dni, dane niepełne), uk100, us500, w20 (BRAK domyślnie vs BRAK/LONG wg stabilności), silver (BRAK domyślnie vs LONG stabilnie), gold (BRAK vs BRAK).
+
+### Anomalie snapshotu (krok 1)
+- w20: 1D ma tylko 120 świec (< 400) — anomalia liczby świec.
+- eurpln: ostatnia świeca 1D z 2026-12-02 — wiek 3,1 d (> 3 dni) — anomalia świeżości.
+- Brak rozbieżności close 1D vs 4H > 1% (maks 0,52% uk100).
+
+### Testy
+- `tests/test_trend_robust.py` — 6 passed.
+- Pełny pytest: **777 passed, 62 failed** — zbiór niepowodzeń identyczny z baseline `main` (te same 62 testy, brak nowych regresji). Opublikowany `decision` niezmieniony.
+
+### Pliki nowo utworzone / zmienione
+- Nowe: `tests/test_trend_robust.py`, `scripts/diag/trend_robust_table.py`, `scripts/diag/snapshot_check.py`
+- Zmienione: `analysis/trend.py` (+analyze_trend_robust), `.gitignore` (+scripts/diag/), `docs/PROGRESS.md` (ten wpis)
+- scripts/diag/ w exclude — nie commita się diagnostyka lokalna.
+

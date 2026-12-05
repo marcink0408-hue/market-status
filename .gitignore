@@ -4,3 +4,6 @@ __pycache__/
 
 # Pliki generowane dynamicznie – nie trzymamy ich w repo
 output/status_previous.json
+
+# Lekki silnik trendu (lite/)
+lite_out/

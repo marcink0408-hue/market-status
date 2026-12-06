@@ -55,3 +55,7 @@ Ostrzeżenie dla sygnałów tej samej grupy w tym samym dniu. Sygnały nie są u
 ## Kapitał
 
 Nie trafia do repozytorium ani state.json. Loty liczy przeglądarka (localStorage).
+
+## Weryfikacja silnika (etap 3A)
+
+Formalne kryteria akceptacyjne i wer dykt etapu 3A są opisane w `docs/CRITERIA_3A.md`.

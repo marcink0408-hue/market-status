@@ -2,11 +2,12 @@
 
 ## Stan na teraz
 
-- **Gałąź:** v3 (zsynchronizowana z origin/v3).
-- **1/4 — błąd TDZ w MainWorkspace.jsx:** naprawiono `frontend-react/src/components/workspace/MainWorkspace.jsx` (commit 4c6696c, wypchnięte na v3) — `const instrument` przeniesione przed `useEffect`; zmienna była używana w depsach i ciele `useEffect` przed deklaracją (ReferenceError przy każdym renderze). Kolejność hooków zachowana (useState, useState, useEffect). Przeszukano pozostałe komponenty i hooki — brak analogicznego wzorca.
-- **2/4 — testy JS:** tests/app.test.js renderuje MainWorkspace z danymi demo (public/demo/state.json) i pada na bugowym kodzie (TDZ: "Cannot access 'instrument' before initialization"); po naprawie npm test: 5/5 plików, 27/27 testów passed. Pozostałe testy (demo/welcome/lot/format) przekonwertowane z node:test na vitest.
-- **Build:** npm run build OK (54 moduły, dist/, 2.58 s).
-- **3/4 — stopka:** stała `FOOTER_NOTE` w `frontend-react/src/config.js` (tekst w jednym miejscu), wyświetlana w stopce `App.jsx`: "Silnik w fazie testów - sygnały są podpowiedzią, nie rekomendacją. Wynik historyczny ok. 0R na transakcję."
+- Przyczyna: w MainWorkspace.jsx zmienna `instrument` była używana w depsach i ciele `useEffect` przed swoją deklaracją `const` — błąd TDZ "Cannot access 'instrument' before initialization" przy każdym renderze; naprawa: przeniesienie deklaracji przed `useEffect` (kolejność hooków zachowana); w pozostałych komponentach i hookach nie znaleziono analogicznego wzorca (użycie const/let przed deklaracją).
+- npm test: przed — 5/5 plików nie przechodzi, 0 testów (app.test.js nie kompilowała się w vitest: JSX w pliku .js); po — 5/5 plików, 27/27 testów passed.
+- Build: npm run build OK — 54 moduły, dist/, 2.58 s.
+- Hash: d25a820 (v3 po commicie kodu; commit z tym raportem nie zmienia kodu).
+- git log origin/v3..v3: pusty (v3 zsynchronizowana z origin/v3).
+STOP
 
 ## Dziennik
 

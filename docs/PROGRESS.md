@@ -6,6 +6,7 @@
 - **1/4 — błąd TDZ w MainWorkspace.jsx:** naprawiono `frontend-react/src/components/workspace/MainWorkspace.jsx` (commit 4c6696c, wypchnięte na v3) — `const instrument` przeniesione przed `useEffect`; zmienna była używana w depsach i ciele `useEffect` przed deklaracją (ReferenceError przy każdym renderze). Kolejność hooków zachowana (useState, useState, useEffect). Przeszukano pozostałe komponenty i hooki — brak analogicznego wzorca.
 - **2/4 — testy JS:** tests/app.test.js renderuje MainWorkspace z danymi demo (public/demo/state.json) i pada na bugowym kodzie (TDZ: "Cannot access 'instrument' before initialization"); po naprawie npm test: 5/5 plików, 27/27 testów passed. Pozostałe testy (demo/welcome/lot/format) przekonwertowane z node:test na vitest.
 - **Build:** npm run build OK (54 moduły, dist/, 2.58 s).
+- **3/4 — stopka:** stała `FOOTER_NOTE` w `frontend-react/src/config.js` (tekst w jednym miejscu), wyświetlana w stopce `App.jsx`: "Silnik w fazie testów - sygnały są podpowiedzią, nie rekomendacją. Wynik historyczny ok. 0R na transakcję."
 
 ## Dziennik
 

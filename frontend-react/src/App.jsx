@@ -6,6 +6,7 @@ import {
   DEFAULT_CAPITAL,
   DEFAULT_RISK_PCT,
   MAX_DATA_AGE_DAYS,
+  FOOTER_NOTE,
   LOCALSTORAGE,
 } from './config.js';
 import Header from './components/layout/Header.jsx';
@@ -221,6 +222,9 @@ export default function App() {
           history={history}
           loadChart={(symbol) => void loadChart(symbol)}
         />
+        <footer className="mt-6 pt-4 border-t border-border/30 text-[0.6rem] leading-relaxed text-[var(--text-muted)] px-2">
+          {FOOTER_NOTE}
+        </footer>
       </main>
     </div>
   );

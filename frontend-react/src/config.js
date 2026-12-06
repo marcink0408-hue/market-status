@@ -42,6 +42,10 @@ export const DEFAULT_CAPITAL = 10000; // PLN, domyślnie; zapisywane w localStor
 export const DEFAULT_RISK_PCT = 1; // %, domyślnie; zapisywane w localStorage
 export const MAX_DATA_AGE_DAYS = 4;
 
+// Wyświetlana w stopce aplikacji — tekst w jednym miejscu (plik konfiguracyjny frontendu).
+export const FOOTER_NOTE =
+  'Silnik w fazie testów - sygnały są podpowiedzią, nie rekomendacją. Wynik historyczny ok. 0R na transakcję.';
+
 export const LOCALSTORAGE = {
   CAPITAL: 'ms_capital_pln',
   RISK_PCT: 'ms_risk_pct',

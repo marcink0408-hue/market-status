@@ -136,3 +136,7 @@ WATCH_BREAKOUT_ATR = 1.5
 
 # Kursy walut kwotowanych na PLN (pobierane do state.json fx_rates; bez sieci = puste).
 FX_PAIRS_FOR_CONVERSION = ["USDPLN=X", "GBPPLN=X", "JPYPLN=X", "EURPLN=X"]
+
+# Adres xStation (używany przez przycisk "WEJDŹ W POZYCJĘ" w frontendzie).
+# Ustaw zgodnie z oficjalna strona XTB — DO POTWIERDZENIA przez uzytkownika.
+XSTATION_URL = "https://xstation5.com/"

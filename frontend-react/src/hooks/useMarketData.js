@@ -1,107 +1,109 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { MAX_DATA_AGE_DAYS, dataDir } from '../config.js';
+import { isRecentBar } from '../utils/format.js';
 
-const FILES = [
-  'status',
-  'ohlc',
-  'decisions',
-  'classic',
-  'signals',
-  'candle_partials',
-  'candle_patterns',
-];
-
-const FILENAMES = {
-  status: 'status.json',
-  ohlc: 'ohlc.json',
-  decisions: 'decisions_log.json',
-  classic: 'classic_patterns.json',
-  signals: 'signals_history.json',
-  candle_partials: 'candle_partials.json',
-  candle_patterns: 'candle_patterns.json',
-};
-
-function jsonUrl(key) {
-  const base = import.meta.env.BASE_URL || '/';
-  const normalizedBase = base.endsWith('/') ? base : base + '/';
-  return normalizedBase + 'output/' + FILENAMES[key];
+export function isDemo() {
+  if (typeof globalThis === 'undefined' || !globalThis.window) return false;
+  return /(?:^|[?&])demo=1(?:&|$)/.test(globalThis.window.location.search);
 }
 
-const initialFileStatus = {};
-FILES.forEach((key) => { initialFileStatus[key] = 'idle'; });
+function baseUrl() {
+  const base = import.meta.env.BASE_URL || '/';
+  return base.endsWith('/') ? base : base + '/';
+}
 
-const initialData = {};
-FILES.forEach((key) => { initialData[key] = null; });
+function url(path) {
+  return baseUrl() + path + '?v=' + Date.now();
+}
 
 export function useMarketData() {
-  const [data, setData] = useState(initialData);
-  const [fileStatus, setFileStatus] = useState({ ...initialFileStatus });
-  const [overallStatus, setOverallStatus] = useState('loading');
+  const demo = isDemo();
+  const [state, setState] = useState(null);
+  const [charts, setCharts] = useState({});
+  const [history, setHistory] = useState(null);
+  const [status, setStatus] = useState('loading'); // loading | ready | error
   const [error, setError] = useState(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [dataAgeWarning, setDataAgeWarning] = useState(false);
   const requestIdRef = useRef(0);
 
-  const load = useCallback(async (isRefresh = false) => {
+  const loadState = useCallback(async () => {
     const requestId = ++requestIdRef.current;
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setOverallStatus('loading');
-      setError(null);
-    }
-    setFileStatus({ ...initialFileStatus });
+    setStatus('loading');
+    setError(null);
 
-    const results = { ...initialData };
-    let requiredFailed = false;
-    let requiredError = null;
+    try {
+      const statePath = demo ? 'demo/state.json' : `${dataDir()}/state.json`;
+      const res = await fetch(url(statePath), { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status} dla ${statePath}`);
+      const data = await res.json();
+      if (requestId !== requestIdRef.current) return;
+      setState(data);
+      setDataAgeWarning(isRecentBar(data.last_bar_date, MAX_DATA_AGE_DAYS));
 
-    await Promise.all(FILES.map(async (key) => {
+      const histPath = demo ? 'demo/history/signals.json' : `${dataDir()}/history/signals.json`;
       try {
-        setFileStatus((prev) => ({ ...prev, [key]: 'loading' }));
-        const res = await fetch(jsonUrl(key) + '?v=' + Date.now(), { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        results[key] = json;
-        setFileStatus((prev) => ({ ...prev, [key]: 'success' }));
-      } catch (err) {
-        setFileStatus((prev) => ({ ...prev, [key]: 'error' }));
-        if (key === 'status') {
-          requiredFailed = true;
-          requiredError = err.message;
-        } else {
-          results[key] = null;
+        const hres = await fetch(url(histPath), { cache: 'no-store' });
+        if (hres.ok) {
+          const hist = await hres.json();
+          setHistory(hist);
         }
+      } catch (e) {
+        // Historia nie jest krytyczna dla widoku głównego.
+        setHistory(null);
       }
-    }));
 
-    if (requestId !== requestIdRef.current) return;
-
-    if (requiredFailed) {
-      setOverallStatus('error');
-      setError(requiredError || 'Nie udało się wczytać danych statusu.');
-      if (isRefresh) setRefreshing(false);
-      return;
+      setStatus('ready');
+    } catch (err) {
+      if (requestId !== requestIdRef.current) return;
+      setStatus('error');
+      setError(err.message || 'Nie udało się wczytać danych rynku.');
+      setDataAgeWarning(false);
     }
+  }, [demo]);
 
-    setData(results);
-    setOverallStatus('ready');
-    if (isRefresh) setRefreshing(false);
-  }, []);
+  const loadChart = useCallback(
+    async (symbol) => {
+      if (!symbol) return null;
+      if (charts[symbol]) return charts[symbol];
+      try {
+        const chartPath = demo ? `demo/chart/${symbol}.json` : `${dataDir()}/chart/${symbol}.json`;
+        const res = await fetch(url(chartPath), { cache: 'no-store' });
+        if (!res.ok) return null;
+        const json = await res.json();
+        setCharts((prev) => ({ ...prev, [symbol]: json }));
+        return json;
+      } catch (e) {
+        return null;
+      }
+    },
+    [demo, charts],
+  );
 
   useEffect(() => {
-    load();
-    return () => { requestIdRef.current += 1; };
-  }, [load]);
+    loadState();
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [loadState]);
 
-  const refresh = useCallback(() => {
-    load(true);
-  }, [load]);
+  const instruments = state ? state.instruments : [];
+  const readyInstruments = instruments.filter((i) => i.status === 'READY');
+  const lastBarDate = state ? state.last_bar_date : null;
+  const fxRates = state ? state.fx_rates : {};
 
   return {
-    data,
-    fileStatus,
-    overallStatus,
+    demo,
+    state,
+    instruments,
+    readyInstruments,
+    charts,
+    history,
+    status,
     error,
-    refreshing,
-    refresh,
+    dataAgeWarning,
+    lastBarDate,
+    fxRates,
+    loadChart,
+    refresh: loadState,
   };
 }

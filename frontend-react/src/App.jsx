@@ -1,41 +1,175 @@
-import { useEffect, useState } from 'react';
-import Header from './components/layout/Header';
-import WelcomeScreen from './components/layout/WelcomeScreen';
-import InstrumentPanel from './components/instruments/InstrumentPanel';
-import MainWorkspace from './components/workspace/MainWorkspace';
-import { useMarketData } from './hooks/useMarketData';
-import { statusItems } from './utils/market';
+import { useState, useEffect, useCallback } from 'react';
+import { useMarketData, isDemo } from './hooks/useMarketData.js';
+import {
+  XSTATION_URL,
+  DEFAULT_CAPITAL,
+  DEFAULT_RISK_PCT,
+  MAX_DATA_AGE_DAYS,
+  LOCALSTORAGE,
+} from './config.js';
+import Header from './components/layout/Header.jsx';
+import WelcomeScreen from './components/layout/WelcomeScreen.jsx';
+import InstrumentPanel from './components/instruments/InstrumentPanel.jsx';
+import OkazjaBanner from './components/okazja/OkazjaBanner.jsx';
+import OrderModal from './components/okazja/OrderModal.jsx';
+import MainWorkspace from './components/workspace/MainWorkspace.jsx';
 
 export default function App() {
-  const [activeInstrument, setActiveInstrument] = useState(null);
-  const [timeframe, setTimeframe] = useState('4H');
+  const {
+    demo,
+    instruments,
+    readyInstruments,
+    charts,
+    history,
+    status,
+    error,
+    dataAgeWarning,
+    lastBarDate,
+    refresh,
+  } = useMarketData();
+
   const [welcome, setWelcome] = useState(true);
-  const { data, overallStatus, error, refreshing, refresh } = useMarketData();
+  const [activeSymbol, setActiveSymbol] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [capital, setCapital] = useState(DEFAULT_CAPITAL);
+  const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
+  const [submitted, setSubmitted] = useState({});
 
+  // localStorage: kapitał i ryzyko (tylko przeglądarka, nigdy repo)
   useEffect(() => {
-    if (!activeInstrument && overallStatus === 'ready') {
-      const first = statusItems(data.status)[0];
-      if (first) setActiveInstrument(first);
+    try {
+      const c = localStorage.getItem(LOCALSTORAGE.CAPITAL);
+      if (c != null) setCapital(Number(c) || DEFAULT_CAPITAL);
+      const r = localStorage.getItem(LOCALSTORAGE.RISK_PCT);
+      if (r != null) setRiskPct(Number(r) || DEFAULT_RISK_PCT);
+      const submitted = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(LOCALSTORAGE.SUBMITTED)) submitted[key] = true;
+      }
+      setSubmitted(submitted);
+    } catch (e) {
+      // localStorage niedostępny — działamy bez trwałości
     }
-  }, [activeInstrument, data.status, overallStatus]);
+  }, []);
 
-  useEffect(() => setTimeframe('4H'), [activeInstrument]);
+  const pendingCount = readyInstruments.filter(
+    (i) => i.signal && !submitted[`${i.symbol}+${i.signal.signal_bar_date}`],
+  ).length;
+
+  const pendingInstrument = readyInstruments.find(
+    (i) => i.signal && !submitted[`${i.symbol}+${i.signal.signal_bar_date}`],
+  );
+
+  const isSubmitted = useCallback(
+    (instrument) => {
+      if (!instrument.signal) return false;
+      return submitted[`${instrument.symbol}+${instrument.signal.signal_bar_date}`] === true;
+    },
+    [submitted],
+  );
+
+  const handleMarkSubmitted = useCallback(
+    (instrument) => {
+      if (!instrument.signal) return;
+      // Tryb demo: UI aktualizowane (baner znika), ale nic nie trafia do localStorage.
+      if (!isDemo()) {
+        try {
+          localStorage.setItem(
+            `${LOCALSTORAGE.SUBMITTED}${instrument.symbol}+${instrument.signal.signal_bar_date}`,
+            '1',
+          );
+        } catch (e) {
+          // localStorage niedostępny
+        }
+      }
+      setSubmitted((prev) => ({
+        ...prev,
+        [`${instrument.symbol}+${instrument.signal.signal_bar_date}`]: true,
+      }));
+      setModalOpen(false);
+    },
+    [],
+  );
+
+  const handleEnterOrder = useCallback(() => {
+    if (pendingInstrument && XSTATION_URL) {
+      void window.open(XSTATION_URL, '_blank');
+    }
+  }, [pendingInstrument]);
 
   if (welcome) return <WelcomeScreen onEnter={() => setWelcome(false)} />;
 
+  const title = pendingCount > 0 ? `(${pendingCount}) Market Status` : 'Market Status';
+
   return (
     <div className="app-shell min-h-screen text-text">
-      <Header overallStatus={overallStatus} error={error} refreshing={refreshing} refresh={refresh} ohlc={data.ohlc} selectedSymbol={activeInstrument?.symbol} selectedTimeframe={timeframe} />
+      {demo && (
+        <div className="demo-banner">
+          TRYB DEMO - dane przykładowe
+        </div>
+      )}
+      {dataAgeWarning && !demo && (
+        <div className="warning-banner">
+          Dane mogą być nieaktualne (ostatnia świeca {lastBarDate}, próg {MAX_DATA_AGE_DAYS} dni).
+        </div>
+      )}
+      <Header
+        overallStatus={status}
+        error={error}
+        refresh={refresh}
+        capital={capital}
+        riskPct={riskPct}
+        onSetCapital={(v) => {
+          setCapital(v);
+          try { localStorage.setItem(LOCALSTORAGE.CAPITAL, String(v)); } catch (e) {}
+        }}
+        onSetRiskPct={(v) => {
+          setRiskPct(v);
+          try { localStorage.setItem(LOCALSTORAGE.RISK_PCT, String(v)); } catch (e) {}
+        }}
+        demo={demo}
+        pendingCount={pendingCount}
+        title={title}
+      />
+      {pendingInstrument && !isSubmitted(pendingInstrument) && (
+        <OkazjaBanner instrument={pendingInstrument} onEnter={() => setModalOpen(true)} />
+      )}
+      {modalOpen && pendingInstrument && (
+        <OrderModal
+          instrument={pendingInstrument}
+          capital={capital}
+          riskPct={riskPct}
+          onSetCapital={(v) => {
+            setCapital(v);
+            try { localStorage.setItem(LOCALSTORAGE.CAPITAL, String(v)); } catch (e) {}
+          }}
+          onSetRiskPct={(v) => {
+            setRiskPct(v);
+            try { localStorage.setItem(LOCALSTORAGE.RISK_PCT, String(v)); } catch (e) {}
+          }}
+          onEnterOrder={handleEnterOrder}
+          onMarkSubmitted={() => handleMarkSubmitted(pendingInstrument)}
+          onClose={() => setModalOpen(false)}
+          xStationUrl={XSTATION_URL}
+        />
+      )}
       <main className="dashboard-enter w-full max-w-[1800px] mx-auto p-4 md:p-6 space-y-8">
         <InstrumentPanel
-          data={data}
-          overallStatus={overallStatus}
-          error={error}
-          activeSymbol={activeInstrument?.symbol}
-          onSelect={setActiveInstrument}
+          instruments={instruments}
+          activeSymbol={activeSymbol}
+          onSelect={setActiveSymbol}
+          submitted={submitted}
         />
-        <MainWorkspace activeInstrument={activeInstrument} data={data} timeframe={timeframe} setTimeframe={setTimeframe} />
+        <MainWorkspace
+          instruments={instruments}
+          activeSymbol={activeSymbol}
+          charts={charts}
+          history={history}
+          loadChart={(symbol) => void loadChart(symbol)}
+        />
       </main>
     </div>
   );
 }
+

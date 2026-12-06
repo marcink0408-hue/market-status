@@ -1,17 +1,82 @@
-export default function InstrumentTile({ instrument, selected, onSelect }) {
-  const direction = instrument.decision;
-  const directionClass = direction === 'LONG' ? 'direction-long' : direction === 'SHORT' ? 'direction-short' : 'direction-none';
-  const icons = { gold: 'AU', silver: 'AG', copper: 'CU', eurusd: '€', eurpln: '€', usdpln: '$', usdjpy: '¥', us500: 'S&P', w20: 'W20', eu50: 'E50', uk100: 'UK', bitcoin: '₿', btc: '₿' };
-  const hasScore = instrument.confidence != null && Number.isFinite(Number(instrument.confidence));
+import StatusIndicator from '../layout/StatusIndicator.jsx';
+import { formatSymbolName, GROUP_LABELS } from '../../config.js';
+import { formatPct } from '../../utils/format.js';
+
+function setupLabel(instrument) {
+  if (!instrument.signal) return null;
+  const dir = instrument.signal.direction === 'LONG' ? 'Kupno' : 'Sprzedaż';
+  return `${instrument.signal.type} · ${dir}`;
+}
+
+export default function InstrumentTile({ instrument, selected, onSelect, submitted }) {
+  const name = formatSymbolName(instrument.symbol);
+  const setup = setupLabel(instrument);
+  const isReady = instrument.status === 'READY';
+  const isWatch = instrument.status === 'WATCH';
 
   return (
-    <button type="button" data-instrument={instrument.symbol} aria-pressed={selected}
-      className={`instrument-tile ${selected ? 'instrument-selected' : ''}`} onClick={() => onSelect?.(instrument)}>
-      <span className="text-lg font-black uppercase tracking-wide text-white md:text-xl">{instrument.name || instrument.symbol}</span>
-      <span className="instrument-icon" aria-hidden="true">{icons[String(instrument.symbol).toLowerCase()] || String(instrument.symbol).slice(0, 3).toUpperCase()}</span>
-      <span className={`text-xl font-black ${directionClass}`}>{direction === 'LONG' ? '↑ LONG' : direction === 'SHORT' ? '↓ SHORT' : '— BRAK'}</span>
-      <span className="text-sm font-bold text-[var(--text-muted)]">{hasScore ? instrument.confidence : '—'}<span className="text-xs">/100</span></span>
-      {selected && <span className="selected-label">WYBRANY</span>}
+    <button
+      type="button"
+      data-instrument={instrument.symbol}
+      aria-pressed={selected}
+      className={`instrument-tile ${selected ? 'instrument-selected' : ''} ${submitted ? 'instrument-submitted' : ''}`}
+      onClick={() => onSelect?.(instrument)}
+    >
+      <div className="tile-head">
+        <span className="tile-symbol" aria-hidden="true">
+          {instrument.symbol.slice(0, 3).toUpperCase()}
+        </span>
+        <span className="tile-name">{name}</span>
+        {submitted && <span className="tile-badge">ZLECENIE ZŁOŻONE</span>}
+      </div>
+      <div className="tile-body">
+        <div className="tile-row">
+          <span className="tile-label">Trend</span>
+          <span className="tile-value">{instrument.regime || '—'}</span>
+        </div>
+        <div className="tile-row">
+          <span className="tile-label">Status</span>
+          <StatusIndicator status={instrument.status} />
+        </div>
+        {setup && (
+          <div className="tile-row">
+            <span className="tile-label">Setup</span>
+            <span className="tile-value">{setup}</span>
+          </div>
+        )}
+        {instrument.correlation_warning && instrument.correlation_warning.length > 0 && (
+          <div className="tile-row tile-correlation" title="Korelacja z innymi sygnałami grupy">
+            <span className="tile-label">Korelacja</span>
+            <span className="tile-value" aria-label="Ostrzeżenie korelacji">
+              ⚠ {instrument.correlation_warning.join(', ')}
+            </span>
+          </div>
+        )}
+        {isWatch && instrument.watch_text && (
+          <div className="tile-row tile-watch">
+            <span className="tile-label">Obserwuj</span>
+            <span className="tile-value">{instrument.watch_text}</span>
+          </div>
+        )}
+        {!isReady && !isWatch && instrument.status === 'DATA_ERROR' && instrument.reason && (
+          <div className="tile-row tile-error">
+            <span className="tile-label">Błąd</span>
+            <span className="tile-value">{instrument.reason}</span>
+          </div>
+        )}
+        {instrument.group && (
+          <div className="tile-row tile-group">
+            <span className="tile-label">Grupa</span>
+            <span className="tile-value">{GROUP_LABELS[instrument.group] || instrument.group}</span>
+          </div>
+        )}
+        {isReady && instrument.atr_pct != null && (
+          <div className="tile-row tile-atr">
+            <span className="tile-label">ATR</span>
+            <span className="tile-value">{formatPct(instrument.atr_pct)}</span>
+          </div>
+        )}
+      </div>
     </button>
   );
 }

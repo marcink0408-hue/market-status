@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 
 const OUTPUT_DIR = path.resolve(__dirname, '..', 'output');
+const REPO_ROOT = path.resolve(__dirname, '..');
 
 const outputJsonPlugin = {
   name: 'serve-market-output',
@@ -16,19 +17,26 @@ const outputJsonPlugin = {
         return;
       }
       const fileName = pathname.slice(prefix.length);
-      const filePath = path.resolve(OUTPUT_DIR, fileName);
-      if (!filePath.startsWith(OUTPUT_DIR + path.sep)) {
-        res.writeHead(403, { 'Content-Type': 'text/plain' });
-        res.end('Forbidden');
+      const candidates = [
+        path.resolve(OUTPUT_DIR, fileName),       // output/... (run_daily.py / state, charty)
+        path.resolve(REPO_ROOT, fileName),        // repo root (np. history/signals.json)
+      ];
+      let filePath = null;
+      for (const cand of candidates) {
+        if (cand.startsWith(OUTPUT_DIR + path.sep) || cand.startsWith(REPO_ROOT + path.sep)) {
+          if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+            filePath = cand;
+            break;
+          }
+        }
+      }
+      if (!filePath) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Not found');
         return;
       }
-      if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(fs.readFileSync(filePath));
-        return;
-      }
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('Not found');
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(fs.readFileSync(filePath));
     });
   },
 };

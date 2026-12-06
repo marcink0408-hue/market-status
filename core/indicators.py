@@ -32,6 +32,23 @@ def donchian(df: pd.DataFrame, period: int = DONCHIAN) -> tuple[pd.Series, pd.Se
     return upper, lower
 
 
+def sma(series: pd.Series, period: int) -> pd.Series:
+    """SMA prosta (średnia krocząca) — przyczynowa."""
+    return series.rolling(window=period, min_periods=period).mean()
+
+
+def rsi_wilder(series: pd.Series, period: int) -> pd.Series:
+    """RSI z wygładzaniem Wildera (okres `period`), przyczynowy."""
+    delta = series.diff()
+    gain = delta.clip(lower=0.0)
+    loss = (-delta).clip(lower=0.0)
+    avg_gain = gain.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    avg_loss = loss.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    rs = avg_gain / avg_loss
+    rsi = 100.0 - (100.0 / (1.0 + rs))
+    return rsi
+
+
 def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     """Dodaje do ramki: ema20, ema50, atr14, donchian_upper, donchian_lower."""
     df = df.copy()

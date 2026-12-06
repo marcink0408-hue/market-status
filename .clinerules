@@ -5,3 +5,12 @@
 # - Nie zostawiac niezacommitowanej pracy po zakonczeniu zadania.
 # - Gałąź robocza: v3 (commity wyłącznie na v3, nigdy na main bez zgody uzytkownika).
 # - Po KAŻDYM kroku zaktualizuj docs/PROGRESS.md (sekcja 'Stan na teraz' + wpis w dzienniku) w TYM SAMYM commicie co kod; push na bieżącą gałąź.
+
+## Zasady pracy (szybkość)
+
+- Czytaj tylko pliki bezpośrednio potrzebne do zadania, nie przeglądaj całego repo.
+- Nie analizuj w nieskończoność; po zebraniu potrzebnych informacji przejdź do implementacji.
+- Edytuj tylko niezbędne fragmenty plików, nie przepisuj całych plików bez potrzeby.
+- Każdy backtest lub dłuższe obliczenie uruchamiaj dokładnie raz na zadanie, zapisuj wynik do pliku w `output/` i generuj raporty z tego pliku; nie powtarzaj obliczeń.
+- Nie uruchamiaj testów ani buildu, o ile zadanie tego wprost nie wymaga.
+- Odpowiedź końcowa: maksymalnie 3 zdania.

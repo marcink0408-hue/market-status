@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useMarketData, isDemo } from './hooks/useMarketData.js';
+import { welcomeSummary } from './utils/welcome.js';
 import {
   XSTATION_URL,
   DEFAULT_CAPITAL,
@@ -34,6 +35,7 @@ export default function App() {
   const [capital, setCapital] = useState(DEFAULT_CAPITAL);
   const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
   const [submitted, setSubmitted] = useState({});
+  const modalAutoOpened = useRef(false);
 
   // localStorage: kapitał i ryzyko (tylko przeglądarka, nigdy repo)
   useEffect(() => {
@@ -60,6 +62,23 @@ export default function App() {
   const pendingInstrument = readyInstruments.find(
     (i) => i.signal && !submitted[`${i.symbol}+${i.signal.signal_bar_date}`],
   );
+
+  const welcomeLine = welcomeSummary(instruments, lastBarDate);
+
+  // Nieozłożony sygnał READY: pomiń ekran powitalny (nawet jeśli welcome jeszcze true).
+  useEffect(() => {
+    if (pendingInstrument && welcome) {
+      setWelcome(false);
+    }
+  }, [pendingInstrument, welcome]);
+
+  // Nieozłożony sygnał READY: od razu otwórz modal z panelem zlecenia (raz w sesji).
+  useEffect(() => {
+    if (status === 'ready' && pendingInstrument && !modalAutoOpened.current) {
+      modalAutoOpened.current = true;
+      setModalOpen(true);
+    }
+  }, [status, pendingInstrument]);
 
   const isSubmitted = useCallback(
     (instrument) => {
@@ -98,7 +117,9 @@ export default function App() {
     }
   }, [pendingInstrument]);
 
-  if (welcome) return <WelcomeScreen onEnter={() => setWelcome(false)} />;
+  if (welcome && !pendingInstrument) {
+    return <WelcomeScreen onEnter={() => setWelcome(false)} summary={welcomeLine} />;
+  }
 
   const title = pendingCount > 0 ? `(${pendingCount}) Market Status` : 'Market Status';
 

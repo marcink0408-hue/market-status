@@ -326,4 +326,5 @@
 /* ---------- Sekcje ---------- */
 .section-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .heading-line { flex: 1; height: 1px; background: #472321; }
+.welcome-summary { margin-top: 1rem; color: var(--text-muted); font-size: 0.85rem; line-height: 1.5; max-width: 34rem; }
 

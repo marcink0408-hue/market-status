@@ -10,8 +10,8 @@
   - docs/CONTRACT.md — kontrakt state.json / wykresów / historii
   - frontend-react/ (React + Vite + Tailwind): **npm run build OK** (index-CNbrJDZQ.js 332 kB, gzip 106 kB), **17/17 testów JS** (loty, formatowanie, tryb demo/localStorage)
   - Tryb demo: public/demo/state.json + public/demo/chart/US500.json (+ historia), uruchamia się przy `?demo=1` (także w produzione), baner "TRYB DEMO - dane przykładowe"
-- **Co w toku:** dokumentacja końcowa (README.md)
-- **NASTĘPNY KROK (użytkownik):** `git pull`, `cd frontend-react && npm ci && npm run dev`, otworzyć `/?demo=1`, obejrzeć baner, modal, panel zlecenia, przycisk "WEJDŹ W POZYCJĘ" i kalkulator lotów
+- **Co w toku:** kroki użytkownika z listy (ekran powitalny, tabela run_daily, ważność sygnału, ostrzeżenia w panelu zlecenia); dokumentacja końcowa (README.md).
+- **NASTĘPNY KROK:** tabela entry/SL/TP + valid_until w run_daily.py oraz ważność sygnału (dni handlowe) w core/.
 
 ## Dziennik
 
@@ -19,6 +19,7 @@
 - 2026-12-06: Sesja bieżąca — naprawa pandas 3.x (fillna), spec XTB + risk/loty, historia w history/, run_daily v2, testy data_loader/risk/setups/risk, diag_setups, docs.
 
 - 2026-12-06: Część A (kontrakt order_ticket w state.json, wykresy bez linii wejścia/SL/TP, tests/test_order_ticket.py, docs/CONTRACT.md), Część B (frontend: demo dane public/demo/, useMarketData z ?demo=1, OrderTicket wzór xStation z kalkulatorem lotów w przeglądarce, PriceChart lightweight-charts, zakładka Historia, 17 testów JS, npm run build = 332 kB JS; usunięto komponenty i testy starego silnika), Część C (workflows: daily cron 30 5 * * 2-6, auto-comit historii przez github-actions[bot] z [skip ci], deploy GitHub Pages z artefaktu output/). Wszystko wypchnięte na v3.
+- 2026-12-06: KROK 1 użytkownika — ekran powitalny: pominięcie WelcomeScreen przy nieozłożonym sygnale READY (w tym ?demo=1, od razu główny widok + baner OKAZJA + modal z panelem zlecenia), WelcomeScreen z linią podsumowania ("Dane z <data>. Brak okazji dziś" / "Obserwowane: ..."), przejście do aplikacji jednym kliknięciem; nowe testy JS (hasReadyUnsubmitted, welcomeSummary, pendingInstrument) — 24/24 testów JS. Wszystko skommitowane i wypchnięte na v3.
 
 ## Decyzje projektu (stałe, niezmienne bez zgody użytkownika)
 

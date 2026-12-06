@@ -25,7 +25,7 @@ function MarketIcon({ type }) {
   return <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[type]} /></svg>;
 }
 
-export default function WelcomeScreen({ onEnter }) {
+export default function WelcomeScreen({ onEnter, summary }) {
   return (
     <main className="welcome-screen">
       <div className="welcome-grid" aria-hidden="true" />
@@ -33,6 +33,7 @@ export default function WelcomeScreen({ onEnter }) {
         <span className="welcome-orbit"><MarketLogo /></span>
         <span className="mt-5 text-xs font-bold uppercase tracking-[0.55em] text-[var(--brand-red-hover)]">Market Status</span>
         <span className="welcome-title">WITAJ MARCIN</span>
+        {summary && <p className="welcome-summary">{summary}</p>}
         <span className="mt-4 rounded-full border border-[var(--brand-red)]/50 bg-[var(--brand-red)]/10 px-6 py-2 text-xs font-bold uppercase tracking-[0.25em] text-white transition group-hover:bg-[var(--brand-red)] group-hover:shadow-[var(--glow-red)]">Wejdź na rynek</span>
       </button>
       <div className="welcome-side welcome-side-left" aria-hidden="true">

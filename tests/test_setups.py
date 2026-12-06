@@ -32,11 +32,28 @@ N = 260
 
 
 def _uptrend_df() -> pd.DataFrame:
-    close = 100.0 + 0.30 * pd.Series(range(N))
-    open_ = close - 0.10
-    high = close + 0.60
-    low = close - 0.60
+    """~250 swiec trendu wzrostowego (staly dryf + maly szum, ziarno 42),
+    potem 3 swieczki korekty do EMA20 i 7 swiec kontynuacji trendu.
+    Na ostatniej swiecy (i=N-1) zawsze rezyzm UP (cena > EMA20 > EMA50)."""
+    import numpy as np
+
+    rng = np.random.default_rng(42)
     dates = pd.date_range("2024-01-01", periods=N, freq="D")
+    n_trend = 250
+    n_corr = 3
+    n_cont = N - n_trend - n_corr  # 7
+
+    # Uwaga: uzywamy .values, zeby uniknac niezgodnosci RangeIndex vs DatetimeIndex
+    close_vals = np.empty(N)
+    close_vals[:n_trend] = 100.0 + 0.50 * np.arange(n_trend) + rng.normal(0, 0.1, n_trend)
+    last = float(close_vals[n_trend - 1])
+    close_vals[n_trend:n_trend + n_corr] = [last - 0.5, last - 1.0, last - 0.5]
+    close_vals[n_trend + n_corr:] = last + 0.5 * np.arange(1, n_cont + 1)
+
+    close = pd.Series(close_vals, index=dates)
+    open_ = close - 0.10
+    high = close + 0.40
+    low = close - 0.40
     df = pd.DataFrame(
         {"open": open_, "high": high, "low": low, "close": close}, index=dates
     )
@@ -44,11 +61,15 @@ def _uptrend_df() -> pd.DataFrame:
 
 
 def _downtrend_df() -> pd.DataFrame:
-    close = 100.0 - 0.30 * pd.Series(range(N))
-    open_ = close + 0.10
-    high = close + 0.60
-    low = close - 0.60
-    dates = pd.date_range("2024-01-01", periods=N, freq="D")
+    """Lustrzane odbicie _uptrend_df (cena -> 2*c - cena):
+    rezyzm DOWN na ostatniej swiecy."""
+    df_long = _uptrend_df()
+    base = float(df_long["close"].iloc[0])  # ok. 100
+    close = 2 * base - df_long["close"]
+    open_ = 2 * base - df_long["open"]
+    high = 2 * base - df_long["low"]  # lustrzane: high<->low
+    low = 2 * base - df_long["high"]
+    dates = df_long.index
     df = pd.DataFrame(
         {"open": open_, "high": high, "low": low, "close": close}, index=dates
     )

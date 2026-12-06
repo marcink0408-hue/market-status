@@ -97,14 +97,49 @@ def test_lot_info_eurusd_ok():
     assert info["status"] == "OK"
 
 
-def test_lot_info_gold_unverified_no_lots():
+def test_lot_info_gold_verified() -> None:
     spec = INSTRUMENTS["gold"]["spec"]
     info = lot_info(spec, fx_to_account=4.0)
-    assert info["value_per_point"] is None
-    assert info["status"] == "UNVERIFIED_NO_LOTS"
+    assert info["value_per_point"] == 100.0
+    assert info["status"] == "OK"
 
 
-def test_lot_info_all_spec_fields_present():
+def test_lot_info_us500_verified() -> None:
+    spec = INSTRUMENTS["us500"]["spec"]
+    info = lot_info(spec, fx_to_account=4.1387)
+    assert info["value_per_point"] == 50.0
+    assert info["quote_ccy"] == "USD"
+    assert info["min_lot"] == 0.005
+    assert info["lot_step"] == 0.005
+    assert info["pip_size"] == 1.0
+    assert info["fx_to_account"] == 4.1387
+    assert info["verified"] is True
+    assert info["value_per_point_verified"] is True
+    assert info["min_lot_verified"] is True
+    assert info["lot_step_verified"] is True
+    assert info["pip_size_verified"] is False
+    assert info["status"] == "OK"
+    assert "xStation" in info["source"]
+
+
+def test_lots_for_risk_us500_below_min_lot() -> None:
+    # US500: ryzyko 100 PLN, SL 100 pkt, USDPLN 4.1387, vpp=50, min_lot=0.005
+    # SL na 1 lot = 100 * 50 * 4.1387 = 20693.5 PLN -> lots_raw = 100/20693.5 = 0.0048
+    # floor(0.0048 / 0.005) = 0 -> 0 lotow, PONIZEJ_MIN_LOT
+    # Ryzyko przy min. locie: 0.005 * 100 * 50 * 4.1387 = 103.5 PLN > 100 PLN
+    lots, reason = lots_for_risk(
+        risk_amount_account=100.0,
+        stop_distance_price=100.0,
+        value_per_point=50.0,
+        fx_to_account=4.1387,
+        min_lot=0.005,
+        lot_step=0.005,
+    )
+    assert lots == 0.0
+    assert reason == "PONIZEJ_MIN_LOT"
+
+
+def test_lot_info_all_spec_fields_present() -> None:
     spec = INSTRUMENTS["us500"]["spec"]
     info = lot_info(spec, fx_to_account=4.0)
     for key in (
@@ -113,16 +148,21 @@ def test_lot_info_all_spec_fields_present():
         "quote_ccy",
         "min_lot",
         "lot_step",
+        "pip_size",
         "verified",
+        "value_per_point_verified",
+        "min_lot_verified",
+        "lot_step_verified",
+        "pip_size_verified",
         "source",
-        "note",
         "fx_to_account",
         "status",
     ):
         assert key in info
     assert info["value_per_point"] == 50.0
     assert info["quote_ccy"] == "USD"
-    assert info["verified"] is False
+    assert info["verified"] is True
+    assert info["lot_step_verified"] is True
     assert "xStation" in info["source"]
 
 

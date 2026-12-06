@@ -13,6 +13,10 @@ Błąd jednego instrumentu lub wykresu nie przerywa reszty.
 
 from __future__ import annotations
 
+import warnings
+warnings.filterwarnings("ignore", message=r".*inplace.*")
+warnings.filterwarnings("ignore", module=r"yfinance.*")
+
 import argparse
 import json
 import os

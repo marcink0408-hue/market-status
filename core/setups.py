@@ -21,6 +21,8 @@ from .config import (
     SL_MAX_ATR,
     SL_MIN_ATR,
     VALID_BARS,
+    WATCH_BREAKOUT_ATR,
+    WATCH_PULLBACK_ATR,
 )
 
 # ---------------------------------------------------------------- signal
@@ -110,7 +112,7 @@ def _build_signal(
     target_pct = abs(target - entry) / entry * 100.0
 
     order_type = "BUY_STOP" if direction == "LONG" else "SELL_STOP"
-    signal_bar_date = pd.Timestamp(df.index.iloc[i]).to_pydatetime()
+    signal_bar_date = pd.Timestamp(df.index[i]).to_pydatetime()
     valid_until = signal_bar_date + timedelta(days=VALID_BARS)
 
     return Signal(

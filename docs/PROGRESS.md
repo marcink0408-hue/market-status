@@ -3,22 +3,22 @@
 ## Stan na teraz
 
 - **Gałąź:** v3
-- **Ostatni commit:** KROK 3+4: dokumentacja i pamięć projektu
-- **Co działa:** core/ (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest), run_daily.py, tests/
-- **Co w toku:** KROK 5 (spec kontraktow XTB, ryzyko/loty), KROK 6 (historia sygnałów w history/), testy, push na v3
+- **Ostatni commit:** KROK 5: naprawa błędów z tracebacków, testy setupów, smoke test, spec kontraktow XTB
+- **Co działa:** core/ (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest), run_daily.py, tests/ — **44/44 pytest passed**
+- **Co w toku:** push na v3; użytkownik uruchamia `python run_daily.py` i `python -m core.backtest` lokalnie
 - **Naprawione w tej sesji:**
-  - core/data_loader.py: fillna(method="ffill") -> .ffill().bfill() (pandas 3.x); fetch_d1 na yf.download (testowalne monkeypatch); wyciszenie FutureWarning yfinance/pandas
-  - core/config.py: spec instrumentow z value_per_point, quote_ccy, min_lot, lot_step, verified, source, note (GOLD value_per_point=None)
-  - core/risk.py: lot_info (contract_size_text, value_per_point, quote_ccy, min_lot, lot_step, verified, source, note, fx_to_account, status); fx_rate_to_account; lots_for_risk() z zaokragleniem W DOL do kroku
-  - core/state.py: historia sygnałów w history/signals.json (nieignorowane, przechodzi między komputerami)
-  - core/pipeline.py: pipeline zwraca tez dataframes z wskaznikami (run_daily nie pobiera drugi raz)
-  - run_daily.py: jedno pobranie na instrument, błędy per instrument nie przerywaja reszty, kod wyjścia !=0 tylko gdy WSZYSTKIE DATA_ERROR, tabela w konsoli, zapis JSON atomowy utf-8/ensure_ascii=False, wyciszenie ostrzeżeń
-  - tests/test_data_loader.py: _clean_ohlc (MultiIndex, naruszenia high/low, duplikaty, NaN, swieczka dzisiaj, high==low) + fetch_d1 monkeypatch (normal/MultiIndex/pusta)
-  - tests/test_risk.py: lots_for_risk (przyklad EURUSD 100 PLN -> 0.05 lota, zaokraglenie w dol, UNVERIFIED_NO_LOTS, brak kursu, ryzyko zero)
-  - tests/test_setups.py: przepisane na jawne tablice OHLC (~260 swiec): PULLBACK LONG/SHORT hit/miss, INSIDE_BAR hit/miss, BREAKOUT hit/miss, stop zbyt daleko, RR 2.5, priorytet, brak lookahead
-  - scripts/diag_setups.py: diagnostyka sygnałów na syntetycznym ruchu
-  - docs/SPEC.md, docs/PROGRESS.md zaktualizowane
-- **NASTĘPNY KROK:** uruchomić `pytest` (max 2 poprawki), potem `git add -A`, `git commit`, `git push` na v3; użytkownik uruchamia `python run_daily.py` i `python -m core.backtest` lokalnie
+  - 1a) core/setups.py: df.index.iloc[i] -> df.index[i] (linia ok. 113)
+  - 1b) core/setups.py: import WATCH_PULLBACK_ATR + WATCH_BREAKOUT_ATR z core/config (NameError w watch_status)
+  - 1c) core/data_loader.py _clean_ohlc: wybiera poziom MultiIndex z wartościami open/high/low/close (nie zawsze poziom 0); obsługa indeksu bez atrybutu .tz po pd.concat z mieszanymi strefami
+  - 1d) tests/test_data_loader.py::_ohlc_frame: dodano .values (RangeIndex vs DatetimeIndex powodował NaN we wszystkich komórkach — _clean_ohlc zwracał 0 wierszy bo dropna usuwał same NaN); test_fetch_d1_today_candle_removed: porównanie tz-naive vs tz-naive
+  - 1e) run_daily.py + core/backtest.py: warnings.filterwarnings("ignore", message=r".*inplace.*") oraz module=r"yfinance.*" PRZED importem yfinance
+  - 2) tests/test_setups.py: _uptrend_df/_downtrend_df przebudowane — ~250 swiec trendu + 3 korekty + kontynuacja, ziarno 42, numpy .values, reżim UP/DOWN na ostatniej swiecy; SHORT = lustrzane odbicie (2*c - cena)
+  - 3) tests/test_smoke.py: NOWY — 3 ziarna x 1500 swiec syntetycznych, detect dla kazdego i od 260, asercje RR=2.5, stop_atr [1.0,3.0], strony LONG/SHORT; backtest (monkeypatch fetch_d1) + pipeline (status w {READY,WATCH,NO_SETUP}, nigdy DATA_ERROR); liczba sygnałów per setup wypisywana (-s)
+  - 4) core/config.py: spec per zrzutów xStation 2026-12-06 — value_per_point/pip_size/min_lot/lot_step, verified=True wszędzie, value_per_point_verified/min_lot_verified=True, lot_step_verified=True tylko US500, pip_size_verified=False, GOLD value_per_point=100 (nie None)
+  - 4) tests/test_risk.py: GOLD zmieniony na value_per_point=100/status OK; nowy test us500_verified; nowy test lots_for_risk US500 (100 PLN, SL 100 pkt, USDPLN 4.1387 -> 0 lotow, PONIZEJ_MIN_LOT, ryzyko przy min locie 103.5 PLN); test_lot_info_all_spec_fields_present zaktualizowane
+  - 5) core/risk.py::lot_info: dodano value_per_point_verified, min_lot_verified, lot_step_verified, pip_size_verified, pip_size
+  - 5) core/backtest.py::_simulate: dodano return trades (było None -> TypeError w run_backtest)
+- **NASTĘPNY KROK:** git add -A, git commit, git push na v3
 
 ## Dziennik
 
@@ -36,3 +36,5 @@
 - **Reguła handlowa jest hipotezą do sprawdzenia:** core/backtest.py daje jednorazowy raport; wynik nie jest gwarancją skuteczności.
 - **Historia:** tagi archiwalne archive-main-2026-12-05, archive-lite-2026-12-05, archive-v2-2026-12-06 (stary silnik, ZigZag, replay v2).
 - **Lekcje:** nie pętlić się w Cline (bez Start-Sleep, bez ponawiania polecenia po błędzie, limit 120 s na polecenie); kryteria jakości danych nie mogą odrzucać instrumentów za święta giełdowe ani drobne artefakty OHLC (naprawiamy, nie odrzucamy).
+
+- 2026-12-06: Sesja bieżąca — naprawa 18 błędów pytest (1a-1e, 2, 3, 4, 5): df.index[i] zamiast .iloc[i], import WATCH_*_ATR, _clean_ohlc wybiera poziom MultiIndex z OHLC, fix RangeIndex-vs-DatetimeIndex w fixture'ach (_ohlc_frame, _uptrend_df), wyciszenie ostrzeżeń yfinance w run_daily.py/backtest.py, _simulate zwraca trades, lot_info z nowymi polami *_verified/pip_size, spec per zrzutów xStation 2026-12-06 (US500 lot_step zweryfikowany, GOLD value_per_point=100), nowy test_smoke.py, test_risk.py US500 poniżej min_lot. 44/44 pytest passed. Gotowe do commit i push na v3.

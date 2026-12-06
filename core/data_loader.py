@@ -34,9 +34,19 @@ def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return df
 
-    # Spłaszcz MultiIndex kolumn (yfinance zwraca (ticker, pole) dla jednego tickera)
+    # Spłaszcz MultiIndex kolumn (yfinance zwraca (ticker, pole) lub (pole, ticker) dla jednego tickera)
     if isinstance(df.columns, pd.MultiIndex):
-        df.columns = df.columns.get_level_values(0)
+        # Wybierz poziom, którego wartości zawierają open/high/low/close (bez względu na wielkość liter)
+        ohlc_level = None
+        for level in range(df.columns.nlevels):
+            vals = [str(v).lower() for v in df.columns.get_level_values(level)]
+            if any(v in ("open", "high", "low", "close", "adj close", "adj_close") for v in vals):
+                ohlc_level = level
+                break
+        if ohlc_level is not None:
+            df.columns = df.columns.get_level_values(ohlc_level)
+        else:
+            df.columns = df.columns.get_level_values(0)
 
     # Normalizuj nazwy kolumn do lowercase
     col_map = {}
@@ -54,8 +64,9 @@ def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
     df = df[["open", "high", "low", "close"]].copy()
 
     # Indeks UTC bez strefy
-    if df.index.tz is not None:
-        df.index = df.index.tz_convert("UTC").tz_localize(None)
+    if isinstance(df.index, pd.DatetimeIndex):
+        if df.index.tz is not None:
+            df.index = df.index.tz_convert("UTC").tz_localize(None)
     else:
         df.index = pd.to_datetime(df.index).tz_localize(None)
 

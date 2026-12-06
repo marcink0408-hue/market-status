@@ -17,7 +17,11 @@ def _ohlc_frame(n: int, end_minus_days: int = 1) -> pd.DataFrame:
     """Ramka OHLC z `n` swiecami kończącymi się `end_minus_days` dni temu."""
     end = pd.Timestamp.now().normalize() - pd.Timedelta(days=end_minus_days)
     dates = pd.date_range(end=end, periods=n, freq="D")
-    close = 100.0 + pd.Series(range(n)) * 0.5 + (pd.Series(range(n)) % 7) * 0.3
+    # UWAGA: .values wymuszamy, bo pd.Series(range(n)) ma RangeIndex 0..n-1,
+    # a DataFrame z DatetimeIndex dopasowuje po etykietach (niepozycjonalnie) ->
+    # bez .values wszystkie wartosci stalyby sie NaN.
+    idx = pd.RangeIndex(n)
+    close = (100.0 + pd.Series(range(n), index=idx) * 0.5 + (pd.Series(range(n), index=idx) % 7) * 0.3).values
     open_ = close - 0.2
     high = close + 1.0
     low = close - 1.0
@@ -131,7 +135,8 @@ def test_fetch_d1_empty_frame(monkeypatch):
 def test_fetch_d1_today_candle_removed(monkeypatch):
     # 260 swiec historycznych + jedna dzisiejsza (niezakonczona) -> usuwana
     hist = _ohlc_frame(260)
-    today = pd.Timestamp.now().normalize()
+    today_naive = pd.Timestamp.now().normalize()
+    today = today_naive + pd.Timedelta(days=1)  # "jutro" -> zawsze >= today_utc (oba tz-naive)
     today_row = pd.DataFrame(
         {"open": [200.0], "high": [201.0], "low": [199.0], "close": [200.5]},
         index=[today],
@@ -141,5 +146,5 @@ def test_fetch_d1_today_candle_removed(monkeypatch):
     df, err = data_loader.fetch_d1("^GSPC")
     assert err is None
     assert df is not None and not df.empty
-    assert (df.index < today).all()
+    assert (df.index < today_naive).all()  # oba tz-naive, porównanie poprawne
     assert len(df) == 260

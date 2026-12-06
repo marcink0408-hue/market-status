@@ -1,7 +1,8 @@
 """Konfiguracja silnika skanera EOD D1.
 
-Specyfikacje instrumentow (tabela XTB wklejona przez uzytkownika 2026-12-06,
-NIEZWERYFIKOWANE - do potwierdzenia w xStation). Kapitał uzytkownika nie trafia
+Specyfikacje instrumentow (zrzuty xStation 2026-12-06). value_per_point i min_lot
+zweryfikowane (verified=True). lot_step zakladany rowny min_lot z lot_step_verified=False
+(poza US500 - zweryfikowane w xStation). Kapitał uzytkownika nie trafia
 do repozytorium ani do state.json; loty liczona jest w przegladarce (localStorage)
 lub przez core/risk.lots_for_risk na podstawie podanego przez uzytkownika ryzyka.
 """
@@ -16,11 +17,16 @@ INSTRUMENTS = {
         "spec": {
             "contract_size_text": "50 USD za punkt",
             "value_per_point": 50.0,
+            "value_per_point_verified": True,
             "quote_ccy": "USD",
             "min_lot": 0.005,
+            "min_lot_verified": True,
             "lot_step": 0.005,
-            "verified": False,
-            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
+            "lot_step_verified": True,
+            "pip_size": 1.0,
+            "pip_size_verified": False,
+            "verified": True,
+            "source": "panel xStation 2026-12-06 (wolumen 0.005 -> 0.010 skaluje depozyt, pips i spread liniowo)",
         },
     },
     "uk100": {
@@ -31,11 +37,16 @@ INSTRUMENTS = {
         "spec": {
             "contract_size_text": "10 GBP za punkt",
             "value_per_point": 10.0,
+            "value_per_point_verified": True,
             "quote_ccy": "GBP",
             "min_lot": 0.01,
+            "min_lot_verified": True,
             "lot_step": 0.01,
-            "verified": False,
-            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
+            "lot_step_verified": False,
+            "pip_size": 1.0,
+            "pip_size_verified": False,
+            "verified": True,
+            "source": "panel xStation 2026-12-06",
         },
     },
     "eurusd": {
@@ -46,11 +57,16 @@ INSTRUMENTS = {
         "spec": {
             "contract_size_text": "100 000 EUR",
             "value_per_point": 100000.0,
+            "value_per_point_verified": True,
             "quote_ccy": "USD",
             "min_lot": 0.01,
+            "min_lot_verified": True,
             "lot_step": 0.01,
-            "verified": False,
-            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
+            "lot_step_verified": False,
+            "pip_size": 0.0001,
+            "pip_size_verified": False,
+            "verified": True,
+            "source": "panel xStation 2026-12-06",
         },
     },
     "usdjpy": {
@@ -61,11 +77,16 @@ INSTRUMENTS = {
         "spec": {
             "contract_size_text": "100 000 USD",
             "value_per_point": 100000.0,
+            "value_per_point_verified": True,
             "quote_ccy": "JPY",
             "min_lot": 0.01,
+            "min_lot_verified": True,
             "lot_step": 0.01,
-            "verified": False,
-            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
+            "lot_step_verified": False,
+            "pip_size": 0.01,
+            "pip_size_verified": False,
+            "verified": True,
+            "source": "panel xStation 2026-12-06",
         },
     },
     "gold": {
@@ -75,13 +96,17 @@ INSTRUMENTS = {
         "decimals": 3,
         "spec": {
             "contract_size_text": "100 USD nominalnej wartosci",
-            "value_per_point": None,
+            "value_per_point": 100.0,
+            "value_per_point_verified": True,
             "quote_ccy": "USD",
             "min_lot": 0.001,
+            "min_lot_verified": True,
             "lot_step": 0.001,
-            "verified": False,
-            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
-            "note": "specyfikacja niejednoznaczna ('100 USD nominalnej wartosci'); nie liczyc lotow dla GOLD",
+            "lot_step_verified": False,
+            "pip_size": 1.0,
+            "pip_size_verified": False,
+            "verified": True,
+            "source": "panel xStation 2026-12-06",
         },
     },
 }

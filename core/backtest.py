@@ -9,6 +9,10 @@ NIE URUCHAMIAĆ bez danych (brak sieci w tym etapie).
 
 from __future__ import annotations
 
+import warnings
+warnings.filterwarnings("ignore", message=r".*inplace.*")
+warnings.filterwarnings("ignore", module=r"yfinance.*")
+
 import argparse
 import os
 from datetime import datetime, timezone
@@ -99,6 +103,8 @@ def _simulate(
         i = _finish_trade(
             trades, symbol, sig, direction, entry_price, entry_idx, df, stop, target, entry_date_str
         )
+
+    return trades
 
 
 # ---------------------------------------------------------------- wyjście z transakcji

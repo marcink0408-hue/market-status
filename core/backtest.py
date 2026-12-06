@@ -49,15 +49,15 @@ def _simulate(
             i += 1
             continue
 
-        signal_date = pd.Timestamp(df.index.iloc[i])
+        signal_date = pd.Timestamp(df.index[i])
         if signal_date < cutoff:
             i += 1
             continue
 
-        entry = sig["entry"]
-        stop = sig["stop"]
-        target = sig["target"]
-        direction = sig["direction"]
+        entry = sig.entry
+        stop = sig.stop
+        target = sig.target
+        direction = sig.direction
 
         valid_until = min(i + VALID_BARS, n - 1)
         entered = False
@@ -86,22 +86,24 @@ def _simulate(
         if not entered:
             trades.append({
                 "symbol": symbol,
-                "type": sig["type"],
+                "type": sig.type,
                 "direction": direction,
                 "entry": entry,
                 "stop": stop,
                 "target": target,
                 "result_r": None,
                 "exit_reason": "EXPIRED",
-                "entry_date": df.index.iloc[i].isoformat(),
+                "signal_date": df.index[i].isoformat(),
+                "signal_entry": entry,
+                "entry_date": df.index[i].isoformat(),
                 "exit_date": None,
             })
             i += 1
             continue
 
-        entry_date_str = df.index.iloc[i].isoformat()
+        signal_date_str = df.index[i].isoformat()
         i = _finish_trade(
-            trades, symbol, sig, direction, entry_price, entry_idx, df, stop, target, entry_date_str
+            trades, symbol, sig, direction, entry_price, entry_idx, df, stop, target, signal_date_str
         )
 
     return trades
@@ -152,7 +154,7 @@ def _finish_trade(
     df: pd.DataFrame,
     stop: float,
     target: float,
-    entry_date_str: str,
+    signal_date_str: str,
 ) -> int:
     """Zamyka transakcję, oblicza wynik w R, dodaje do listy i zwraca następny indeks i."""
     exit_price, exit_reason, exit_idx = _simulate_exit(
@@ -172,7 +174,7 @@ def _finish_trade(
 
     trades.append({
         "symbol": symbol,
-        "type": sig["type"],
+        "type": sig.type,
         "direction": direction,
         "entry": round(entry_price, 4),
         "stop": round(stop, 4),
@@ -180,14 +182,21 @@ def _finish_trade(
         "exit_price": round(exit_price, 4),
         "result_r": round(result_r, 3),
         "exit_reason": exit_reason,
-        "entry_date": entry_date_str,
-        "exit_date": df.index.iloc[exit_idx].isoformat(),
+        "signal_date": signal_date_str,
+        "signal_entry": sig.entry,
+        "entry_date": df.index[entry_idx].isoformat(),
+        "exit_date": df.index[exit_idx].isoformat(),
     })
 
     return exit_idx + 1
 
 
 # ---------------------------------------------------------------- run_backtest
+
+def _avg_r(rs: list) -> float:
+    vals = [r for r in rs if r is not None]
+    return round(sum(vals) / len(vals), 3) if vals else 0.0
+
 
 def run_backtest(years: int = 10) -> dict:
     all_trades: list[dict] = []
@@ -297,21 +306,21 @@ def run_backtest(years: int = 10) -> dict:
             "tp": v["tp"],
             "sl": v["sl"],
             "time_exit": v["time"],
-            "avg_r": round(sum(v["rs"]) / len(v["rs"]), 3) if v["rs"] else 0.0,
+            "avg_r": _avg_r(v["rs"]),
         } for k, v in setups_stats.items()},
         "instruments": {k: {
             "count": v["count"],
             "tp": v["tp"],
             "sl": v["sl"],
             "time_exit": v["time"],
-            "avg_r": round(sum(v["rs"]) / len(v["rs"]), 3) if v["rs"] else 0.0,
+            "avg_r": _avg_r(v["rs"]),
         } for k, v in instr_stats.items()},
         "by_year": {k: {
             "count": v["count"],
             "tp": v["tp"],
             "sl": v["sl"],
             "time_exit": v["time"],
-            "avg_r": round(sum(v["rs"]) / len(v["rs"]), 3) if v["rs"] else 0.0,
+            "avg_r": _avg_r(v["rs"]),
         } for k, v in sorted(year_stats.items())},
         "trades": all_trades,
     }
@@ -399,6 +408,18 @@ def _write_backtest_md(report: dict) -> None:
         "- Koszt transakcji: 0.05R.",
         "- SL ma priorytet nad TP w tej samej świecy.",
         "- Wyjście czasowe po 20 świecach na close.",
+    ]
+
+    lines += [
+        "",
+        "## Założenia i ograniczenia",
+        "- Dane: Yahoo Finance (nie XTB); złoto to kontrakt terminowy (GC=F).",
+        "- Koszt transakcji: 0.05R na transakcję (wliczony w wynik w R).",
+        "- Swap pominięty.",
+        "- Wypełnienie zlecenia stop: po cenie otwarcia kolejnej świecy lub po cenie entry (lukę poza entry wypełnia open).",
+        "- W jednej świecy, jeśli dotknięto i SL, i TP, liczony jest SL.",
+        "- Próbka: ~10 lat na 5 instrumentach (us500, uk100, eurusd, usdjpy, gold).",
+        "- Wynik backtestu nie jest gwarancją przyszłych zysków.",
     ]
 
     with open(path, "w", encoding="utf-8") as f:

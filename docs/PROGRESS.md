@@ -2,17 +2,10 @@
 
 ## Stan na teraz
 
-- **Gałąź:** v3 (zsynchronizowana z origin/v3 po commitcie 13f8395; zmiany frontendowe z tej sesji nie zostały jeszcze wypchnięte — patrz niżej)
-- **Ostatni commit:** 13f8395 (sesja bieżąca — backtest: naprawa .index.iloc, signal_date/entry_date w transakcjach, sekcja Założenia i ograniczenia, tests/test_backtest.py) — wypchnięte na v3
-- **Co działa:**
-  - core/ + run_daily.py — **53/53 pytest passed** (order_ticket bierze entry/sl/tp z sygnału; valid_until = 3. kolejny dzień handlowy pt 2026-12-04 → śr 2026-12-09, wt 2026-12-01 → pt 2026-12-04; wygasanie PENDING→EXPIRED po VALID_BARS świecach)
-  - run_daily.py dodaje `order_ticket` do state.json dla READY i wykresy output/chart/<XTB_SYMBOL>.json (300 świec + ema20/ema50/donchian, BEZ linii entry/SL/TP)
-  - run_daily.py tabela konsoli: entry/SL/TP z sygnału (signal.entry/stop/target, "-" dla WATCH/NO_SETUP) + kolumna "ważny do" (valid_until)
-  - docs/CONTRACT.md — kontrakt state.json / wykresów / historii
-  - frontend-react/ (React + Vite + Tailwind): **npm run build OK** (index-B-Popahe.js 333 kB, gzip 106 kB), **24/24 testów JS** (loty, formatowanie, tryb demo/localStorage, powitanie hasReadyUnsubmitted/welcomeSummary)
-  - Tryb demo: public/demo/state.json + public/demo/chart/US500.json (+ historia), uruchamia się przy `?demo=1` (także w produzione), baner "TRYB DEMO - dane przykładowe"
-- **Co w toku:** testy JS (vitest + @testing-library/react + jsdom dodane do devDependencies, tests/app.test.js) — nie uruchomione (brak sieci do `npm install`), gotowe w repo
-- **NASTĘPNY KROK:** `npm ci` w frontend-react (po przywróceniu sieci), uruchomienie `npm run test` (vitest), weryfikacja `?demo=1`, commit i push frontend na v3
+- **Gałąź:** v3 (zsynchronizowana z origin/v3).
+- **1/4 — błąd TDZ w MainWorkspace.jsx:** naprawiono `frontend-react/src/components/workspace/MainWorkspace.jsx` (commit 4c6696c, wypchnięte na v3) — `const instrument` przeniesione przed `useEffect`; zmienna była używana w depsach i ciele `useEffect` przed deklaracją (ReferenceError przy każdym renderze). Kolejność hooków zachowana (useState, useState, useEffect). Przeszukano pozostałe komponenty i hooki — brak analogicznego wzorca.
+- **npm test:** w toku.
+- **Build:** w toku.
 
 ## Dziennik
 

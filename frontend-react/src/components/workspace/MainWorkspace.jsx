@@ -13,15 +13,15 @@ export default function MainWorkspace({
   const [tab, setTab] = useState('tiles');
   const [selectedInstrument, setSelectedInstrument] = useState(null);
 
+  const instrument =
+    instruments.find((i) => String(i.symbol).toLowerCase() === String(activeSymbol).toLowerCase()) ||
+    null;
+
   useEffect(() => {
     if (instrument && charts[instrument.xtb_symbol] == null) {
       void loadChart(instrument.xtb_symbol);
     }
   }, [instrument, charts, loadChart]);
-
-  const instrument =
-    instruments.find((i) => String(i.symbol).toLowerCase() === String(activeSymbol).toLowerCase()) ||
-    null;
 
   return (
     <div className="workspace">

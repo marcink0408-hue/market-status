@@ -2,28 +2,23 @@
 
 ## Stan na teraz
 
-- **Gałąź:** v3
-- **Ostatni commit:** KROK 5: naprawa błędów z tracebacków, testy setupów, smoke test, spec kontraktow XTB
-- **Co działa:** core/ (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest), run_daily.py, tests/ — **44/44 pytest passed**
-- **Co w toku:** push na v3; użytkownik uruchamia `python run_daily.py` i `python -m core.backtest` lokalnie
-- **Naprawione w tej sesji:**
-  - 1a) core/setups.py: df.index.iloc[i] -> df.index[i] (linia ok. 113)
-  - 1b) core/setups.py: import WATCH_PULLBACK_ATR + WATCH_BREAKOUT_ATR z core/config (NameError w watch_status)
-  - 1c) core/data_loader.py _clean_ohlc: wybiera poziom MultiIndex z wartościami open/high/low/close (nie zawsze poziom 0); obsługa indeksu bez atrybutu .tz po pd.concat z mieszanymi strefami
-  - 1d) tests/test_data_loader.py::_ohlc_frame: dodano .values (RangeIndex vs DatetimeIndex powodował NaN we wszystkich komórkach — _clean_ohlc zwracał 0 wierszy bo dropna usuwał same NaN); test_fetch_d1_today_candle_removed: porównanie tz-naive vs tz-naive
-  - 1e) run_daily.py + core/backtest.py: warnings.filterwarnings("ignore", message=r".*inplace.*") oraz module=r"yfinance.*" PRZED importem yfinance
-  - 2) tests/test_setups.py: _uptrend_df/_downtrend_df przebudowane — ~250 swiec trendu + 3 korekty + kontynuacja, ziarno 42, numpy .values, reżim UP/DOWN na ostatniej swiecy; SHORT = lustrzane odbicie (2*c - cena)
-  - 3) tests/test_smoke.py: NOWY — 3 ziarna x 1500 swiec syntetycznych, detect dla kazdego i od 260, asercje RR=2.5, stop_atr [1.0,3.0], strony LONG/SHORT; backtest (monkeypatch fetch_d1) + pipeline (status w {READY,WATCH,NO_SETUP}, nigdy DATA_ERROR); liczba sygnałów per setup wypisywana (-s)
-  - 4) core/config.py: spec per zrzutów xStation 2026-12-06 — value_per_point/pip_size/min_lot/lot_step, verified=True wszędzie, value_per_point_verified/min_lot_verified=True, lot_step_verified=True tylko US500, pip_size_verified=False, GOLD value_per_point=100 (nie None)
-  - 4) tests/test_risk.py: GOLD zmieniony na value_per_point=100/status OK; nowy test us500_verified; nowy test lots_for_risk US500 (100 PLN, SL 100 pkt, USDPLN 4.1387 -> 0 lotow, PONIZEJ_MIN_LOT, ryzyko przy min locie 103.5 PLN); test_lot_info_all_spec_fields_present zaktualizowane
-  - 5) core/risk.py::lot_info: dodano value_per_point_verified, min_lot_verified, lot_step_verified, pip_size_verified, pip_size
-  - 5) core/backtest.py::_simulate: dodano return trades (było None -> TypeError w run_backtest)
-- **NASTĘPNY KROK:** git add -A, git commit, git push na v3
+- **Gałąź:** v3 (zsynchronizowana z origin/v3)
+- **Ostatni commit:** Część C: workflows (daily cron 30 5 * * 2-6, auto-comit historii [skip ci], deploy na Pages z artefaktu output/)
+- **Co działa:**
+  - core/ + run_daily.py — **49/49 pytest passed** (incl. nowy tests/test_order_ticket.py z kontraktem order_ticket)
+  - run_daily.py dodaje `order_ticket` do state.json dla READY i wykresy output/chart/<XTB_SYMBOL>.json (300 świec + ema20/ema50/donchian, BEZ linii entry/SL/TP)
+  - docs/CONTRACT.md — kontrakt state.json / wykresów / historii
+  - frontend-react/ (React + Vite + Tailwind): **npm run build OK** (index-CNbrJDZQ.js 332 kB, gzip 106 kB), **17/17 testów JS** (loty, formatowanie, tryb demo/localStorage)
+  - Tryb demo: public/demo/state.json + public/demo/chart/US500.json (+ historia), uruchamia się przy `?demo=1` (także w produzione), baner "TRYB DEMO - dane przykładowe"
+- **Co w toku:** dokumentacja końcowa (README.md)
+- **NASTĘPNY KROK (użytkownik):** `git pull`, `cd frontend-react && npm ci && npm run dev`, otworzyć `/?demo=1`, obejrzeć baner, modal, panel zlecenia, przycisk "WEJDŹ W POZYCJĘ" i kalkulator lotów
 
 ## Dziennik
 
 - 2026-12-06: KROK 1 (czyszczenie repozytorium), KROK 2 (silnik core/ + testy), KROK 3 (dokumentacja README.md, SPEC.md, PROGRESS.md). Wszystko skommitowane i wypchnięte na v3.
 - 2026-12-06: Sesja bieżąca — naprawa pandas 3.x (fillna), spec XTB + risk/loty, historia w history/, run_daily v2, testy data_loader/risk/setups/risk, diag_setups, docs.
+
+- 2026-12-06: Część A (kontrakt order_ticket w state.json, wykresy bez linii wejścia/SL/TP, tests/test_order_ticket.py, docs/CONTRACT.md), Część B (frontend: demo dane public/demo/, useMarketData z ?demo=1, OrderTicket wzór xStation z kalkulatorem lotów w przeglądarce, PriceChart lightweight-charts, zakładka Historia, 17 testów JS, npm run build = 332 kB JS; usunięto komponenty i testy starego silnika), Część C (workflows: daily cron 30 5 * * 2-6, auto-comit historii przez github-actions[bot] z [skip ci], deploy GitHub Pages z artefaktu output/). Wszystko wypchnięte na v3.
 
 ## Decyzje projektu (stałe, niezmienne bez zgody użytkownika)
 

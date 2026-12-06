@@ -15,14 +15,40 @@ setupy: Pullback do EMA20, Inside Bar, wybicie Donchiana 20. RR 2.5, ważność 
 - `frontend-react/` — frontend React + Vite + Tailwind (tylko wyświetla dane)
 - `.github/workflows/` — GitHub Actions (generowanie danych)
 
-## Jak uruchomić
+## Jak uruchomić — nowy komputer
 
 ```bash
+git clone <repo>
+git checkout v3
 pip install -r requirements.txt
-python run_daily.py              # wygeneruje output/state.json i output/chart/*.json
-python -m core.backtest --years 10  # raport backtestu (wymaga danych yfinance)
-pytest                           # uruchamia testy
+python run_daily.py              # wygeneruje output/state.json i output/chart/<XTB_SYMBOL>.json
+pytest                           # uruchamia testy Pythona (core/)
+cd frontend-react
+npm ci                           # lub npm install
+npm run dev                      # uruchamia frontend (Vite)
+# otworzyć http://localhost:5173/market-status/?demo=1  — tryb demo z danymi przykładowymi
 ```
+
+Dla trybu demo (bez sieci, bez prawdziwego sygnału): `/?demo=1` ładuje
+`frontend-react/public/demo/state.json` i `public/demo/chart/US500.json`,
+pokazuje baner "TRYB DEMO - dane przykładowe" oraz modal z panelem zlecenia
+US500 (SELL, setup PULLBACK). Przycisk "WEJDŹ W POZYCJĘ" otwiera xStation w
+nowej karcie (adres `XSTATION_URL` w `core/config.py`, do potwierdzenia przez
+użytkownika). Strona nie ma dostępu do konta XTB — nie składa zlecenia.
+
+```bash
+python -m core.backtest --years 10  # raport backtestu (wymaga danych yfinance)
+```
+
+## Struktura
+
+- `core/` — silnik Pythona (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest)
+- `run_daily.py` — dzienne generowanie `output/state.json` (z `order_ticket` dla READY) i wykresów `output/chart/`
+- `core/backtest.py` — jednorazowy raport backtestu (`docs/BACKTEST.md`)
+- `tests/` — testy pytest
+- `frontend-react/` — React + Vite + Tailwind (tylko wyświetla dane; `npm run dev`, `npm run build`, `npm test`)
+- `scripts/make_demo_data.js` — generator danych demo
+- `.github/workflows/` — GitHub Actions: `daily.yml` (cron), `deploy.yml` (GitHub Pages)
 
 ## Tagi archiwalne
 

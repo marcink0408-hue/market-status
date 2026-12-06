@@ -148,7 +148,7 @@ def main() -> int:
                 history = json.load(f)
         except (json.JSONDecodeError, OSError):
             history = {}
-    update_history(history, instruments)
+    update_history(history, instruments, df_by_symbol=dataframes)
 
     # Tabela w konsoli: symbol | status | cena | reżim | setup/kierunek | entry | SL | TP | powód lub błąd
     print("\n=== SKANER EOD D1 — wynik ===")

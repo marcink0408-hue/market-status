@@ -16,16 +16,18 @@ Pokrycie:
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pandas as pd
 import pytest
 
 from core.config import (
     ATR_PERIOD, DONCHIAN, EMA_FAST, EMA_SLOW,
     ENTRY_BUFFER_ATR, SL_BUFFER_ATR, SL_MIN_ATR, SL_MAX_ATR,
-    BREAKOUT_SL_ATR, RR,
+    BREAKOUT_SL_ATR, RR, VALID_BARS,
 )
 from core.indicators import add_indicators
-from core.setups import detect, watch_status
+from core.setups import _add_trading_days, detect, watch_status
 
 
 N = 260
@@ -242,3 +244,13 @@ def test_watch_status() -> None:
     watch = watch_status(df, i)
     assert watch.status in ("WATCH", "NO_SETUP")
     assert isinstance(watch.text, str) and len(watch.text) > 0
+
+
+def test_valid_until_piatkowy_sygnal_na_srode() -> None:
+    """Sygnał z piątku 2026-12-04 wygasa w środę 2026-12-09 (3 sesje D1 po t, bez weekendu)."""
+    assert _add_trading_days(datetime(2026, 12, 4), VALID_BARS) == datetime(2026, 12, 9)
+
+
+def test_valid_until_wtorkowy_sygnal_na_piatek() -> None:
+    """Sygnał z wtorku 2026-12-01 wygasa w piątek 2026-12-04."""
+    assert _add_trading_days(datetime(2026, 12, 1), VALID_BARS) == datetime(2026, 12, 4)

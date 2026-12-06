@@ -9,6 +9,8 @@ import json
 import os
 import tempfile
 
+import pandas as pd
+
 from core.state import _atomic_write_json, _load_json, update_history, update_state
 
 
@@ -154,5 +156,48 @@ def test_history_gap_entry():
             key = "gold+2024-03-01T00:00:00"
             assert h["signals"][key]["entry"] == 2000.000
             assert h["signals"][key]["status"] == "PENDING"
+        finally:
+            st.HISTORY_FILE = orig_hist
+
+
+def test_history_wygasniecie_pending_po_valid_bars_swiec() -> None:
+    """PENDING -> EXPIRED po VALID_BARS swieczkach D1 (liczone po swieczach,
+    nie po dniach kalendarzowych)."""
+    with tempfile.TemporaryDirectory() as td:
+        import core.state as st
+        orig_hist = st.HISTORY_FILE
+        st.HISTORY_FILE = os.path.join(td, "history.json")
+        try:
+            history = {}
+            instr_results = [
+                {
+                    "symbol": "us500",
+                    "signal": {
+                        "type": "PULLBACK",
+                        "direction": "SHORT",
+                        "order_type": "SELL_STOP",
+                        "entry": 7200.0,
+                        "stop": 7300.0,
+                        "target": 6950.0,
+                        "signal_bar_date": "2026-12-04T00:00:00",  # piatek
+                        "valid_until": "2026-12-09T00:00:00",  # sroda (3 sesje D1 po)
+                    },
+                }
+            ]
+            # 10 swieczek D1 od piatku 2026-12-04 -> ostatnia jest poza waznoscia -> EXPIRED
+            df = pd.DataFrame(index=pd.date_range("2026-12-04", periods=10, freq="D"))
+            h = update_history(history, instr_results, df_by_symbol={"us500": df})
+            key = "us500+2026-12-04T00:00:00"
+            assert h["signals"][key]["status"] == "EXPIRED"
+            assert h["signals"][key]["exit_reason"] == "EXPIRED"
+            assert h["stats"]["expired"] == 1
+            assert h["stats"]["pending"] == 0
+
+            # Tylko 4 swieczki (do srody wlacznie) -> VALID_BARS nie minelo -> PENDING
+            df4 = df.iloc[:4]
+            h2 = update_history({}, instr_results, df_by_symbol={"us500": df4})
+            assert h2["signals"][key]["status"] == "PENDING"
+            assert h2["stats"]["pending"] == 1
+            assert h2["stats"]["expired"] == 0
         finally:
             st.HISTORY_FILE = orig_hist

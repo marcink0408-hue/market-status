@@ -39,7 +39,7 @@ class Signal:
     stop_atr: float        # odległość SL w jednostkach ATR
     stop_pct: float        # odległość SL w %
     target_pct: float      # odległość TP w %
-    valid_until: datetime  # data + 3 świece D1 po i
+    valid_until: datetime  # data + 3 kolejne dni handlowe po t (pomijane soboty i niedziele)
     reason: str            # opis po polsku
     signal_bar_date: datetime
 
@@ -83,6 +83,21 @@ def _adjust_stop(entry: float, stop: float, atr: float, direction: str) -> tuple
     return stop, None
 
 
+def _add_trading_days(start: datetime, n: int) -> datetime:
+    """Przesuń datę o n kolejnych dni handlowych (pomija soboty i niedziele).
+
+    Dla sygnału ze świecy z dnia t valid_until to data 3. kolejnego dnia
+    handlowego po t (np. piątek 2026-12-04 -> środa 2026-12-09).
+    """
+    day = start
+    added = 0
+    while added < n:
+        day += timedelta(days=1)
+        if day.weekday() < 5:  # poniedziałek–piątek
+            added += 1
+    return day
+
+
 def _build_signal(
     setup_type: str,
     direction: str,
@@ -113,7 +128,7 @@ def _build_signal(
 
     order_type = "BUY_STOP" if direction == "LONG" else "SELL_STOP"
     signal_bar_date = pd.Timestamp(df.index[i]).to_pydatetime()
-    valid_until = signal_bar_date + timedelta(days=VALID_BARS)
+    valid_until = _add_trading_days(signal_bar_date, VALID_BARS)
 
     return Signal(
         type=setup_type,

@@ -19,7 +19,9 @@ import os
 from datetime import datetime, timezone
 from typing import Optional
 
-from .config import INSTRUMENTS
+import pandas as pd
+
+from .config import INSTRUMENTS, VALID_BARS
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 STATE_DIR = os.path.join(ROOT, "output")
@@ -144,6 +146,30 @@ def update_history(
             }
         else:
             existing["updated_at"] = now
+
+    # Wygaśnięcie PENDING po VALID_BARS świecach D1 od świecy sygnałowej,
+    # liczone po świecach (pozycjonalnie), nie po dniach kalendarzowych.
+    for s in signals.values():
+        if s.get("status") != "PENDING":
+            continue
+        symbol = s.get("symbol")
+        bar_date = s.get("signal_bar_date")
+        df = (df_by_symbol or {}).get(symbol) if df_by_symbol else None
+        if df is None or bar_date is None:
+            continue
+        try:
+            ts = pd.Timestamp(bar_date)
+            if ts not in df.index:
+                continue
+            i = int(df.index.get_loc(ts))
+            if len(df) - 1 > i + VALID_BARS:
+                s["status"] = "EXPIRED"
+                s["exit_reason"] = "EXPIRED"
+                s["exit_date"] = None
+                s["result_r"] = None
+                s["updated_at"] = now
+        except Exception:  # noqa: BLE001
+            continue
 
     # Statystyki zbiorcze
     total = len(signals)

@@ -21,11 +21,13 @@ import pandas as pd
 
 from .config import (
     DONCHIAN,
+    ENTRY_MODE,
     INSTRUMENTS,
     MIN_BARS,
     RR,
     TIME_EXIT_BARS,
     VALID_BARS,
+    VALID_BARS_W3,
 )
 from . import data_loader
 from . import indicators
@@ -35,12 +37,30 @@ from . import setups
 def _simulate(
     df: pd.DataFrame,
     symbol: str,
-    years: int,
+    years: int | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    entry_mode: str = "level",
 ) -> list[dict]:
-    """Symulacja na całej serii D1 dla jednego instrumentu."""
+    """Symulacja na całej serii D1 dla jednego instrumentu.
+
+    entry_mode:
+      - "level"  (W0): zlecenie stop oczekujące na poziomie entry przez VALID_BARS świec.
+      - "next_open" (W3): wejście po open następnej świecy po sygnale (każdy sygnał wypełniony,
+        brak lookahead – decyzja na zamknięciu świecy sygnałowej, wykonanie przy otwarciu kolejnej).
+    """
     trades: list[dict] = []
     n = len(df)
-    cutoff = pd.Timestamp.now(tz=None) - pd.Timedelta(days=365 * years)
+
+    # Okres obcinania danych
+    cutoff_start = None
+    cutoff_end = None
+    if start_date is not None:
+        cutoff_start = pd.Timestamp(start_date)
+    if end_date is not None:
+        cutoff_end = pd.Timestamp(end_date)
+    if years is not None and cutoff_start is None:
+        cutoff_start = pd.Timestamp.now(tz=None) - pd.Timedelta(days=365 * years)
 
     i = DONCHIAN
     while i < n:
@@ -50,7 +70,10 @@ def _simulate(
             continue
 
         signal_date = pd.Timestamp(df.index[i])
-        if signal_date < cutoff:
+        if cutoff_start is not None and signal_date < cutoff_start:
+            i += 1
+            continue
+        if cutoff_end is not None and signal_date > cutoff_end:
             i += 1
             continue
 
@@ -59,29 +82,39 @@ def _simulate(
         target = sig.target
         direction = sig.direction
 
-        valid_until = min(i + VALID_BARS, n - 1)
         entered = False
         entry_price = entry
         entry_idx = -1
 
-        for j in range(i + 1, valid_until + 1):
-            o = float(df["open"].iloc[j])
-            h = float(df["high"].iloc[j])
-            l = float(df["low"].iloc[j])
-            c = float(df["close"].iloc[j])
+        if entry_mode == "next_open":
+            # W3: wejście przy open następnej świecy (i+1). Brak lookahead – decyzja
+            # na zamknięciu świecy i, wykonanie przy otwarciu i+1 (ceny znane wstecznie w backteście,
+            # ale w tradingu zlecenie rynkowe na otwarcie kolejnej sesji jest dostępne bez wiedzy o przyszłości).
+            if i + 1 < n:
+                entry_price = float(df["open"].iloc[i + 1])
+                entry_idx = i + 1
+                entered = True
+            # Jeśli nie ma następnej świecy, sygnał pozostaje nienierealizowany (brak transakcji)
+        else:
+            # W0 (level): zlecenie stop oczekujące na poziomie entry przez VALID_BARS świec
+            valid_until = min(i + VALID_BARS, n - 1)
+            for j in range(i + 1, valid_until + 1):
+                o = float(df["open"].iloc[j])
+                h = float(df["high"].iloc[j])
+                l = float(df["low"].iloc[j])
 
-            if direction == "LONG":
-                if h >= entry:
-                    entry_price = max(o, entry)
-                    entered = True
-                    entry_idx = j
-                    break
-            else:
-                if l <= entry:
-                    entry_price = min(o, entry)
-                    entered = True
-                    entry_idx = j
-                    break
+                if direction == "LONG":
+                    if h >= entry:
+                        entry_price = max(o, entry)
+                        entered = True
+                        entry_idx = j
+                        break
+                else:
+                    if l <= entry:
+                        entry_price = min(o, entry)
+                        entered = True
+                        entry_idx = j
+                        break
 
         if not entered:
             trades.append({
@@ -198,7 +231,12 @@ def _avg_r(rs: list) -> float:
     return round(sum(vals) / len(vals), 3) if vals else 0.0
 
 
-def run_backtest(years: int = 10) -> dict:
+def run_backtest(
+    years: int | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    entry_mode: str = "level",
+) -> dict:
     all_trades: list[dict] = []
 
     for symbol in INSTRUMENTS:
@@ -213,9 +251,9 @@ def run_backtest(years: int = 10) -> dict:
             continue
 
         df = indicators.add_indicators(df)
-        trades = _simulate(df, symbol, years)
+        trades = _simulate(df, symbol, years=years, start_date=start_date, end_date=end_date, entry_mode=entry_mode)
         all_trades.extend(trades)
-        print(f"[OK] {symbol}: {len(trades)} transakcji")
+        print(f"[OK] {symbol}: {len(trades)} transakcji (entry_mode={entry_mode})")
 
     total = len(all_trades)
     if total == 0:

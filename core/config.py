@@ -134,6 +134,18 @@ TIME_EXIT_BARS = 20
 WATCH_PULLBACK_ATR = 1.0
 WATCH_BREAKOUT_ATR = 1.5
 
+# W3 wariant wejścia: "level" = obecne zachowanie W0 (zlecenie stop oczekujące
+# na poziomie entry przez VALID_BARS świec); "next_open" = wejście po open
+# następnej świecy po sygnale (każdy sygnał wypełniony, brak lookahead –
+# decyzja na zamknięciu świecy sygnałowej, wykonanie przy otwarciu kolejnej).
+# Domyślnie "level" zachowuje obecne zachowanie silnika na żywo (W0).
+ENTRY_MODE = "level"
+
+# Liczba świec ważności zlecenia dla trybu "level" (W0). Dla "next_open"
+# wejście następuje natychmiast przy open następnej świecy, więc VALID_BARS nie
+# ogranicza wejścia (tylko wygaśnięcie sygnału, którego nie ma w trybie next_open).
+VALID_BARS_W3 = 3
+
 # Kursy walut kwotowanych na PLN (pobierane do state.json fx_rates; bez sieci = puste).
 FX_PAIRS_FOR_CONVERSION = ["USDPLN=X", "GBPPLN=X", "JPYPLN=X", "EURPLN=X"]
 

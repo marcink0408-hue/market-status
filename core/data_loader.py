@@ -116,8 +116,29 @@ def _wilder_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
 def fetch_d1(symbol: str, period: str = "10y") -> Tuple[Optional[pd.DataFrame], Optional[str]]:
     """Pobiera dane D1 dla symbolu z yfinance i zwraca (ramka, komunikat_bledu_lub_None).
 
-    Uzywa yf.download (latwiej monkeypatchowac w testach bez sieci).
+    Najpierw probuje wczytac z lokalnego cache CSV (data_cache/<symbol>_D1.csv);
+    gdy brak cache, pobiera z yfinance. Uzywa yf.download (latwiej monkeypatchowac w testach bez sieci).
     """
+    # Najprobuj wczytac z cache CSV (brak sieci)
+    cache_file = _cache_path(symbol)
+    if os.path.exists(cache_file):
+        try:
+            df = pd.read_csv(cache_file, index_col=0, parse_dates=True)
+            if df is not None and not df.empty:
+                # Indeks UTC bez strefy
+                if isinstance(df.index, pd.DatetimeIndex) and df.index.tz is not None:
+                    df.index = df.index.tz_convert("UTC").tz_localize(None)
+                df = df.sort_index()
+                df = df[~df.index.duplicated(keep="last")]
+                required = {"open", "high", "low", "close"}
+                if required.issubset(set(df.columns)):
+                    df = df[["open", "high", "low", "close"]].copy()
+                    df = df.dropna(subset=["open", "high", "low", "close"])
+                    if not df.empty:
+                        return df, None
+        except Exception:  # noqa: BLE001
+            pass  # Fall through to download
+
     try:
         df = yf.download(
             symbol,

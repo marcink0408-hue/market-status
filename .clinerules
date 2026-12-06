@@ -3,5 +3,5 @@
 # - Na początku każdej sesji: git pull, przeczytaj docs/PROGRESS.md i docs/SPEC.md.
 # - Po kazdym istotnym kroku: commit po nazwach plikow i git push na biezaca galezie (nigdy do main bez zgody uzytkownika).
 # - Nie zostawiac niezacommitowanej pracy po zakonczeniu zadania.
-# - Gałąź robocza: lite (commity wyłącznie na lite, nigdy na main bez zgody).
+# - Gałąź robocza: v3 (commity wyłącznie na v3, nigdy na main bez zgody uzytkownika).
 # - Po KAŻDYM kroku zaktualizuj docs/PROGRESS.md (sekcja 'Stan na teraz' + wpis w dzienniku) w TYM SAMYM commicie co kod; push na bieżącą gałąź.

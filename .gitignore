@@ -2,6 +2,9 @@ __pycache__/
 *.pyc
 *.pyo
 
+# Środowisko wirtualne Python (lokalne, nie commitować)
+.venv/
+
 # Pliki generowane dynamicznie – nie trzymamy ich w repo
 output/
 data_cache/
@@ -13,3 +16,9 @@ lite_out/
 # Frontend React (artefakty budowy – nie trzymamy w repo)
 frontend-react/node_modules/
 frontend-react/dist/
+
+# Logi i sekrety lokalne
+*.log
+.env
+.env.local
+.env.*.local

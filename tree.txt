@@ -1,0 +1,103 @@
+market-status/
+├── .clinerules
+├── .github/
+│   └── workflows/
+│       ├── commit_log.yml
+│       ├── daily.yml
+│       └── deploy.yml
+├── .gitignore
+├── AGENTS.md
+├── Kalkulator_XTB.html
+├── core/
+│   ├── __init__.py
+│   ├── backtest.py
+│   ├── backtest_report.py
+│   ├── config.py
+│   ├── correlation.py
+│   ├── data_loader.py
+│   ├── indicators.py
+│   ├── pipeline.py
+│   ├── risk.py
+│   ├── setups.py
+│   └── state.py
+├── data/ (lokalny, pusty – nie śledzony)
+├── docs/
+│   ├── BACKTEST.md
+│   ├── CONTRACT.md
+│   ├── PROGRESS.md
+│   ├── README.md
+│   └── SPEC.md
+├── frontend-react/
+│   ├── index.html
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── postcss.config.js
+│   ├── tailwind.config.js
+│   ├── vite.config.js
+│   ├── public/
+│   │   └── demo/
+│   │       ├── chart/
+│   │       │   └── US500.json
+│   │       ├── history/
+│   │       │   └── signals.json
+│   │       └── state.json
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── config.js
+│   │   ├── index.css
+│   │   ├── main.jsx
+│   │   ├── components/
+│   │   │   ├── chart/
+│   │   │   │   └── PriceChart.jsx
+│   │   │   ├── history/
+│   │   │   │   └── HistoryTab.jsx
+│   │   │   ├── instruments/
+│   │   │   │   ├── InstrumentPanel.jsx
+│   │   │   │   └── InstrumentTile.jsx
+│   │   │   ├── layout/
+│   │   │   │   ├── ErrorBoundary.jsx
+│   │   │   │   ├── Header.jsx
+│   │   │   │   ├── Layout.jsx
+│   │   │   │   ├── Sidebar.jsx
+│   │   │   │   ├── StatusIndicator.jsx
+│   │   │   │   └── WelcomeScreen.jsx
+│   │   │   ├── okazja/
+│   │   │   │   ├── OkazjaBanner.jsx
+│   │   │   │   └── OrderModal.jsx
+│   │   │   ├── order/
+│   │   │   │   └── OrderTicket.jsx
+│   │   │   └── workspace/
+│   │   │       └── MainWorkspace.jsx
+│   │   ├── hooks/
+│   │   │   └── useMarketData.js
+│   │   ├── test/
+│   │   │   └── setupTests.js
+│   │   └── utils/
+│   │       ├── demo.js
+│   │       ├── format.js
+│   │       ├── lot.js
+│   │       └── welcome.js
+│   └── tests/
+│       ├── app.test.js
+│       ├── demo.test.js
+│       ├── format.test.js
+│       ├── lot.test.js
+│       └── welcome.test.js
+├── history/
+│   └── signals.json
+├── output/ (lokalny, generowany – gitignored)
+├── requirements.txt
+├── run_daily.py
+├── scripts/
+│   ├── diag_setups.py
+│   └── make_demo_data.js
+├── tests/
+│   ├── test_backtest.py
+│   ├── test_baseline_benchmark.py
+│   ├── test_data_loader.py
+│   ├── test_order_ticket.py
+│   ├── test_risk.py
+│   ├── test_setups.py
+│   ├── test_smoke.py
+│   └── test_state.py
+└── tree.txt

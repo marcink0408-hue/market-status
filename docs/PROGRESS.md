@@ -2,12 +2,9 @@
 
 ## Stan na teraz
 
-- Przyczyna: w MainWorkspace.jsx zmienna `instrument` była używana w depsach i ciele `useEffect` przed swoją deklaracją `const` — błąd TDZ "Cannot access 'instrument' before initialization" przy każdym renderze; naprawa: przeniesienie deklaracji przed `useEffect` (kolejność hooków zachowana); w pozostałych komponentach i hookach nie znaleziono analogicznego wzorca (użycie const/let przed deklaracją).
-- npm test: przed — 5/5 plików nie przechodzi, 0 testów (app.test.js nie kompilowała się w vitest: JSX w pliku .js); po — 5/5 plików, 27/27 testów passed.
-- Build: npm run build OK — 54 moduły, dist/, 2.58 s.
-- Hash: d25a820 (v3 po commicie kodu; commit z tym raportem nie zmienia kodu).
-- git log origin/v3..v3: pusty (v3 zsynchronizowana z origin/v3).
-STOP
+- Zrobione: core/backtest_report.py — raport backtestu W0/W1/W2, baseline losowy (500 powtórzeń, stałe ziarno), benchmark Donchian 55; okresy A=2016-2021, B=2022-2026, razem; dane wyłącznie z data_cache/ (brak sieci); nie zmieniono core/setups.py ani config. tests/test_baseline_benchmark.py — 3 testy jednostkowe na sztucznych danych bez lookahead. docs/BACKTEST.md — tabele zbiorcze (A/B/razem, setupy, W0/W1/W2, baseline, benchmark), weryfikacja (3A), wnioski wyłącznie z liczb. 58/58 pytest passed. Commit 26ba8e9 na v3, push origin/v3 (origin/v3..v3 pusty).
+- NIE uruchomione: pełny raport 3A na danych (wyniki nie zostały wklejone do rozmowy; wygenerowane pliki JSON w output/ nie są commitowane).
+- NASTĘPNY KROK: python -m core.backtest --years 10 lokalnie, wynik wkleić do rozmowy.
 
 ## Dziennik
 

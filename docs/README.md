@@ -1,0 +1,33 @@
+# README — Skaner End-of-Day D1
+
+## Czym jest projekt
+
+Skaner End-of-Day D1 dla swing tradera XTB. Generuje sygnały wejścia (zlecenia oczekujące)
+dla 5 instrumentów: US500, UK100, EURUSD, USDJPY, GOLD. Interwał D1, filtr trendu EMA20/EMA50,
+setupy: Pullback do EMA20, Inside Bar, wybicie Donchiana 20. RR 2.5, ważność sygnału 3 świece D1.
+
+## Struktura
+
+- `core/` — silnik Pythona (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest)
+- `run_daily.py` — dzienne generowanie `output/state.json` i wykresów `output/chart/`
+- `core/backtest.py` — jednorazowy raport backtestu (`docs/BACKTEST.md`)
+- `tests/` — testy pytest (test_setups.py, test_state.py)
+- `frontend-react/` — frontend React + Vite + Tailwind (tylko wyświetla dane)
+- `.github/workflows/` — GitHub Actions (generowanie danych)
+
+## Jak uruchomić
+
+```bash
+pip install -r requirements.txt
+python run_daily.py              # wygeneruje output/state.json i output/chart/*.json
+python -m core.backtest --years 10  # raport backtestu (wymaga danych yfinance)
+pytest                           # uruchamia testy
+```
+
+## Tagi archiwalne
+
+`archive-main-2026-12-05`, `archive-lite-2026-12-05`, `archive-v2-2026-12-06` — stare wersje, nie modyfikować.
+
+## Zasada pracy na 3 komputerach
+
+Na początku sesji: `git pull`. Na końcu: commit i `git push` na gałęzi `v3`. Nigdy nie commituj na `main` bez zgody.

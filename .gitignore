@@ -3,7 +3,9 @@ __pycache__/
 *.pyo
 
 # Pliki generowane dynamicznie – nie trzymamy ich w repo
-output/status_previous.json
+output/
+data_cache/
+state/
 
 # Lekki silnik trendu (lite/)
 lite_out/

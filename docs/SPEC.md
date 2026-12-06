@@ -1,0 +1,45 @@
+# SPEC — Skaner EOD D1 (skrócony opis zasad)
+
+## Instrumenty (kolejność): us500, uk100, eurusd, usdjpy, gold
+
+| Symbol | Yahoo | XTB | Grupa |
+|--------|-------|-----|-------|
+| us500 | ^GSPC | US500 | INDEKSY |
+| uk100 | ^FTSE | UK100 | INDEKSY |
+| eurusd | EURUSD=X | EURUSD | USD |
+| usdjpy | USDJPY=X | USDJPY | USD |
+| gold | GC=F | GOLD | USD |
+
+Spec (z Kalkulator_XTB.html): contract_size=None, quote_ccy=None, min_lot z HTML, lot_step=None, verified=False.
+Użytkownik potwierdza spec w xStation przed handlem.
+
+## Parametry
+
+EMA_FAST=20, EMA_SLOW=50, ATR=14, DONCHIAN=20, MIN_BARS=250, MAX_DATA_AGE_DAYS=4,
+ENTRY_BUFFER_ATR=0.1, SL_BUFFER_ATR=0.2, SL_MIN_ATR=1.0, SL_MAX_ATR=3.0,
+BREAKOUT_SL_ATR=1.5, RR=2.5, VALID_BARS=3, TIME_EXIT_BARS=20,
+WATCH_PULLBACK_ATR=1.0, WATCH_BREAKOUT_ATR=1.5.
+
+## Setupy (priorytet: PULLBACK > BREAKOUT > INSIDE_BAR)
+
+- PULLBACK: reżim UP/DOWN, ostatnie 3 świece dotykają EMA20, świeca sygnałowa w kierunku trendu,
+  entry = high ± 0.1*ATR, stop = min/max low z 3 świec ∓ 0.2*ATR
+- INSIDE_BAR: świeca wewnątrz matki, range matki >= 0.8*ATR,
+  entry = high/low matki ± 0.1*ATR, stop = low/high matki ∓ 0.2*ATR
+- BREAKOUT: cena <= 0.5*ATR od Donchiana 20 (góra/dół),
+  entry = Donchian ± 0.1*ATR, stop = entry ∓ 1.5*ATR
+
+Wspólne: stop korygowany do min 1.0*ATR, odrzucany jeśli > 3.0*ATR. target = entry ± 2.5*(entry-stop).
+
+## Stan sygnałów
+
+PENDING -> OPEN (wejście w VALID_BARS, luka: max(open, entry)) -> TP / SL / TIME_EXIT (20 świec, close) / EXPIRED.
+SL ma priorytet nad TP w jednej świecy. Wynik w R. Historia w output/history.json (idempotentnie).
+
+## Korelacja
+
+Ostrzeżenie dla sygnałów tej samej grupy w tym samym dniu. Sygnały nie są ukrywane.
+
+## Kapitał
+
+Nie trafia do repozytorium ani state.json. Loty liczy przeglądarka (localStorage).

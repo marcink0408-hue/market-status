@@ -1,0 +1,144 @@
+"""Pobieranie i czyszczenie danych D1 z yfinance."""
+
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+from typing import Optional, Tuple
+
+import pandas as pd
+import yfinance as yf
+
+from .config import MIN_BARS, MAX_DATA_AGE_DAYS
+
+CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data_cache")
+
+
+def _cache_path(symbol: str) -> str:
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    return os.path.join(CACHE_DIR, f"{symbol}_D1.csv")
+
+
+def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    """Spłaszcza MultiIndex, normalizuje kolumny, indeks UTC bez strefy,
+    sortuje, deduplikuje, usuwa NaN, naprawia drobne naruszenia high/low."""
+    if df is None or df.empty:
+        return df
+
+    # Spłaszcz MultiIndex kolumn (yfinance zwraca (ticker, pole) dla jednego tickera)
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+
+    # Normalizuj nazwy kolkow do lowercase
+    col_map = {}
+    for c in df.columns:
+        cl = str(c).lower()
+        if cl in ("open", "high", "low", "close", "adj close", "adj_close"):
+            col_map[c] = cl.replace(" ", "_")
+        elif cl == "adj_close":
+            col_map[c] = "close"
+    df = df.rename(columns=col_map)
+
+    required = {"open", "high", "low", "close"}
+    missing = required - set(df.columns)
+    if missing:
+        return df
+
+    df = df[["open", "high", "low", "close"]].copy()
+
+    # Indeks UTC bez strefy
+    if df.index.tz is not None:
+        df.index = df.index.tz_convert("UTC").tz_localize(None)
+    else:
+        df.index = pd.to_datetime(df.index).tz_localize(None)
+
+    # Sortowanie, deduplikacja, usuniecie NaN
+    df = df.sort_index()
+    df = df[~df.index.duplicated(keep="last")]
+    df = df.dropna(subset=["open", "high", "low", "close"])
+
+    if df.empty:
+        return df
+
+    # Napraw drobne naruszenia high/low (<= 0.1 * ATR)
+    atr = _wilder_atr(df, 14)
+    atr_series = atr.reindex(df.index).fillna(method="ffill").fillna(method="bfill")
+
+    mask_minor = (df["high"] < df[["open", "close"]].max(axis=1)) & (
+        (df[["open", "close"]].max(axis=1) - df["high"]) <= 0.1 * atr_series
+    )
+    mask_minor |= (df["low"] > df[["open", "close"]].min(axis=1)) & (
+        (df["low"] - df[["open", "close"]].min(axis=1)) <= 0.1 * atr_series
+    )
+    df.loc[mask_minor, "high"] = df.loc[mask_minor, ["high", "open", "close"]].max(axis=1)
+    df.loc[mask_minor, "low"] = df.loc[mask_minor, ["low", "open", "close"]].min(axis=1)
+
+    # Usun wiersze z wiekszym naruszeniem (high < max(open,close) lub low > min(open,close)
+    # po uwzglednieniu bufora, lub high <= low)
+    max_oc = df[["open", "close"]].max(axis=1)
+    min_oc = df[["open", "close"]].min(axis=1)
+    bad = (df["high"] < max_oc) | (df["low"] > min_oc) | (df["high"] <= df["low"])
+    df = df[~bad]
+
+    return df
+
+
+def _wilder_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
+    high = df["high"]
+    low = df["low"]
+    close = df["close"]
+    prev_close = close.shift(1)
+    tr = pd.concat(
+        [high - low, (high - prev_close).abs(), (low - prev_close).abs()], axis=1
+    ).max(axis=1)
+    atr = tr.ewm(alpha=1 / period, adjust=False).mean()
+    return atr
+
+
+def fetch_d1(symbol: str, period: str = "10y") -> Tuple[Optional[pd.DataFrame], Optional[str]]:
+    """Pobiera dane D1 dla symbolu z yfinance i zwraca (ramka, komunikat_bledu_lub_None)."""
+    try:
+        ticker = yf.Ticker(symbol)
+        df = ticker.history(period=period, interval="1d", auto_adjust=False)
+        if df is None or df.empty:
+            return None, f"Brak danych dla {symbol}"
+    except Exception as exc:  # noqa: BLE001
+        return None, f"Blad pobierania {symbol}: {exc}"
+
+    df = _clean_ohlc(df)
+    if df is None or df.empty:
+        return None, f"Brak poprawnych danych OHLC dla {symbol} po czyszczeniu"
+
+    # Sprawdz minimalna liczbe swiec
+    if len(df) < MIN_BARS:
+        return None, f"Za malo swiec ({len(df)} < {MIN_BARS}) dla {symbol}"
+
+    # Odrzuć niezakonczona swiece (data >= dzis UTC)
+    today_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    df = df[df.index < today_utc]
+    if df.empty:
+        return None, f"Wszystkie swieczki sa niezakonczone dla {symbol}"
+
+    # Usun ostatnia swiece jezeli high == low (nieuzupelniona / artefakt)
+    if len(df) > 1 and df.iloc[-1]["high"] == df.iloc[-1]["low"]:
+        df = df.iloc[:-1]
+        if df.empty:
+            return None, f"Ostatnia swieczka ma high==low dla {symbol}"
+
+    # Sprawdz aktualnosc danych (ostatnia swieczka nie starsza niz MAX_DATA_AGE_DAYS)
+    last_bar = df.index[-1]
+    age_days = (today_utc - last_bar).days
+    if age_days > MAX_DATA_AGE_DAYS:
+        return None, (
+            f"Dane nieaktualne dla {symbol}: ostatnia swieczka {last_bar.date()}, "
+            f"wiek {age_days} dni > {MAX_DATA_AGE_DAYS}"
+        )
+
+    # Zapisz do cache CSV
+    try:
+        cache_file = _cache_path(symbol)
+        df.to_csv(cache_file)
+    except Exception:  # noqa: BLE001
+        pass  # Cache nie jest krytyczny
+
+    return df, None

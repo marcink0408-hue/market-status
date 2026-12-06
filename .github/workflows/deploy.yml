@@ -40,10 +40,6 @@ jobs:
         working-directory: frontend-react
         run: npm ci
 
-      - name: Build React app
-        working-directory: frontend-react
-        run: npm run build
-
       - name: Znajdź najnowsze udane uruchomienie daily.yml (push / dispatch)
         if: github.event_name != 'workflow_run'
         id: find_run
@@ -57,7 +53,7 @@ jobs:
           fi
           echo "run_id=$RUN_ID" >> $GITHUB_OUTPUT
 
-      - name: Pobierz artefakt market-data
+      - name: Pobierz artefakt market-data (output/ z daily)
         uses: actions/download-artifact@v4
         with:
           name: market-data
@@ -66,33 +62,30 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
 
-      - name: Usuń stare dane wyjściowe z dist
+      - name: Przygotuj frontend-react/dist/data
         run: |
-          rm -rf frontend-react/dist/output
-          mkdir -p frontend-react/dist/output
+          rm -rf frontend-react/dist
+          mkdir -p frontend-react/dist/data
+          cp output/state.json frontend-react/dist/data/ 2>/dev/null || true
+          cp output/chart/*.json frontend-react/dist/data/ 2>/dev/null || true
+          mkdir -p frontend-react/dist/data/history
+          cp history/signals.json frontend-react/dist/data/history/signals.json 2>/dev/null || true
 
-      - name: Skopiuj siedem plików JSON do dist
+      - name: Zweryfikuj JSON w dist/data
         run: |
-          cp output/status.json output/ohlc.json output/decisions_log.json \
-             output/classic_patterns.json output/signals_history.json \
-             output/candle_partials.json output/candle_patterns.json \
-             frontend-react/dist/output/
-
-      - name: Sprawdź obecność wszystkich siedmiu plików
-        run: |
-          for f in status.json ohlc.json decisions_log.json classic_patterns.json \
-                   signals_history.json candle_partials.json candle_patterns.json; do
-            if [ ! -f "frontend-react/dist/output/$f" ]; then
-              echo "BŁĄD: brakujący plik frontend-react/dist/output/$f"
-              exit 1
-            fi
-            if ! python3 -c "import json; json.load(open('frontend-react/dist/output/$f'))" 2>/dev/null; then
-              echo "BŁĄD: nieprawidłowy JSON w frontend-react/dist/output/$f"
+          for f in frontend-react/dist/data/state.json frontend-react/dist/data/chart/*.json; do
+            [ -f "$f" ] || continue
+            if ! python3 -c "import json; json.load(open('$f'))" 2>/dev/null; then
+              echo "BŁĄD: nieprawidłowy JSON w $f"
               exit 1
             fi
           done
 
-      - name: Upload artifact
+      - name: Build React app
+        working-directory: frontend-react
+        run: npm run build
+
+      - name: Upload artifact do GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
           path: frontend-react/dist

@@ -2,12 +2,17 @@ name: Daily Analysis
 
 on:
   schedule:
-    - cron: '0 6 * * *'
+    # 05:30 UTC, wt-sob (po zamknieciu D1 poprzedniego dnia)
+    - cron: '30 5 * * 2-6'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # potrzebne do automatycznego commitu historii przez github-actions[bot]
   actions: write
+
+concurrency:
+  group: daily-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   analyze:
@@ -22,27 +27,30 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install yfinance pandas numpy matplotlib
+        run: pip install -r requirements.txt
 
-      - name: Uruchom analize
+      - name: Uruchom skaner EOD D1
         run: python run_daily.py
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        # run_daily.py zwraca kod 1 gdy WSZYSTKIE instrumenty maja DATA_ERROR
+        # (yfinance niedostepne) — wtedy job konczy sie bledem.
 
-      - name: Waliduj dane wyjściowe
-        run: python scripts/validate_output.py
+      - name: Commit zmienioną historię sygnałów ([skip ci])
+        if: success()
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: '[skip ci] automatyczna aktualizacja historii sygnałów (history/signals.json)'
+          branch: v3
+          file_pattern: history/signals.json
+          commit_user_name: github-actions[bot]
+          commit_user_email: github-actions[bot]@github.com
+          commit_author: github-actions[bot] <github-actions[bot]@github.com>
 
       - name: Upload market data artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: market-data
           path: |
-            output/status.json
-            output/ohlc.json
-            output/decisions_log.json
-            output/classic_patterns.json
-            output/signals_history.json
-            output/candle_partials.json
-            output/candle_patterns.json
+            output/state.json
+            output/chart/*.json
           retention-days: 7

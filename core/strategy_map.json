@@ -1,11 +1,11 @@
 {
   "us500": {
     "strategy": "S3",
-    "holdout": "ODRZUCONA"
+    "holdout": null
   },
   "uk100": {
     "strategy": "S2",
-    "holdout": "ODRZUCONA"
+    "holdout": null
   },
   "eurusd": {
     "strategy": null,
@@ -17,6 +17,6 @@
   },
   "gold": {
     "strategy": "S3",
-    "holdout": "POTWIERDZONA"
+    "holdout": "KANDYDAT"
   }
 }

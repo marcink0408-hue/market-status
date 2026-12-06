@@ -99,6 +99,11 @@ def _format_signal_line(sig: dict | None) -> str:
     return f"{direction} {e}/{s}/{t}"
 
 
+def _fmt_col(value: float | None) -> str:
+    """Wartość kolumny tabeli: liczba sformatowana lub '-' brak danych."""
+    return f"{value:.4f}" if isinstance(value, (int, float)) else "-"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Skaner EOD D1 — dzienne generowanie danych")
     parser.add_argument("--symbol", type=str, default=None, help="Tylko jeden symbol (opcjonalnie)")
@@ -147,8 +152,8 @@ def main() -> int:
 
     # Tabela w konsoli: symbol | status | cena | reżim | setup/kierunek | entry | SL | TP | powód lub błąd
     print("\n=== SKANER EOD D1 — wynik ===")
-    print(f"{'symbol':<8} | {'status':<11} | {'cena':>8} | {'regim':<6} | {'setup/kierunek':<14} | {'entry':>8} | {'SL':>8} | {'TP':>8} | powod / blad")
-    print("-" * 110)
+    print(f"{'symbol':<8} | {'status':<11} | {'cena':>8} | {'regim':<6} | {'setup/kierunek':<14} | {'entry':>8} | {'SL':>8} | {'TP':>8} | {'ważny do':>10} | powod / blad")
+    print("-" * 120)
     all_data_error = True
     for instr in instruments:
         sym = instr["symbol"]
@@ -165,7 +170,11 @@ def main() -> int:
         li_status = lot_info.get("status")
         if li_status == "UNVERIFIED_NO_LOTS":
             reason = reason + " | loty: UNVERIFIED"
-        print(f"{sym:<8} | {status:<11} | {p:>8} | {regime:<6} | {sig_line:<14} | {p if signal else '-':>8} | {'-':>8} | {'-':>8} | {reason}")
+        e = _fmt_col(signal.get("entry")) if signal else "-"
+        s = _fmt_col(signal.get("stop")) if signal else "-"
+        t = _fmt_col(signal.get("target")) if signal else "-"
+        v = signal.get("valid_until", "")[:10] if signal else "-"
+        print(f"{sym:<8} | {status:<11} | {p:>8} | {regime:<6} | {sig_line:<14} | {e:>8} | {s:>8} | {t:>8} | {v:>10} | {reason}")
         if status != "DATA_ERROR":
             all_data_error = False
 

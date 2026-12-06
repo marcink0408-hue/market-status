@@ -62,6 +62,21 @@ def test_order_ticket_short_eurusd_5_decimals():
     assert ticket["tp_pips"] == 125.0
 
 
+def test_order_ticket_entry_bierze_sie_z_signalu_nie_od_ceny_rynkowej():
+    """order_ticket.entry/sl/tp musza byc rowne signal.entry/stop/target nawet gdy
+    instr price (cena rynkowa) jest rozny od entry sygnalu."""
+    sig = _signal(entry=5500.0, stop=5450.0, target=5625.0)
+    res = _res("us500", sig)
+    res["price"] = 5480.0  # cena rynkowa != entry sygnalu
+    ticket = _build_order_ticket(res, sig)
+    assert ticket is not None
+    assert ticket["entry"] == sig["entry"]
+    assert ticket["entry"] != res["price"]
+    assert ticket["sl"] == sig["stop"]
+    assert ticket["tp"] == sig["target"]
+    assert ticket["side"] == "BUY"
+
+
 def test_order_ticket_none_signal():
     assert _build_order_ticket(_res("us500"), None) is None
 

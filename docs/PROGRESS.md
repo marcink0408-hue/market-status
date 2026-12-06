@@ -5,13 +5,14 @@
 - **Gałąź:** v3 (zsynchronizowana z origin/v3)
 - **Ostatni commit:** Część C: workflows (daily cron 30 5 * * 2-6, auto-comit historii [skip ci], deploy na Pages z artefaktu output/)
 - **Co działa:**
-  - core/ + run_daily.py — **49/49 pytest passed** (incl. nowy tests/test_order_ticket.py z kontraktem order_ticket)
+  - core/ + run_daily.py — **50/50 pytest passed** (incl. tests/test_order_ticket.py z kontraktem order_ticket i testem entry z sygnalu)
   - run_daily.py dodaje `order_ticket` do state.json dla READY i wykresy output/chart/<XTB_SYMBOL>.json (300 świec + ema20/ema50/donchian, BEZ linii entry/SL/TP)
+  - run_daily.py tabela konsoli: entry/SL/TP z sygnału (signal.entry/stop/target, "-" dla WATCH/NO_SETUP) + kolumna "ważny do" (valid_until)
   - docs/CONTRACT.md — kontrakt state.json / wykresów / historii
   - frontend-react/ (React + Vite + Tailwind): **npm run build OK** (index-CNbrJDZQ.js 332 kB, gzip 106 kB), **17/17 testów JS** (loty, formatowanie, tryb demo/localStorage)
   - Tryb demo: public/demo/state.json + public/demo/chart/US500.json (+ historia), uruchamia się przy `?demo=1` (także w produzione), baner "TRYB DEMO - dane przykładowe"
-- **Co w toku:** kroki użytkownika z listy (ekran powitalny, tabela run_daily, ważność sygnału, ostrzeżenia w panelu zlecenia); dokumentacja końcowa (README.md).
-- **NASTĘPNY KROK:** tabela entry/SL/TP + valid_until w run_daily.py oraz ważność sygnału (dni handlowe) w core/.
+- **Co w toku:** ważność sygnału (dni handlowe) w core/, ostrzeżenia w panelu zlecenia; dokumentacja końcowa (README.md).
+- **NASTĘPNY KROK:** valid_until = 3. kolejny dzień handlowy (setups.py), wygasanie PENDING po VALID_BARS świecach (state.py), testy dat i EXPIRED.
 
 ## Dziennik
 
@@ -19,7 +20,8 @@
 - 2026-12-06: Sesja bieżąca — naprawa pandas 3.x (fillna), spec XTB + risk/loty, historia w history/, run_daily v2, testy data_loader/risk/setups/risk, diag_setups, docs.
 
 - 2026-12-06: Część A (kontrakt order_ticket w state.json, wykresy bez linii wejścia/SL/TP, tests/test_order_ticket.py, docs/CONTRACT.md), Część B (frontend: demo dane public/demo/, useMarketData z ?demo=1, OrderTicket wzór xStation z kalkulatorem lotów w przeglądarce, PriceChart lightweight-charts, zakładka Historia, 17 testów JS, npm run build = 332 kB JS; usunięto komponenty i testy starego silnika), Część C (workflows: daily cron 30 5 * * 2-6, auto-comit historii przez github-actions[bot] z [skip ci], deploy GitHub Pages z artefaktu output/). Wszystko wypchnięte na v3.
-- 2026-12-06: KROK 1 użytkownika — ekran powitalny: pominięcie WelcomeScreen przy nieozłożonym sygnale READY (w tym ?demo=1, od razu główny widok + baner OKAZJA + modal z panelem zlecenia), WelcomeScreen z linią podsumowania ("Dane z <data>. Brak okazji dziś" / "Obserwowane: ..."), przejście do aplikacji jednym kliknięciem; nowe testy JS (hasReadyUnsubmitted, welcomeSummary, pendingInstrument) — 24/24 testów JS. Wszystko skommitowane i wypchnięte na v3.
+- 2026-12-06: KROK 1 użytkownika — ekran powitalny: pominięcie WelcomeScreen przy nieozłożonym sygnale READY (w tym ?demo=1, od razu główny widok + baner OKAZJA + modal z panelem zlecenia), WelcomeScreen z linią podsumowania ("Dane z <data>. Brak occasji dziś" / "Obserwowane: ..."), przejście do aplikacji jednym kliknięciem; nowe testy JS (hasReadyUnsubmitted, welcomeSummary, pendingInstrument) — 24/24 testów JS. Wszystko skommitowane i wypchnięte na v3.
+- 2026-12-06: KROK 2 użytkownika — run_daily.py: kolumny entry/SL/TP z sygnału (signal.entry/stop/target, "-" dla WATCH/NO_SETUP), nowa kolumna "ważny do" (valid_until); order_ticket bierze ceny z sygnału (nie z ceny rynkowej) — nowy test test_order_ticket_entry_bierze_sie_z_signalu_nie_od_ceny_rynkowej. 50/50 pytest passed. Wszystko skommitowane i wypchnięte na v3.
 
 ## Decyzje projektu (stałe, niezmienne bez zgody użytkownika)
 

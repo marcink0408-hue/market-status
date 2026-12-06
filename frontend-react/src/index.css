@@ -224,6 +224,8 @@
 .fine {
   font-size: 0.7rem; color: #b8b2b2; line-height: 1.5; margin-top: 6px;
 }
+.ticket-warnings { margin-top: 8px; padding-top: 8px; border-top: 1px solid #472321; }
+.ticket-warning { font-size: 0.68rem; color: #b8b2b2; line-height: 1.45; margin: 4px 0; }
 .hint, .hint-warning { font-size: 0.72rem; margin: 4px 0 0 0; }
 .hint-warning { color: #ffd474; }
 .btn-enter {

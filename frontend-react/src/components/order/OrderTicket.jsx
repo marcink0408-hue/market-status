@@ -37,6 +37,10 @@ export default function OrderTicket({
   const symbolKey = String(instrument.symbol).toLowerCase();
   const decimals = DECIMALS[symbolKey] != null ? DECIMALS[symbolKey] : 2;
   const sideLabel = ticket.side === 'BUY' ? 'Kupno (BUY)' : 'Sprzedaż (SELL)';
+  const signalBarDate = instrument.signal?.signal_bar_date;
+  const sessionLabel = signalBarDate
+    ? String(signalBarDate).slice(0, 10).split('-').reverse().join('.')
+    : '—';
 
   const slDistance = ticket.sl_distance;
   const tpDistance = ticket.tp_distance;
@@ -201,6 +205,19 @@ export default function OrderTicket({
         </span>
         <span>RR: <b>{rr != null ? rr.toFixed(2) : '—'}</b></span>
       </div>
+
+      {signalBarDate && (
+        <div className="ticket-warnings">
+          <p className="ticket-warning">
+            Przed złożeniem porównaj cenę wejścia z aktualnym kwotowaniem w xStation. Jeśli rynek jest
+            już poniżej wejścia (Sell Stop) lub powyżej (Buy Stop), zlecenie wykona się od razu lub
+            zostanie odrzucone.
+          </p>
+          <p className="ticket-warning">
+            Poziomy wyliczono z danych Yahoo (orientacyjnych) z zamknięcia sesji {sessionLabel}.
+          </p>
+        </div>
+      )}
 
       <p className="fine">
         Wpisz powyższe wartości w xStation. PIPS i PLN to wartości kontrolne — xStation pokaże je po

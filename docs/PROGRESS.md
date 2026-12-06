@@ -9,10 +9,10 @@
   - run_daily.py dodaje `order_ticket` do state.json dla READY i wykresy output/chart/<XTB_SYMBOL>.json (300 świec + ema20/ema50/donchian, BEZ linii entry/SL/TP)
   - run_daily.py tabela konsoli: entry/SL/TP z sygnału (signal.entry/stop/target, "-" dla WATCH/NO_SETUP) + kolumna "ważny do" (valid_until)
   - docs/CONTRACT.md — kontrakt state.json / wykresów / historii
-  - frontend-react/ (React + Vite + Tailwind): **npm run build OK** (index-CNbrJDZQ.js 332 kB, gzip 106 kB), **17/17 testów JS** (loty, formatowanie, tryb demo/localStorage)
+  - frontend-react/ (React + Vite + Tailwind): **npm run build OK** (index-CNbrJDZQ.js 332 kB, gzip 106 kB), **24/24 testów JS** (loty, formatowanie, tryb demo/localStorage, powitanie hasReadyUnsubmitted/welcomeSummary)
   - Tryb demo: public/demo/state.json + public/demo/chart/US500.json (+ historia), uruchamia się przy `?demo=1` (także w produzione), baner "TRYB DEMO - dane przykładowe"
-- **Co w toku:** ostrzeżenia w panelu zlecenia (OrderTicket); dokumentacja końcowa (README.md).
-- **NASTĘPNY KROK:** dwa ostrzeżenia w OrderTicket (mała czcionka), npm test + npm run build, finalne testy i PROGRESS.md.
+- **Co w toku:** dokumentacja końcowa (README.md).
+- **NASTĘPNY KROK:** npm test + npm run build (frontend), finalny pytest, PROGRESS.md (stan + wyniki + hashe).
 
 ## Dziennik
 
@@ -23,6 +23,7 @@
 - 2026-12-06: KROK 1 użytkownika — ekran powitalny: pominięcie WelcomeScreen przy nieozłożonym sygnale READY (w tym ?demo=1, od razu główny widok + baner OKAZJA + modal z panelem zlecenia), WelcomeScreen z linią podsumowania ("Dane z <data>. Brak occasji dziś" / "Obserwowane: ..."), przejście do aplikacji jednym kliknięciem; nowe testy JS (hasReadyUnsubmitted, welcomeSummary, pendingInstrument) — 24/24 testów JS. Wszystko skommitowane i wypchnięte na v3.
 - 2026-12-06: KROK 2 użytkownika — run_daily.py: kolumny entry/SL/TP z sygnału (signal.entry/stop/target, "-" dla WATCH/NO_SETUP), nowa kolumna "ważny do" (valid_until); order_ticket bierze ceny z sygnału (nie z ceny rynkowej) — nowy test test_order_ticket_entry_bierze_sie_z_signalu_nie_od_ceny_rynkowej. 50/50 pytest passed. Wszystko skommitowane i wypchnięte na v3.
 - 2026-12-06: KROK 3 użytkownika — ważność sygnału: core/setups.py _add_trading_days (valid_until = 3. kolejny dzień handlowy, np. pt 2026-12-04 → śr 2026-12-09, wt 2026-12-01 → pt 2026-12-04); core/state.py wygasanie PENDING->EXPIRED po VALID_BARS świecach D1 liczone po świecach (df_by_symbol); run_daily.py przekazuje dataframes do update_history. Nowe testy: test_valid_until_* (test_setups.py), test_history_wygasniecie_pending_po_valid_bars_swiec (test_state.py). 53/53 pytest passed. Wszystko skommitowane i wypchnięte na v3.
+- 2026-12-06: KROK 4 użytkownika — OrderTicket: dwa ostrzeżenia małą czcionką pod danymi (a) porównaj cenę wejścia z aktualnym kwotowaniem w xStation (Sell Stop poniżej wejścia / Buy Stop powyżej -> wykonanie natychmiastowe lub odrzucenie), (b) poziomy z danych Yahoo (orientacyjne) z zamknięcia sesji <signal_bar_date>. Styl CSS .ticket-warnings/.ticket-warning. 24/24 testów JS. Wszystko skommitowane i wypchnięte na v3.
 
 ## Decyzje projektu (stałe, niezmienne bez zgody użytkownika)
 

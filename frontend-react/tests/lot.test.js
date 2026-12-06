@@ -1,5 +1,4 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { test, expect } from 'vitest';
 import {
   lotsForRisk,
   riskAtMinLot,
@@ -15,8 +14,8 @@ test('lotsForRisk: EURUSD ryzyko 100 PLN, SL 0.0050, USDPLN 4.0 -> 0.05 lota', (
     minLot: 0.01,
     lotStep: 0.01,
   });
-  assert.equal(r.lots, 0.05);
-  assert.equal(r.reason, 'OK');
+  expect(r.lots).toBe(0.05);
+  expect(r.reason).toBe('OK');
 });
 
 test('lotsForRisk: US500 ryzyko 100 PLN, SL 100 pkt, USDPLN 4.1387 -> 0 lotow (ponizej min_lot)', () => {
@@ -28,8 +27,8 @@ test('lotsForRisk: US500 ryzyko 100 PLN, SL 100 pkt, USDPLN 4.1387 -> 0 lotow (p
     minLot: 0.005,
     lotStep: 0.005,
   });
-  assert.equal(r.lots, 0);
-  assert.equal(r.reason, 'PONIZEJ_MIN_LOT');
+  expect(r.lots).toBe(0);
+  expect(r.reason).toBe('PONIZEJ_MIN_LOT');
 });
 
 test('lotsForRisk: value_per_point null -> UNVERIFIED_NO_LOTS', () => {
@@ -41,8 +40,8 @@ test('lotsForRisk: value_per_point null -> UNVERIFIED_NO_LOTS', () => {
     minLot: 0.001,
     lotStep: 0.001,
   });
-  assert.equal(r.lots, 0);
-  assert.equal(r.reason, 'UNVERIFIED_NO_LOTS');
+  expect(r.lots).toBe(0);
+  expect(r.reason).toBe('UNVERIFIED_NO_LOTS');
 });
 
 test('lotsForRisk: brak kursu FX -> BRAK_KURSU_FX', () => {
@@ -54,8 +53,8 @@ test('lotsForRisk: brak kursu FX -> BRAK_KURSU_FX', () => {
     minLot: 0.01,
     lotStep: 0.01,
   });
-  assert.equal(r.lots, 0);
-  assert.equal(r.reason, 'BRAK_KURSU_FX');
+  expect(r.lots).toBe(0);
+  expect(r.reason).toBe('BRAK_KURSU_FX');
 });
 
 test('riskAtMinLot: US500 przy min locie ~103.47 PLN', () => {
@@ -65,10 +64,10 @@ test('riskAtMinLot: US500 przy min locie ~103.47 PLN', () => {
     valuePerPoint: 50,
     fxToAccount: 4.1387,
   });
-  assert.ok(Math.abs(r - 103.4675) < 0.01, `oczekiwano ~103.47, dostano ${r}`);
+  expect(Math.abs(r - 103.4675) < 0.01).toBe(true, `oczekiwano ~103.47, dostano ${r}`);
 });
 
 test('riskPctAtMinLot: 103.47 PLN z 10 000 PLN to ~1.03%', () => {
   const p = riskPctAtMinLot({ riskPln: 103.47, capital: 10000 });
-  assert.ok(Math.abs(p - 1.0347) < 0.01, `oczekiwano ~1.03, dostano ${p}`);
+  expect(Math.abs(p - 1.0347) < 0.01).toBe(true, `oczekiwano ~1.03, dostano ${p}`);
 });

@@ -1,5 +1,4 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { test, expect } from 'vitest';
 import {
   formatPrice,
   formatPLN,
@@ -10,34 +9,34 @@ import {
 } from '../src/utils/format.js';
 
 test('formatPrice zaokrągla do podanej liczby miejsc (pl-PL)', () => {
-  assert.equal(formatPrice(5490.123456, 2), '5490,12');
-  assert.equal(formatPrice(1.08523, 5), '1,08523');
-  assert.equal(formatPrice(5490, 2), '5490,00');
-  assert.equal(formatPrice(null), '—');
-  assert.equal(formatPrice(NaN), '—');
+  expect(formatPrice(5490.123456, 2)).toBe('5490,12');
+  expect(formatPrice(1.08523, 5)).toBe('1,08523');
+  expect(formatPrice(5490, 2)).toBe('5490,00');
+  expect(formatPrice(null)).toBe('—');
+  expect(formatPrice(NaN)).toBe('—');
 });
 
 test('formatPLN formatuje walutę', () => {
-  assert.ok(formatPLN(103.4675).includes('103,47'));
-  assert.ok(formatPLN(0).includes('0,00'));
-  assert.equal(formatPLN(null), '—');
+  expect(formatPLN(103.4675)).toContain('103,47');
+  expect(formatPLN(0)).toContain('0,00');
+  expect(formatPLN(null)).toBe('—');
 });
 
 test('formatPct dodaje znak %', () => {
-  assert.equal(formatPct(1.0347, 2), '1,03 %');
-  assert.equal(formatPct(null), '—');
+  expect(formatPct(1.0347, 2)).toBe('1,03 %');
+  expect(formatPct(null)).toBe('—');
 });
 
 test('formatLots 3 miejsca dziesiętne', () => {
-  assert.equal(formatLots(0.05), '0,050');
-  assert.equal(formatLots(0), '0,000');
-  assert.equal(formatLots(null), '—');
+  expect(formatLots(0.05)).toBe('0,050');
+  expect(formatLots(0)).toBe('0,000');
+  expect(formatLots(null)).toBe('—');
 });
 
 test('roundDecimals', () => {
-  assert.equal(roundDecimals(49.47, 2), 49.47);
-  assert.equal(roundDecimals(1.0049, 2), 1.0);
-  assert.equal(roundDecimals(null, 2), null);
+  expect(roundDecimals(49.47, 2)).toBe(49.47);
+  expect(roundDecimals(1.0049, 2)).toBe(1.0);
+  expect(roundDecimals(null, 2)).toBe(null);
 });
 
 test('isRecentBar: ostatnia sprzedaj 4 dni to false, starsza to true', () => {
@@ -47,7 +46,7 @@ test('isRecentBar: ostatnia sprzedaj 4 dni to false, starsza to true', () => {
   fourDaysAgo.setUTCDate(today.getUTCDate() - 4);
   const fiveDaysAgo = new Date(today);
   fiveDaysAgo.setUTCDate(today.getUTCDate() - 5);
-  assert.equal(isRecentBar(fourDaysAgo.toISOString()), false);
-  assert.equal(isRecentBar(fiveDaysAgo.toISOString()), true);
-  assert.equal(isRecentBar(''), false);
+  expect(isRecentBar(fourDaysAgo.toISOString())).toBe(false);
+  expect(isRecentBar(fiveDaysAgo.toISOString())).toBe(true);
+  expect(isRecentBar('')).toBe(false);
 });

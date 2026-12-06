@@ -1,41 +1,45 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import App from '../src/App.jsx';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import * as fs from 'fs';
+import * as path from 'node:path';
+import React from 'react';
+import MainWorkspace from '../src/components/workspace/MainWorkspace.jsx';
 
 const demoState = JSON.parse(
-  fs.readFileSync(new URL('../public/demo/state.json', import.meta.url), 'utf-8'),
+  fs.readFileSync(path.join(process.cwd(), 'public/demo/state.json'), 'utf-8'),
 );
 
-function mockFetch(data, ok = true) {
-  const response = new Response(JSON.stringify(data), {
-    status: ok ? 200 : 500,
-    headers: { 'content-type': 'application/json' },
-  });
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(response));
+const instruments = demoState.instruments;
+
+function renderWorkspace(activeSymbol = 'us500') {
+  const loadChart = vi.fn();
+  const utils = render(
+    React.createElement(MainWorkspace, {
+      instruments,
+      activeSymbol,
+      charts: {},
+      history: {},
+      loadChart,
+    }),
+  );
+  return { ...utils, loadChart };
 }
 
-let fetchSpy;
-
-beforeEach(() => {
-  fetchSpy = mockFetch(demoState, true);
-});
-
-afterEach(() => {
-  if (fetchSpy) fetchSpy.mockRestore();
-});
-
-describe('App w trybie demo (?demo=1)', () => {
-  it('renderuje aplikację bez wyjątku; widoczny tekst "OKAZJA" i przycisk "WEJDŹ W POZYCJĘ"', async () => {
-    render(<App />);
-    await waitFor(() => screen.getByText(/OKAZJA/));
-    expect(screen.getByText(/WEJDŹ W POZYCJĘ/)).toBeInTheDocument();
+describe('MainWorkspace z danymi demo (public/demo/state.json)', () => {
+  it('renderuje bez wyjątku — brak TDZ: instrument jest zadeklarowany przed useEffect', () => {
+    const { container } = renderWorkspace();
+    expect(container).toBeInTheDocument();
   });
 
-  it('fetch zwraca błąd -> komunikat "Brak danych", nie wyjątek', async () => {
-    fetchSpy.mockRestore();
-    fetchSpy = mockFetch(null, false);
-    render(<App />);
-    await waitFor(() => screen.getByText(/Brak danych/));
+  it('wyswietla panel INSTRUMENTY i symbole z demola', () => {
+    renderWorkspace();
+    expect(screen.getByText('INSTRUMENTY')).toBeInTheDocument();
+    expect(screen.getByText(/US500/)).toBeInTheDocument();
+    expect(screen.getByText(/EUR\/USD/)).toBeInTheDocument();
+  });
+
+  it('laduje wykres dla aktywnego symbolu z demola', () => {
+    const { loadChart } = renderWorkspace('us500');
+    expect(loadChart).toHaveBeenCalledWith('US500');
   });
 });

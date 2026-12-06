@@ -4,8 +4,8 @@
 
 - **Gałąź:** v3 (zsynchronizowana z origin/v3).
 - **1/4 — błąd TDZ w MainWorkspace.jsx:** naprawiono `frontend-react/src/components/workspace/MainWorkspace.jsx` (commit 4c6696c, wypchnięte na v3) — `const instrument` przeniesione przed `useEffect`; zmienna była używana w depsach i ciele `useEffect` przed deklaracją (ReferenceError przy każdym renderze). Kolejność hooków zachowana (useState, useState, useEffect). Przeszukano pozostałe komponenty i hooki — brak analogicznego wzorca.
-- **npm test:** w toku.
-- **Build:** w toku.
+- **2/4 — testy JS:** tests/app.test.js renderuje MainWorkspace z danymi demo (public/demo/state.json) i pada na bugowym kodzie (TDZ: "Cannot access 'instrument' before initialization"); po naprawie npm test: 5/5 plików, 27/27 testów passed. Pozostałe testy (demo/welcome/lot/format) przekonwertowane z node:test na vitest.
+- **Build:** npm run build OK (54 moduły, dist/, 2.58 s).
 
 ## Dziennik
 

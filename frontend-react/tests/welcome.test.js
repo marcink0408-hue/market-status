@@ -1,5 +1,4 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { test, expect } from 'vitest';
 import {
   hasReadyUnsubmitted,
   pendingInstrument,
@@ -13,16 +12,16 @@ test('hasReadyUnsubmitted: nieozłożony sygnał READY -> pomijamy powitanie', (
     { symbol: 'us500', status: 'READY', signal: { signal_bar_date: '2026-12-04T00:00:00' } },
     { symbol: 'eurusd', status: 'NO_SETUP' },
   ];
-  assert.equal(hasReadyUnsubmitted(instruments, emptySubmitted), true);
+  expect(hasReadyUnsubmitted(instruments, emptySubmitted)).toBe(true);
 });
 
 test('hasReadyUnsubmitted: sygnał już złożony -> nie pomijamy powitania', () => {
   const instruments = [
     { symbol: 'us500', status: 'READY', signal: { signal_bar_date: '2026-12-04T00:00:00' } },
   ];
-  assert.equal(hasReadyUnsubmitted(instruments, { 'us500+2026-12-04T00:00:00': true }), false);
-  assert.equal(hasReadyUnsubmitted([{ symbol: 'eurusd', status: 'NO_SETUP' }], emptySubmitted), false);
-  assert.equal(hasReadyUnsubmitted([], emptySubmitted), false);
+  expect(hasReadyUnsubmitted(instruments, { 'us500+2026-12-04T00:00:00': true })).toBe(false);
+  expect(hasReadyUnsubmitted([{ symbol: 'eurusd', status: 'NO_SETUP' }], emptySubmitted)).toBe(false);
+  expect(hasReadyUnsubmitted([], emptySubmitted)).toBe(false);
 });
 
 test('pendingInstrument zwraca pierwszy nieozłożony sygnał READY', () => {
@@ -31,15 +30,14 @@ test('pendingInstrument zwraca pierwszy nieozłożony sygnał READY', () => {
     { symbol: 'us500', status: 'READY', signal: { signal_bar_date: '2026-12-04T00:00:00' } },
   ];
   const pi = pendingInstrument(instruments, emptySubmitted);
-  assert.equal(pi.symbol, 'us500');
-  assert.equal(pendingInstrument(instruments, { 'us500+2026-12-04T00:00:00': true }), undefined);
+  expect(pi.symbol).toBe('us500');
+  expect(pendingInstrument(instruments, { 'us500+2026-12-04T00:00:00': true })).toBeUndefined();
 });
 
 test('welcomeSummary: brak okazji z datą', () => {
-  assert.equal(
+  expect(
     welcomeSummary([{ symbol: 'eurusd', status: 'NO_SETUP' }], '2026-12-04'),
-    'Dane z 2026-12-04. Brak okazji dziś',
-  );
+  ).toBe('Dane z 2026-12-04. Brak okazji dziś');
 });
 
 test('welcomeSummary: obserwowane instrumenty WATCH', () => {
@@ -47,19 +45,17 @@ test('welcomeSummary: obserwowane instrumenty WATCH', () => {
     { symbol: 'uk100', status: 'WATCH' },
     { symbol: 'eurusd', status: 'NO_SETUP' },
   ];
-  assert.equal(
+  expect(
     welcomeSummary(instruments, '2026-12-04'),
-    'Dane z 2026-12-04. Obserwowane: UK100',
-  );
+  ).toBe('Dane z 2026-12-04. Obserwowane: UK100');
 });
 
 test('welcomeSummary: bez daty i bez okazji', () => {
-  assert.equal(welcomeSummary([{ symbol: 'gold', status: 'NO_SETUP' }], null), 'Brak okazji dziś');
+  expect(welcomeSummary([{ symbol: 'gold', status: 'NO_SETUP' }], null)).toBe('Brak okazji dziś');
 });
 
 test('welcomeSummary zwraca null gdy jest gotowy sygnał READY', () => {
-  assert.equal(
+  expect(
     welcomeSummary([{ symbol: 'us500', status: 'READY', signal: { signal_bar_date: 'x' } }], '2026-12-04'),
-    null,
-  );
+  ).toBe(null);
 });

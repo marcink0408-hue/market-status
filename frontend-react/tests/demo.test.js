@@ -1,5 +1,4 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { test, expect } from 'vitest';
 import { isDemo } from '../src/hooks/useMarketData.js';
 import { isDemoUrl, shouldPersistToLocalStorage } from '../src/utils/demo.js';
 
@@ -17,26 +16,26 @@ function withLocation(search, fn) {
 }
 
 test('isDemo wykrywa ?demo=1', () => {
-  assert.equal(withLocation('?demo=1', () => isDemo()), true);
+  expect(withLocation('?demo=1', () => isDemo())).toBe(true);
 });
 
 test('isDemo jest false bez parametru demo', () => {
-  assert.equal(withLocation('', () => isDemo()), false);
-  assert.equal(withLocation('?a=1', () => isDemo()), false);
+  expect(withLocation('', () => isDemo())).toBe(false);
+  expect(withLocation('?a=1', () => isDemo())).toBe(false);
 });
 
 test('isDemoUrl rozpoznaje demo=1 w różnych pozycjach', () => {
-  assert.equal(isDemoUrl('?demo=1'), true);
-  assert.equal(isDemoUrl('?a=1&demo=1'), true);
-  assert.equal(isDemoUrl('?demo=1&b=2'), true);
-  assert.equal(isDemoUrl('?demo=0'), false);
-  assert.equal(isDemoUrl(''), false);
-  assert.equal(isDemoUrl(null), false);
+  expect(isDemoUrl('?demo=1')).toBe(true);
+  expect(isDemoUrl('?a=1&demo=1')).toBe(true);
+  expect(isDemoUrl('?demo=1&b=2')).toBe(true);
+  expect(isDemoUrl('?demo=0')).toBe(false);
+  expect(isDemoUrl('')).toBe(false);
+  expect(isDemoUrl(null)).toBe(false);
 });
 
 test('shouldPersistToLocalStorage: demo -> false, normal -> true', () => {
-  assert.equal(shouldPersistToLocalStorage(true), false);
-  assert.equal(shouldPersistToLocalStorage(false), true);
+  expect(shouldPersistToLocalStorage(true)).toBe(false);
+  expect(shouldPersistToLocalStorage(false)).toBe(true);
 });
 
 test('tryb demo nie zapisuje sygnałów w localStorage', () => {
@@ -54,7 +53,7 @@ test('tryb demo nie zapisuje sygnałów w localStorage', () => {
   try {
     const demo = true;
     if (!demo) win.localStorage.setItem('ms_submitted_US500+2026-12-06', '1');
-    assert.equal(writes.length, 0, 'w trybie demo nic nie trafia do localStorage');
+    expect(writes.length).toBe(0);
   } finally {
     Object.defineProperty(win, 'localStorage', { value: origLs, configurable: true });
   }

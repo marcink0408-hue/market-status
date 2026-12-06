@@ -27,6 +27,7 @@ export default function App() {
     dataAgeWarning,
     lastBarDate,
     refresh,
+    loadChart,
   } = useMarketData();
 
   const [welcome, setWelcome] = useState(true);
@@ -117,6 +118,37 @@ export default function App() {
     }
   }, [pendingInstrument]);
 
+  // Błąd pobrania danych: komunikat "Brak danych" z przyciskiem "Spróbuj ponownie".
+  if (status === 'error') {
+    return (
+      <div className="app-shell min-h-screen text-text flex items-center justify-center p-6">
+        <div className="text-center">
+          <h2 className="text-lg font-bold mb-2 text-red-400">Brak danych</h2>
+          <p className="mb-4">{error || 'Nie udało się wczytać danych rynku.'}</p>
+          <button
+            type="button"
+            onClick={refresh}
+            className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded"
+          >
+            Spróbuj ponownie
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Ładowanie: ekran ładowania.
+  if (status === 'loading') {
+    return (
+      <div className="app-shell min-h-screen text-text flex items-center justify-center p-6">
+        <div className="text-center">
+          <h2 className="text-lg font-bold">Ładowanie danych...</h2>
+        </div>
+      </div>
+    );
+  }
+
+  // Dane załadowane: decyzja o powitaniu.
   if (welcome && !pendingInstrument) {
     return <WelcomeScreen onEnter={() => setWelcome(false)} summary={welcomeLine} />;
   }
@@ -156,7 +188,7 @@ export default function App() {
       {pendingInstrument && !isSubmitted(pendingInstrument) && (
         <OkazjaBanner instrument={pendingInstrument} onEnter={() => setModalOpen(true)} />
       )}
-      {modalOpen && pendingInstrument && (
+      {modalOpen && pendingInstrument && pendingInstrument.order_ticket && (
         <OrderModal
           instrument={pendingInstrument}
           capital={capital}

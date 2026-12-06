@@ -2,8 +2,8 @@
 
 ## Stan na teraz
 
-- **Gałąź:** v3 (zsynchronizowana z origin/v3; wszystkie 5 punktów użytkownika zrobione, skommitowane i wypchnięte)
-- **Ostatni commit:** a47bddc KROK 4 użytkownika — ostrzeżenia OrderTicket; przed nim 61446b4 (KROK 3 ważność sygnału), 17b9f42 (KROK 2 tabela), 7987585 (KROK 1 ekran powitalny)
+- **Gałąź:** v3 (zsynchronizowana z origin/v3 po commitcie 13f8395; zmiany frontendowe z tej sesji nie zostały jeszcze wypchnięte — patrz niżej)
+- **Ostatni commit:** 13f8395 (sesja bieżąca — backtest: naprawa .index.iloc, signal_date/entry_date w transakcjach, sekcja Założenia i ograniczenia, tests/test_backtest.py) — wypchnięte na v3
 - **Co działa:**
   - core/ + run_daily.py — **53/53 pytest passed** (order_ticket bierze entry/sl/tp z sygnału; valid_until = 3. kolejny dzień handlowy pt 2026-12-04 → śr 2026-12-09, wt 2026-12-01 → pt 2026-12-04; wygasanie PENDING→EXPIRED po VALID_BARS świecach)
   - run_daily.py dodaje `order_ticket` do state.json dla READY i wykresy output/chart/<XTB_SYMBOL>.json (300 świec + ema20/ema50/donchian, BEZ linii entry/SL/TP)
@@ -11,8 +11,8 @@
   - docs/CONTRACT.md — kontrakt state.json / wykresów / historii
   - frontend-react/ (React + Vite + Tailwind): **npm run build OK** (index-B-Popahe.js 333 kB, gzip 106 kB), **24/24 testów JS** (loty, formatowanie, tryb demo/localStorage, powitanie hasReadyUnsubmitted/welcomeSummary)
   - Tryb demo: public/demo/state.json + public/demo/chart/US500.json (+ historia), uruchamia się przy `?demo=1` (także w produzione), baner "TRYB DEMO - dane przykładowe"
-- **Co w toku:** — (brak; zadanie zakończone)
-- **NASTĘPNY KROK:** — (brak)
+- **Co w toku:** testy JS (vitest + @testing-library/react + jsdom dodane do devDependencies, tests/app.test.js) — nie uruchomione (brak sieci do `npm install`), gotowe w repo
+- **NASTĘPNY KROK:** `npm ci` w frontend-react (po przywróceniu sieci), uruchomienie `npm run test` (vitest), weryfikacja `?demo=1`, commit i push frontend na v3
 
 ## Dziennik
 
@@ -37,5 +37,7 @@
 - **Reguła handlowa jest hipotezą do sprawdzenia:** core/backtest.py daje jednorazowy raport; wynik nie jest gwarancją skuteczności.
 - **Historia:** tagi archiwalne archive-main-2026-12-05, archive-lite-2026-12-05, archive-v2-2026-12-06 (stary silnik, ZigZag, replay v2).
 - **Lekcje:** nie pętlić się w Cline (bez Start-Sleep, bez ponawiania polecenia po błędzie, limit 120 s na polecenie); kryteria jakości danych nie mogą odrzucać instrumentów za święta giełdowe ani drobne artefakty OHLC (naprawiamy, nie odrzucamy).
+- **Historia/signals.json:** po lokalnym run_daily.py: commit history/signals.json albo git restore history/signals.json przed pull/merge, żeby nie kolidować z commitami crona.
 
 - 2026-12-06: Sesja bieżąca — naprawa 18 błędów pytest (1a-1e, 2, 3, 4, 5): df.index[i] zamiast .iloc[i], import WATCH_*_ATR, _clean_ohlc wybiera poziom MultiIndex z OHLC, fix RangeIndex-vs-DatetimeIndex w fixture'ach (_ohlc_frame, _uptrend_df), wyciszenie ostrzeżeń yfinance w run_daily.py/backtest.py, _simulate zwraca trades, lot_info z nowymi polami *_verified/pip_size, spec per zrzutów xStation 2026-12-06 (US500 lot_step zweryfikowany, GOLD value_per_point=100), nowy test_smoke.py, test_risk.py US500 poniżej min_lot. 44/44 pytest passed. Gotowe do commit i push na v3.
+- 2026-12-06: Sesja bieżąca (kontynuacja) — backtest: naprawa 4x .index.iloc w core/backtest.py (linii 52, 96, 102, 184 → .index[i]); transakcje mają signal_date, signal_entry, entry_date; sekcja "Założenia i ograniczenia" w docs/BACKTEST.md; tests/test_backtest.py (end-to-end na 5 instrumentach z monkeypatchowanymi danymi + warunki brzegowe symulacji: gap fill po open, SL przed TP, brak lookahead). 55/55 pytest passed. Frontend: ErrorBoundary (main.jsx), App.jsx obsługa error/loading ("Brak danych" + "Spróbuj ponownie"), modal OrderTicket tylko przy kompletnych danych (state + order_ticket), BASE_URL dla fetch w useMarketData.js, tests/app.test.js, package.json (vitest + testing-library + jsdom, skrypt test), npm run build OK. Testy JS nie uruchomione (brak sieci do npm install).

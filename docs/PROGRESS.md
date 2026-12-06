@@ -3,15 +3,27 @@
 ## Stan na teraz
 
 - **Gałąź:** v3
-- **Ostatni commit:** KROK 3: dokumentacja i push (docs/README.md, docs/SPEC.md, docs/PROGRESS.md, .clinerules)
-- **Co działa:** core/ (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest), run_daily.py, tests/ (14/15 testów przechodzi), docs/README.md, docs/SPEC.md
-- **Co w toku:** push na v3, weryfikacja końcowa
-- **NASTĘPNY KROK:** git add -A, git commit, git push na v3; użytkownik uruchamia `pip install -r requirements.txt` i `python run_daily.py` sam (brak sieci w tym etapie)
+- **Ostatni commit:** KROK 3+4: dokumentacja i pamięć projektu
+- **Co działa:** core/ (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest), run_daily.py, tests/
+- **Co w toku:** KROK 5 (spec kontraktow XTB, ryzyko/loty), KROK 6 (historia sygnałów w history/), testy, push na v3
+- **Naprawione w tej sesji:**
+  - core/data_loader.py: fillna(method="ffill") -> .ffill().bfill() (pandas 3.x); fetch_d1 na yf.download (testowalne monkeypatch); wyciszenie FutureWarning yfinance/pandas
+  - core/config.py: spec instrumentow z value_per_point, quote_ccy, min_lot, lot_step, verified, source, note (GOLD value_per_point=None)
+  - core/risk.py: lot_info (contract_size_text, value_per_point, quote_ccy, min_lot, lot_step, verified, source, note, fx_to_account, status); fx_rate_to_account; lots_for_risk() z zaokragleniem W DOL do kroku
+  - core/state.py: historia sygnałów w history/signals.json (nieignorowane, przechodzi między komputerami)
+  - core/pipeline.py: pipeline zwraca tez dataframes z wskaznikami (run_daily nie pobiera drugi raz)
+  - run_daily.py: jedno pobranie na instrument, błędy per instrument nie przerywaja reszty, kod wyjścia !=0 tylko gdy WSZYSTKIE DATA_ERROR, tabela w konsoli, zapis JSON atomowy utf-8/ensure_ascii=False, wyciszenie ostrzeżeń
+  - tests/test_data_loader.py: _clean_ohlc (MultiIndex, naruszenia high/low, duplikaty, NaN, swieczka dzisiaj, high==low) + fetch_d1 monkeypatch (normal/MultiIndex/pusta)
+  - tests/test_risk.py: lots_for_risk (przyklad EURUSD 100 PLN -> 0.05 lota, zaokraglenie w dol, UNVERIFIED_NO_LOTS, brak kursu, ryzyko zero)
+  - tests/test_setups.py: przepisane na jawne tablice OHLC (~260 swiec): PULLBACK LONG/SHORT hit/miss, INSIDE_BAR hit/miss, BREAKOUT hit/miss, stop zbyt daleko, RR 2.5, priorytet, brak lookahead
+  - scripts/diag_setups.py: diagnostyka sygnałów na syntetycznym ruchu
+  - docs/SPEC.md, docs/PROGRESS.md zaktualizowane
+- **NASTĘPNY KROK:** uruchomić `pytest` (max 2 poprawki), potem `git add -A`, `git commit`, `git push` na v3; użytkownik uruchamia `python run_daily.py` i `python -m core.backtest` lokalnie
 
 ## Dziennik
 
-- 2026-12-06: Uruchomiono KROK 1 (czyszczenie repozytorium — usunięto lite/, tests/, data/, docs/, config.py, run_daily.py), KROK 2 (silnik core/ + testy), KROK 3 (dokumentacja README.md, SPEC.md). Wszystko skommitowane i wypchnięte na v3.
-- 2026-12-06: Utworzono docs/PROGRESS.md i zaktualizowano .clinerules (reguła aktualizacji PROGRESS.md w każdym commicie).
+- 2026-12-06: KROK 1 (czyszczenie repozytorium), KROK 2 (silnik core/ + testy), KROK 3 (dokumentacja README.md, SPEC.md, PROGRESS.md). Wszystko skommitowane i wypchnięte na v3.
+- 2026-12-06: Sesja bieżąca — naprawa pandas 3.x (fillna), spec XTB + risk/loty, historia w history/, run_daily v2, testy data_loader/risk/setups/risk, diag_setups, docs.
 
 ## Decyzje projektu (stałe, niezmienne bez zgody użytkownika)
 

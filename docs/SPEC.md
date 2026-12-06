@@ -10,8 +10,20 @@
 | usdjpy | USDJPY=X | USDJPY | USD |
 | gold | GC=F | GOLD | USD |
 
-Spec (z Kalkulator_XTB.html): contract_size=None, quote_ccy=None, min_lot z HTML, lot_step=None, verified=False.
-Użytkownik potwierdza spec w xStation przed handlem.
+Spec (tabela XTB wklejona przez uzytkownika 2026-12-06, NIEZWERYFIKOWANA - do potwierdzenia w xStation):
+
+| Symbol | value_per_point | quote_ccy | min_lot | lot_step | verified | source |
+|--------|-----------------|-----------|---------|----------|----------|--------|
+| us500 | 50 | USD | 0.005 | 0.005 | False | tabela XTB 2026-12-06 |
+| uk100 | 10 | GBP | 0.01 | 0.01 | False | tabela XTB 2026-12-06 |
+| eurusd | 100000 | USD | 0.01 | 0.01 | False | tabela XTB 2026-12-06 |
+| usdjpy | 100000 | JPY | 0.01 | 0.01 | False | tabela XTB 2026-12-06 |
+| gold | None | USD | 0.001 | 0.001 | False | tabela XTB 2026-12-06; niejednoznaczna ("100 USD nominalnej wartosci"), nie liczyc lotow |
+
+value_per_point = wartosc zmiany ceny o 1.0 dla 1 lota w walucie kwotowania.
+Dla instrumentow z value_per_point=None (GOLD) lot_info.status = UNVERIFIED_NO_LOTS — nie liczyc lotow.
+Kursy FX na PLN (USDPLN=X, GBPPLN=X, JPYPLN=X, EURPLN=X) przechowywane w state.json fx_rates.
+Kapitał uzytkownika nie trafia do repozytorium ani state.json; loty licz through core/risk.lots_for_risk na podstawie ryzyka podanego przez uzytkownika.
 
 ## Parametry
 

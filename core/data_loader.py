@@ -1,8 +1,13 @@
-"""Pobieranie i czyszczenie danych D1 z yfinance."""
+"""Pobieranie i czyszczenie danych D1 z yfinance.
+
+Wszystkie operacje na ramce pandas sa zgodne z pandas 2.x i 3.x:
+brak wycofanych argumentow (fillna(method=...), inplace=True, itp.).
+"""
 
 from __future__ import annotations
 
 import os
+import warnings
 from datetime import datetime, timezone
 from typing import Optional, Tuple
 
@@ -10,6 +15,10 @@ import pandas as pd
 import yfinance as yf
 
 from .config import MIN_BARS, MAX_DATA_AGE_DAYS
+
+# Wycisz ostrzezenia yfinance/pandas (FutureWarning, Pandas4Warning) przy pobieraniu D1.
+warnings.filterwarnings("ignore", category=FutureWarning, module="yfinance")
+warnings.filterwarnings("ignore", category=FutureWarning, module="pandas")
 
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data_cache")
 
@@ -29,14 +38,12 @@ def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
 
-    # Normalizuj nazwy kolkow do lowercase
+    # Normalizuj nazwy kolumn do lowercase
     col_map = {}
     for c in df.columns:
         cl = str(c).lower()
         if cl in ("open", "high", "low", "close", "adj close", "adj_close"):
             col_map[c] = cl.replace(" ", "_")
-        elif cl == "adj_close":
-            col_map[c] = "close"
     df = df.rename(columns=col_map)
 
     required = {"open", "high", "low", "close"}
@@ -62,7 +69,7 @@ def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
 
     # Napraw drobne naruszenia high/low (<= 0.1 * ATR)
     atr = _wilder_atr(df, 14)
-    atr_series = atr.reindex(df.index).fillna(method="ffill").fillna(method="bfill")
+    atr_series = atr.reindex(df.index).ffill().bfill()
 
     mask_minor = (df["high"] < df[["open", "close"]].max(axis=1)) & (
         (df[["open", "close"]].max(axis=1) - df["high"]) <= 0.1 * atr_series
@@ -96,10 +103,18 @@ def _wilder_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
 
 
 def fetch_d1(symbol: str, period: str = "10y") -> Tuple[Optional[pd.DataFrame], Optional[str]]:
-    """Pobiera dane D1 dla symbolu z yfinance i zwraca (ramka, komunikat_bledu_lub_None)."""
+    """Pobiera dane D1 dla symbolu z yfinance i zwraca (ramka, komunikat_bledu_lub_None).
+
+    Uzywa yf.download (latwiej monkeypatchowac w testach bez sieci).
+    """
     try:
-        ticker = yf.Ticker(symbol)
-        df = ticker.history(period=period, interval="1d", auto_adjust=False)
+        df = yf.download(
+            symbol,
+            period=period,
+            interval="1d",
+            auto_adjust=False,
+            progress=False,
+        )
         if df is None or df.empty:
             return None, f"Brak danych dla {symbol}"
     except Exception as exc:  # noqa: BLE001

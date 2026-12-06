@@ -62,6 +62,7 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
     }
 
     results: list[InstrumentResult] = []
+    dataframes: dict[str, pd.DataFrame] = {}
 
     for symbol in symbols:
         cfg = INSTRUMENTS[symbol]
@@ -72,7 +73,7 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
         )
 
         try:
-            # 1. data_loader
+            # 1. data_loader (jedno pobranie na instrument)
             df, err = data_loader.fetch_d1(cfg["yahoo"])
             if err is not None or df is None:
                 result.status = "DATA_ERROR"
@@ -89,6 +90,7 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
 
             # 2. indicators
             df = indicators.add_indicators(df)
+            dataframes[symbol] = df
 
             # Ostatnia zamknięta świeca
             i = len(df) - 1
@@ -120,8 +122,8 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
             # 4. risk / lot_info
             spec = cfg["spec"]
             quote_ccy = spec.get("quote_ccy")
-            fx_to_pln = risk_mod.fx_rate_to_pln(quote_ccy, fx_rates)
-            result.lot_info = risk_mod.lot_info(spec, fx_to_pln=fx_to_pln)
+            fx_to_account = risk_mod.fx_rate_to_account(quote_ccy, fx_rates)
+            result.lot_info = risk_mod.lot_info(spec, fx_to_account=fx_to_account)
 
         except Exception as exc:  # noqa: BLE001
             result.status = "DATA_ERROR"
@@ -142,4 +144,5 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "instruments": [asdict(r) for r in results],
+        "dataframes": dataframes,
     }

@@ -3,7 +3,12 @@
 Generuje:
 - output/state.json — kontrakt stanu (wygenerowane przez pipeline)
 - output/chart/<symbol>.json — ostatnie 300 świec dla wykresu (time,o,h,l,c, ema20, ema50, linie planu)
-- output/history.json — historia sygnałów (idempotentnie)
+- history/signals.json — historia sygnałów (idempotentnie, przechodzi między komputerami)
+
+Kod wyjścia:
+- 0 gdy conajmniej jeden instrument ma dane gotowe (status != DATA_ERROR)
+- 1 gdy WSZYSTKIE instrumenty mają DATA_ERROR
+Błąd jednego instrumentu lub wykresu nie przerywa reszty.
 """
 
 from __future__ import annotations
@@ -11,19 +16,24 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
+import warnings
 from datetime import datetime, timezone
 
 from core.pipeline import run
-from core.state import update_state, update_history
-from core import data_loader
-from core import indicators
+from core.state import update_state, update_history, HISTORY_FILE
+from core.config import INSTRUMENTS
 
+# Wycisz ostrzezenia yfinance/pandas (FutureWarning, Pandas4Warning) na calym skanie.
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=UserWarning, module="yfinance")
 
 CHART_DIR = os.path.join("output", "chart")
 STATE_FILE = os.path.join("output", "state.json")
 
 
 def _write_json(path: str, data: dict) -> None:
+    """Atomowy zapis JSON: utf-8, ensure_ascii=False, zapis do .tmp poi replace."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -31,84 +41,140 @@ def _write_json(path: str, data: dict) -> None:
     os.replace(tmp, path)
 
 
-def _build_chart(symbol: str, yahoo: str, signal: dict | None) -> dict | None:
-    """Buduje dane wykresu: ostatnie 300 świec + wskaźniki + linie planu."""
-    df, err = data_loader.fetch_d1(yahoo, period="10y")
-    if err is not None or df is None:
+def _build_chart(symbol: str, df, signal: dict | None) -> dict | None:
+    """Buduje dane wykresu z RAMKI Z WSKĄZNIKAMI (pobrane raz przez pipeline).
+
+    Ostatnie 300 świec + wskaźniki + linie planu. Nie pobiera danych ponownie.
+    """
+    try:
+        if df is None or df.empty:
+            return None
+        df = df.tail(300)
+
+        candles = []
+        for idx, row in df.iterrows():
+            candles.append({
+                "time": idx.strftime("%Y-%m-%d"),
+                "o": round(float(row["open"]), 4),
+                "h": round(float(row["high"]), 4),
+                "l": round(float(row["low"]), 4),
+                "c": round(float(row["close"]), 4),
+                "ema20": round(float(row["ema20"]), 4) if row["ema20"] == row["ema20"] else None,
+                "ema50": round(float(row["ema50"]), 4) if row["ema50"] == row["ema50"] else None,
+            })
+
+        plan_lines = []
+        if signal is not None:
+            plan_lines.append({
+                "type": signal.get("type"),
+                "direction": signal.get("direction"),
+                "entry": signal.get("entry"),
+                "stop": signal.get("stop"),
+                "target": signal.get("target"),
+                "valid_until": signal.get("valid_until"),
+            })
+
+        return {
+            "symbol": symbol,
+            "candles": candles,
+            "plan_lines": plan_lines,
+        }
+    except Exception:  # noqa: BLE001
+        # Blad wykresu jednego symbolu nie przerywa reszty.
         return None
 
-    df = indicators.add_indicators(df)
-    df = df.tail(300)
 
-    candles = []
-    for idx, row in df.iterrows():
-        candles.append({
-            "time": idx.strftime("%Y-%m-%d"),
-            "o": round(float(row["open"]), 4),
-            "h": round(float(row["high"]), 4),
-            "l": round(float(row["low"]), 4),
-            "c": round(float(row["close"]), 4),
-            "ema20": round(float(row["ema20"]), 4) if row["ema20"] == row["ema20"] else None,
-            "ema50": round(float(row["ema50"]), 4) if row["ema50"] == row["ema50"] else None,
-        })
-
-    plan_lines = []
-    if signal is not None:
-        plan_lines.append({
-            "type": signal.get("type"),
-            "direction": signal.get("direction"),
-            "entry": signal.get("entry"),
-            "stop": signal.get("stop"),
-            "target": signal.get("target"),
-        })
-
-    return {
-        "symbol": symbol,
-        "candles": candles,
-        "plan_lines": plan_lines,
-    }
+def _format_signal_line(sig: dict | None) -> str:
+    if sig is None:
+        return "-"
+    direction = sig.get("direction", "-")
+    entry = sig.get("entry")
+    stop = sig.get("stop")
+    target = sig.get("target")
+    e = f"{entry:.4f}" if isinstance(entry, (int, float)) else "-"
+    s = f"{stop:.4f}" if isinstance(stop, (int, float)) else "-"
+    t = f"{target:.4f}" if isinstance(target, (int, float)) else "-"
+    return f"{direction} {e}/{s}/{t}"
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description="Skaner EOD D1 — dzienne generowanie danych")
     parser.add_argument("--symbol", type=str, default=None, help="Tylko jeden symbol (opcjonalnie)")
     args = parser.parse_args()
 
     symbols = [args.symbol] if args.symbol else None
 
-    # Uruchom pipeline
+    # Uruchom pipeline (pobiera dane raz na instrument, liczy wskaźniki i setupy).
     result = run(symbols=symbols)
+    instruments = result.get("instruments", [])
+    dataframes = result.get("dataframes", {})
 
-    # Zapisz state.json
-    state = update_state(result, result.get("instruments", []))
+    # Zapisz state.json (atomowo, utf-8, ensure_ascii=False).
+    state = update_state({}, instruments)
     _write_json(STATE_FILE, state)
 
-    # Zbuduj i zapisz charty
-    from core.config import INSTRUMENTS
-    for instr in result.get("instruments", []):
+    # Zbuduj i zapisz charty z ramki z wskaźnikami (bez ponownego pobierania).
+    for instr in instruments:
         sym = instr["symbol"]
         cfg = INSTRUMENTS.get(sym)
         if cfg is None:
             continue
-        chart = _build_chart(sym, cfg["yahoo"], instr.get("signal"))
+        chart = _build_chart(sym, dataframes.get(sym), instr.get("signal"))
         if chart is not None:
             chart_path = os.path.join(CHART_DIR, f"{sym}.json")
             _write_json(chart_path, chart)
 
-    # Historia (idempotentna)
-    history_path = os.path.join("output", "history.json")
+    # Historia sygnałów (idempotentna) w history/signals.json.
     history = {}
-    if os.path.exists(history_path):
+    if os.path.exists(HISTORY_FILE):
         try:
-            with open(history_path, "r", encoding="utf-8") as f:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
                 history = json.load(f)
         except (json.JSONDecodeError, OSError):
             history = {}
+    update_history(history, instruments)
 
-    update_history(history, result.get("instruments", []))
+    # Tabela w konsoli: symbol | status | cena | reżim | setup/kierunek | entry | SL | TP | powód lub błąd
+    print("\n=== SKANER EOD D1 — wynik ===")
+    print(f"{'symbol':<8} | {'status':<11} | {'cena':>8} | {'regim':<6} | {'setup/kierunek':<14} | {'entry':>8} | {'SL':>8} | {'TP':>8} | powod / blad")
+    print("-" * 110)
+    all_data_error = True
+    for instr in instruments:
+        sym = instr["symbol"]
+        status = instr.get("status", "DATA_ERROR")
+        price = instr.get("price")
+        regime = instr.get("regime", "-")
+        signal = instr.get("signal")
+        lot_info = instr.get("lot_info") or {}
+        p = f"{price:.4f}" if isinstance(price, (int, float)) else "-"
+        sig_line = _format_signal_line(signal)
+        reason = instr.get("error") or instr.get("watch_text") or instr.get("reason") or "-"
+        if len(reason) > 38:
+            reason = reason[:35] + "..."
+        li_status = lot_info.get("status")
+        if li_status == "UNVERIFIED_NO_LOTS":
+            reason = reason + " | loty: UNVERIFIED"
+        print(f"{sym:<8} | {status:<11} | {p:>8} | {regime:<6} | {sig_line:<14} | {p if signal else '-':>8} | {'-':>8} | {'-':>8} | {reason}")
+        if status != "DATA_ERROR":
+            all_data_error = False
 
-    print(f"Wygenerowano {STATE_FILE} i wykresy w {CHART_DIR}/")
+    # Entry / SL / TP z signalu (dodatkowa kolumna gdy jest sygnał)
+    print("\nSzczegóły sygnałów (entry / SL / TP):")
+    for instr in instruments:
+        signal = instr.get("signal")
+        if signal is None:
+            continue
+        print(f"  {instr['symbol']:<8} {signal.get('type'):<10} {signal.get('direction'):<5} "
+              f"entry={signal.get('entry')} stop={signal.get('stop')} target={signal.get('target')} "
+              f"RR={signal.get('rr')} valid_until={signal.get('valid_until')} -> {signal.get('reason')}")
+
+    print(f"\nHistoria sygnałów: {HISTORY_FILE}")
+    if all_data_error and instruments:
+        print("BLAD: wszystkie instrumenty maja DATA_ERROR.")
+        return 1
+    print("Zakonczono pomyslnie.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

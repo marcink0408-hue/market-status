@@ -1,4 +1,8 @@
-"""Zarządzanie stanem sygnałów: atomowy zapis JSON (.tmp + replace) i output/history.json.
+"""Zarządzanie stanem sygnałów: atomowy zapis JSON (.tmp + replace).
+
+Historia sygnałów przechodzi między komputerami i przebiegami crona w
+history/signals.json (katalog NIE jest ignorowany w .gitignore).
+output/ (state.json, chart/) pozostaje ignorowane — to pliki generowane lokalnie.
 
 Każdy sygnał (klucz symbol+signal_bar_date, idempotentnie) przechodzi przez statusy:
 PENDING -> OPEN (wejście, gdy high>=entry w VALID_BARS; przy luce cena = max(open, entry))
@@ -15,9 +19,12 @@ import os
 from datetime import datetime, timezone
 from typing import Optional
 
-STATE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "output")
-HISTORY_FILE = os.path.join(STATE_DIR, "history.json")
+ROOT = os.path.dirname(os.path.dirname(__file__))
+STATE_DIR = os.path.join(ROOT, "output")
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
+
+HISTORY_DIR = os.path.join(ROOT, "history")
+HISTORY_FILE = os.path.join(HISTORY_DIR, "signals.json")
 
 
 def _atomic_write_json(path: str, data: dict) -> None:

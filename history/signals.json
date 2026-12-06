@@ -1,0 +1,16 @@
+{
+  "signals": {},
+  "stats": {
+    "total": 0,
+    "pending": 0,
+    "open": 0,
+    "tp": 0,
+    "sl": 0,
+    "time_exit": 0,
+    "expired": 0,
+    "tp_pct": 0.0,
+    "avg_r": 0.0,
+    "median_r": 0.0,
+    "updated_at": "2026-12-06T09:25:06.017178+00:00"
+  }
+}

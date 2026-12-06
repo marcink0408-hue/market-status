@@ -1,8 +1,9 @@
 """Konfiguracja silnika skanera EOD D1.
 
-Wszystkie specyfikacje instrumentow wyczytane z Kalkulator_XTB.html.
-Pola niedostepne w HTML: contract_size=None, quote_ccy=None, lot_step=None, verified=False.
-Uzytkownik musi potwierdzic te wartosci w xStation przed handlem na prawdziwe pieniadze.
+Specyfikacje instrumentow (tabela XTB wklejona przez uzytkownika 2026-12-06,
+NIEZWERYFIKOWANE - do potwierdzenia w xStation). Kapitał uzytkownika nie trafia
+do repozytorium ani do state.json; loty liczona jest w przegladarce (localStorage)
+lub przez core/risk.lots_for_risk na podstawie podanego przez uzytkownika ryzyka.
 """
 
 # Kolejnosc instrumentow: us500, uk100, eurusd, usdjpy, gold
@@ -13,11 +14,13 @@ INSTRUMENTS = {
         "group": "INDEKSY",
         "decimals": 2,
         "spec": {
-            "contract_size": None,
-            "quote_ccy": None,
-            "min_lot": 0.01,
-            "lot_step": None,
+            "contract_size_text": "50 USD za punkt",
+            "value_per_point": 50.0,
+            "quote_ccy": "USD",
+            "min_lot": 0.005,
+            "lot_step": 0.005,
             "verified": False,
+            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
         },
     },
     "uk100": {
@@ -26,11 +29,13 @@ INSTRUMENTS = {
         "group": "INDEKSY",
         "decimals": 2,
         "spec": {
-            "contract_size": None,
-            "quote_ccy": None,
+            "contract_size_text": "10 GBP za punkt",
+            "value_per_point": 10.0,
+            "quote_ccy": "GBP",
             "min_lot": 0.01,
-            "lot_step": None,
+            "lot_step": 0.01,
             "verified": False,
+            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
         },
     },
     "eurusd": {
@@ -39,11 +44,13 @@ INSTRUMENTS = {
         "group": "USD",
         "decimals": 5,
         "spec": {
-            "contract_size": None,
-            "quote_ccy": None,
+            "contract_size_text": "100 000 EUR",
+            "value_per_point": 100000.0,
+            "quote_ccy": "USD",
             "min_lot": 0.01,
-            "lot_step": None,
+            "lot_step": 0.01,
             "verified": False,
+            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
         },
     },
     "usdjpy": {
@@ -52,11 +59,13 @@ INSTRUMENTS = {
         "group": "USD",
         "decimals": 3,
         "spec": {
-            "contract_size": None,
-            "quote_ccy": None,
+            "contract_size_text": "100 000 USD",
+            "value_per_point": 100000.0,
+            "quote_ccy": "JPY",
             "min_lot": 0.01,
-            "lot_step": None,
+            "lot_step": 0.01,
             "verified": False,
+            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
         },
     },
     "gold": {
@@ -65,11 +74,14 @@ INSTRUMENTS = {
         "group": "USD",
         "decimals": 3,
         "spec": {
-            "contract_size": None,
-            "quote_ccy": None,
+            "contract_size_text": "100 USD nominalnej wartosci",
+            "value_per_point": None,
+            "quote_ccy": "USD",
             "min_lot": 0.001,
-            "lot_step": None,
+            "lot_step": 0.001,
             "verified": False,
+            "source": "tabela specyfikacji XTB wklejona przez uzytkownika 2026-12-06; do potwierdzenia w xStation",
+            "note": "specyfikacja niejednoznaczna ('100 USD nominalnej wartosci'); nie liczyc lotow dla GOLD",
         },
     },
 }
@@ -97,4 +109,5 @@ TIME_EXIT_BARS = 20
 WATCH_PULLBACK_ATR = 1.0
 WATCH_BREAKOUT_ATR = 1.5
 
-FX_PAIRS_FOR_CONVERSION = ["USDPLN=X", "EURPLN=X", "JPYPLN=X"]
+# Kursy walut kwotowanych na PLN (pobierane do state.json fx_rates; bez sieci = puste).
+FX_PAIRS_FOR_CONVERSION = ["USDPLN=X", "GBPPLN=X", "JPYPLN=X", "EURPLN=X"]

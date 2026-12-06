@@ -90,10 +90,23 @@ def _simulate(
             # W3: wejście przy open następnej świecy (i+1). Brak lookahead – decyzja
             # na zamknięciu świecy i, wykonanie przy otwarciu i+1 (ceny znane wstecznie w backteście,
             # ale w tradingu zlecenie rynkowe na otwarcie kolejnej sesji jest dostępne bez wiedzy o przyszłości).
+            # SL i TP liczone są od FAKTYCZNEJ ceny wejścia (open i+1), a nie od poziomu zlecenia
+            # oczekującego (sig.entry/sig.stop), aby zachować RR = 2.5 oraz limity SL [1.0, 3.0] ATR.
             if i + 1 < n:
+                atr_i = float(df["atr14"].iloc[i])
                 entry_price = float(df["open"].iloc[i + 1])
                 entry_idx = i + 1
-                entered = True
+                risk = sig.stop_atr * atr_i  # stop_atr już ahałowany do [SL_MIN_ATR, SL_MAX_ATR] w setups._adjust_stop
+                if risk <= 0:
+                    entered = False
+                else:
+                    if direction == "LONG":
+                        stop = entry_price - risk
+                        target = entry_price + RR * risk
+                    else:
+                        stop = entry_price + risk
+                        target = entry_price - risk
+                    entered = True
             # Jeśli nie ma następnej świecy, sygnał pozostaje nienierealizowany (brak transakcji)
         else:
             # W0 (level): zlecenie stop oczekujące na poziomie entry przez VALID_BARS świec
@@ -241,7 +254,7 @@ def run_backtest(
 
     for symbol in INSTRUMENTS:
         cfg = INSTRUMENTS[symbol]
-        df, err = data_loader.fetch_d1(cfg["yahoo"], period="max")
+        df, err = data_loader.fetch_d1(cfg["yahoo"], period="max", use_cache=True)
         if err is not None or df is None:
             print(f"[SKIP] {symbol}: {err}")
             continue

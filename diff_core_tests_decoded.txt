@@ -1,0 +1,207 @@
+diff --git a/core/backtest.py b/core/backtest.py
+index f174ca5..69d5172 100644
+--- a/core/backtest.py
++++ b/core/backtest.py
+@@ -21,11 +21,13 @@ import pandas as pd
+ 
+ from .config import (
+     DONCHIAN,
++    ENTRY_MODE,
+     INSTRUMENTS,
+     MIN_BARS,
+     RR,
+     TIME_EXIT_BARS,
+     VALID_BARS,
++    VALID_BARS_W3,
+ )
+ from . import data_loader
+ from . import indicators
+@@ -35,12 +37,30 @@ from . import setups
+ def _simulate(
+     df: pd.DataFrame,
+     symbol: str,
+-    years: int,
++    years: int | None = None,
++    start_date: str | None = None,
++    end_date: str | None = None,
++    entry_mode: str = "level",
+ ) -> list[dict]:
+-    """Symulacja na ca┼éej serii D1 dla jednego instrumentu."""
++    """Symulacja na ca┼éej serii D1 dla jednego instrumentu.
++
++    entry_mode:
++      - "level"  (W0): zlecenie stop oczekuj─ůce na poziomie entry przez VALID_BARS ┼Ťwiec.
++      - "next_open" (W3): wej┼Ťcie po open nast─Öpnej ┼Ťwiecy po sygnale (ka┼╝dy sygna┼é wype┼éniony,
++        brak lookahead ÔÇô decyzja na zamkni─Öciu ┼Ťwiecy sygna┼éowej, wykonanie przy otwarciu kolejnej).
++    """
+     trades: list[dict] = []
+     n = len(df)
+-    cutoff = pd.Timestamp.now(tz=None) - pd.Timedelta(days=365 * years)
++
++    # Okres obcinania danych
++    cutoff_start = None
++    cutoff_end = None
++    if start_date is not None:
++        cutoff_start = pd.Timestamp(start_date)
++    if end_date is not None:
++        cutoff_end = pd.Timestamp(end_date)
++    if years is not None and cutoff_start is None:
++        cutoff_start = pd.Timestamp.now(tz=None) - pd.Timedelta(days=365 * years)
+ 
+     i = DONCHIAN
+     while i < n:
+@@ -50,7 +70,10 @@ def _simulate(
+             continue
+ 
+         signal_date = pd.Timestamp(df.index[i])
+-        if signal_date < cutoff:
++        if cutoff_start is not None and signal_date < cutoff_start:
++            i += 1
++            continue
++        if cutoff_end is not None and signal_date > cutoff_end:
+             i += 1
+             continue
+ 
+@@ -59,29 +82,39 @@ def _simulate(
+         target = sig.target
+         direction = sig.direction
+ 
+-        valid_until = min(i + VALID_BARS, n - 1)
+         entered = False
+         entry_price = entry
+         entry_idx = -1
+ 
+-        for j in range(i + 1, valid_until + 1):
+-            o = float(df["open"].iloc[j])
+-            h = float(df["high"].iloc[j])
+-            l = float(df["low"].iloc[j])
+-            c = float(df["close"].iloc[j])
+-
+-            if direction == "LONG":
+-                if h >= entry:
+-                    entry_price = max(o, entry)
+-                    entered = True
+-                    entry_idx = j
+-                    break
+-            else:
+-                if l <= entry:
+-                    entry_price = min(o, entry)
+-                    entered = True
+-                    entry_idx = j
+-                    break
++        if entry_mode == "next_open":
++            # W3: wej┼Ťcie przy open nast─Öpnej ┼Ťwiecy (i+1). Brak lookahead ÔÇô decyzja
++            # na zamkni─Öciu ┼Ťwiecy i, wykonanie przy otwarciu i+1 (ceny znane wstecznie w backte┼Ťcie,
++            # ale w tradingu zlecenie rynkowe na otwarcie kolejnej sesji jest dost─Öpne bez wiedzy o przysz┼éo┼Ťci).
++            if i + 1 < n:
++                entry_price = float(df["open"].iloc[i + 1])
++                entry_idx = i + 1
++                entered = True
++            # Je┼Ťli nie ma nast─Öpnej ┼Ťwiecy, sygna┼é pozostaje nienierealizowany (brak transakcji)
++        else:
++            # W0 (level): zlecenie stop oczekuj─ůce na poziomie entry przez VALID_BARS ┼Ťwiec
++            valid_until = min(i + VALID_BARS, n - 1)
++            for j in range(i + 1, valid_until + 1):
++                o = float(df["open"].iloc[j])
++                h = float(df["high"].iloc[j])
++                l = float(df["low"].iloc[j])
++
++                if direction == "LONG":
++                    if h >= entry:
++                        entry_price = max(o, entry)
++                        entered = True
++                        entry_idx = j
++                        break
++                else:
++                    if l <= entry:
++                        entry_price = min(o, entry)
++                        entered = True
++                        entry_idx = j
++                        break
+ 
+         if not entered:
+             trades.append({
+@@ -198,7 +231,12 @@ def _avg_r(rs: list) -> float:
+     return round(sum(vals) / len(vals), 3) if vals else 0.0
+ 
+ 
+-def run_backtest(years: int = 10) -> dict:
++def run_backtest(
++    years: int | None = None,
++    start_date: str | None = None,
++    end_date: str | None = None,
++    entry_mode: str = "level",
++) -> dict:
+     all_trades: list[dict] = []
+ 
+     for symbol in INSTRUMENTS:
+@@ -213,9 +251,9 @@ def run_backtest(years: int = 10) -> dict:
+             continue
+ 
+         df = indicators.add_indicators(df)
+-        trades = _simulate(df, symbol, years)
++        trades = _simulate(df, symbol, years=years, start_date=start_date, end_date=end_date, entry_mode=entry_mode)
+         all_trades.extend(trades)
+-        print(f"[OK] {symbol}: {len(trades)} transakcji")
++        print(f"[OK] {symbol}: {len(trades)} transakcji (entry_mode={entry_mode})")
+ 
+     total = len(all_trades)
+     if total == 0:
+diff --git a/core/config.py b/core/config.py
+index ae33c88..56e90a0 100644
+--- a/core/config.py
++++ b/core/config.py
+@@ -134,6 +134,18 @@ TIME_EXIT_BARS = 20
+ WATCH_PULLBACK_ATR = 1.0
+ WATCH_BREAKOUT_ATR = 1.5
+ 
++# W3 wariant wej┼Ťcia: "level" = obecne zachowanie W0 (zlecenie stop oczekuj─ůce
++# na poziomie entry przez VALID_BARS ┼Ťwiec); "next_open" = wej┼Ťcie po open
++# nast─Öpnej ┼Ťwiecy po sygnale (ka┼╝dy sygna┼é wype┼éniony, brak lookahead ÔÇô
++# decyzja na zamkni─Öciu ┼Ťwiecy sygna┼éowej, wykonanie przy otwarciu kolejnej).
++# Domy┼Ťlnie "level" zachowuje obecne zachowanie silnika na ┼╝ywo (W0).
++ENTRY_MODE = "level"
++
++# Liczba ┼Ťwiec wa┼╝no┼Ťci zlecenia dla trybu "level" (W0). Dla "next_open"
++# wej┼Ťcie nast─Öpuje natychmiast przy open nast─Öpnej ┼Ťwiecy, wi─Öc VALID_BARS nie
++# ogranicza wej┼Ťcia (tylko wyga┼Ťni─Öcie sygna┼éu, kt├│rego nie ma w trybie next_open).
++VALID_BARS_W3 = 3
++
+ # Kursy walut kwotowanych na PLN (pobierane do state.json fx_rates; bez sieci = puste).
+ FX_PAIRS_FOR_CONVERSION = ["USDPLN=X", "GBPPLN=X", "JPYPLN=X", "EURPLN=X"]
+ 
+diff --git a/core/data_loader.py b/core/data_loader.py
+index 8cd69e4..dc49aec 100644
+--- a/core/data_loader.py
++++ b/core/data_loader.py
+@@ -116,8 +116,29 @@ def _wilder_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
+ def fetch_d1(symbol: str, period: str = "10y") -> Tuple[Optional[pd.DataFrame], Optional[str]]:
+     """Pobiera dane D1 dla symbolu z yfinance i zwraca (ramka, komunikat_bledu_lub_None).
+ 
+-    Uzywa yf.download (latwiej monkeypatchowac w testach bez sieci).
++    Najpierw probuje wczytac z lokalnego cache CSV (data_cache/<symbol>_D1.csv);
++    gdy brak cache, pobiera z yfinance. Uzywa yf.download (latwiej monkeypatchowac w testach bez sieci).
+     """
++    # Najprobuj wczytac z cache CSV (brak sieci)
++    cache_file = _cache_path(symbol)
++    if os.path.exists(cache_file):
++        try:
++            df = pd.read_csv(cache_file, index_col=0, parse_dates=True)
++            if df is not None and not df.empty:
++                # Indeks UTC bez strefy
++                if isinstance(df.index, pd.DatetimeIndex) and df.index.tz is not None:
++                    df.index = df.index.tz_convert("UTC").tz_localize(None)
++                df = df.sort_index()
++                df = df[~df.index.duplicated(keep="last")]
++                required = {"open", "high", "low", "close"}
++                if required.issubset(set(df.columns)):
++                    df = df[["open", "high", "low", "close"]].copy()
++                    df = df.dropna(subset=["open", "high", "low", "close"])
++                    if not df.empty:
++                        return df, None
++        except Exception:  # noqa: BLE001
++            pass  # Fall through to download
++
+     try:
+         df = yf.download(
+             symbol,

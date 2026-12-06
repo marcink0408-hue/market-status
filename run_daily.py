@@ -2,7 +2,7 @@
 
 Generuje:
 - output/state.json — kontrakt stanu (wygenerowane przez pipeline)
-- output/chart/<symbol>.json — ostatnie 300 świec dla wykresu (time,o,h,l,c, ema20, ema50, linie planu)
+- output/chart/<XTB_SYMBOL>.json — ostatnie 300 świec dla wykresu (time,o,h,l,c, ema20, ema50, donchian_upper, donchian_lower; bez linii wejścia/SL/TP)
 - history/signals.json — historia sygnałów (idempotentnie, przechodzi między komputerami)
 
 Kod wyjścia:
@@ -65,23 +65,21 @@ def _build_chart(symbol: str, df, signal: dict | None) -> dict | None:
                 "c": round(float(row["close"]), 4),
                 "ema20": round(float(row["ema20"]), 4) if row["ema20"] == row["ema20"] else None,
                 "ema50": round(float(row["ema50"]), 4) if row["ema50"] == row["ema50"] else None,
-            })
-
-        plan_lines = []
-        if signal is not None:
-            plan_lines.append({
-                "type": signal.get("type"),
-                "direction": signal.get("direction"),
-                "entry": signal.get("entry"),
-                "stop": signal.get("stop"),
-                "target": signal.get("target"),
-                "valid_until": signal.get("valid_until"),
+                "donchian_upper": (
+                    round(float(row["donchian_upper"]), 4)
+                    if row["donchian_upper"] == row["donchian_upper"]
+                    else None
+                ),
+                "donchian_lower": (
+                    round(float(row["donchian_lower"]), 4)
+                    if row["donchian_lower"] == row["donchian_lower"]
+                    else None
+                ),
             })
 
         return {
             "symbol": symbol,
             "candles": candles,
-            "plan_lines": plan_lines,
         }
     except Exception:  # noqa: BLE001
         # Blad wykresu jednego symbolu nie przerywa reszty.
@@ -113,11 +111,20 @@ def main() -> int:
     instruments = result.get("instruments", [])
     dataframes = result.get("dataframes", {})
 
+    # Data ostatniej świecy i kursy FX do state.json (wiek danych dla frontendu).
+    last_bar_dates = []
+    for sym, df in dataframes.items():
+        if df is not None and not df.empty:
+            last_bar_dates.append(df.index[-1])
+    last_bar_date = max(last_bar_dates).date().isoformat() if last_bar_dates else None
+    fx_rates = {}  # bez sieci w cronie; frontendu brakujące kursy obsługuje (brak ryzyka w PLN)
+
     # Zapisz state.json (atomowo, utf-8, ensure_ascii=False).
-    state = update_state({}, instruments)
+    state = update_state({}, instruments, last_bar_date=last_bar_date, fx_rates=fx_rates)
     _write_json(STATE_FILE, state)
 
     # Zbuduj i zapisz charty z ramki z wskaźnikami (bez ponownego pobierania).
+    # Plik nazwany symbolem XTB (np. US500.json) — spójne z demo i z frontendem.
     for instr in instruments:
         sym = instr["symbol"]
         cfg = INSTRUMENTS.get(sym)
@@ -125,7 +132,7 @@ def main() -> int:
             continue
         chart = _build_chart(sym, dataframes.get(sym), instr.get("signal"))
         if chart is not None:
-            chart_path = os.path.join(CHART_DIR, f"{sym}.json")
+            chart_path = os.path.join(CHART_DIR, f"{cfg['xtb_symbol']}.json")
             _write_json(chart_path, chart)
 
     # Historia sygnałów (idempotentna) w history/signals.json.

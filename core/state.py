@@ -19,6 +19,8 @@ import os
 from datetime import datetime, timezone
 from typing import Optional
 
+from .config import INSTRUMENTS
+
 ROOT = os.path.dirname(os.path.dirname(__file__))
 STATE_DIR = os.path.join(ROOT, "output")
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
@@ -49,15 +51,22 @@ def _load_json(path: str) -> dict:
 def update_state(
     state: dict,
     instrument_results: list[dict],
+    last_bar_date: str | None = None,
+    fx_rates: dict | None = None,
 ) -> dict:
     """Aktualizuje state.json na podstawie wyników potoku.
 
     state zawiera: generated_at, last_bar_date, fx_rates, instruments[].
+    Dla instrumentu ze statusem READY każdy wiersz instruments[] zawiera
+    dodatkowo pole order_ticket (patrz docs/CONTRACT.md).
     """
     now = datetime.now(timezone.utc).isoformat()
+    if fx_rates is None:
+        fx_rates = {}
 
     instruments_out = []
     for res in instrument_results:
+        signal = res.get("signal")
         instr_out = {
             "symbol": res.get("symbol"),
             "xtb_symbol": res.get("xtb_symbol"),
@@ -67,11 +76,12 @@ def update_state(
             "atr_pct": res.get("atr_pct"),
             "regime": res.get("regime"),
             "status": res.get("status", "DATA_ERROR"),
-            "signal": res.get("signal"),
+            "signal": signal,
             "correlation_warning": res.get("correlation_warning"),
             "watch_text": res.get("watch_text"),
             "reason": res.get("reason"),
             "lot_info": res.get("lot_info"),
+            "order_ticket": _build_order_ticket(res, signal),
         }
         if res.get("error"):
             instr_out["error"] = res["error"]
@@ -79,8 +89,8 @@ def update_state(
 
     new_state = {
         "generated_at": now,
-        "last_bar_date": None,
-        "fx_rates": {},
+        "last_bar_date": last_bar_date,
+        "fx_rates": fx_rates,
         "instruments": instruments_out,
     }
 
@@ -165,3 +175,62 @@ def update_history(
 
     _atomic_write_json(HISTORY_FILE, history)
     return history
+
+
+def _round_price(value: float | None, decimals: int) -> float | None:
+    if value is None:
+        return None
+    return round(float(value), int(decimals))
+
+
+def _build_order_ticket(res: dict, signal: dict | None) -> dict | None:
+    """Buduje pole order_ticket dla instrumentu ze statusem READY.
+
+    Kontrakt (docs/CONTRACT.md):
+    {xtb_symbol, tab: "STOP_LIMIT", side: "BUY"|"SELL", entry, sl, tp
+     (zaokrąglone do decimals instrumentu), sl_distance, tp_distance,
+     sl_pips, tp_pips (odległość / pip_size), sl_pct, tp_pct (% ceny wejścia),
+     expiry_date (ISO = valid_until), expiry_time: "23:00", setup, reason,
+     signal_bar_date, rr}.
+    """
+    if signal is None:
+        return None
+    cfg = INSTRUMENTS.get(res.get("symbol"), {})
+    decimals = int(cfg.get("decimals", 2))
+    pip_size = (cfg.get("spec") or {}).get("pip_size")
+    entry = _round_price(signal.get("entry"), decimals)
+    stop = _round_price(signal.get("stop"), decimals)
+    target = _round_price(signal.get("target"), decimals)
+    sl_distance = (
+        round(abs(entry - stop), decimals) if entry is not None and stop is not None else None
+    )
+    tp_distance = (
+        round(abs(target - entry), decimals) if target is not None and entry is not None else None
+    )
+    sl_pips = round(sl_distance / float(pip_size), 4) if (sl_distance is not None and pip_size) else None
+    tp_pips = round(tp_distance / float(pip_size), 4) if (tp_distance is not None and pip_size) else None
+    sl_pct = round(sl_distance / entry * 100.0, 4) if (sl_distance is not None and entry) else None
+    tp_pct = round(tp_distance / entry * 100.0, 4) if (tp_distance is not None and entry) else None
+    valid_until = signal.get("valid_until")
+    expiry_date = valid_until[:10] if isinstance(valid_until, str) else None
+    side = "BUY" if signal.get("direction") == "LONG" else "SELL"
+    return {
+        "xtb_symbol": res.get("xtb_symbol"),
+        "tab": "STOP_LIMIT",
+        "side": side,
+        "entry": entry,
+        "sl": stop,
+        "tp": target,
+        "sl_distance": sl_distance,
+        "tp_distance": tp_distance,
+        "sl_pips": sl_pips,
+        "tp_pips": tp_pips,
+        "sl_pct": sl_pct,
+        "tp_pct": tp_pct,
+        "expiry_date": expiry_date,
+        "expiry_time": "23:00",
+        "setup": signal.get("type"),
+        "reason": signal.get("reason"),
+        "signal_bar_date": signal.get("signal_bar_date"),
+        "rr": signal.get("rr"),
+    }

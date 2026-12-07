@@ -38,3 +38,17 @@ Jedyna ścieżka produkcyjna to workflow `.github/workflows/daily.yml` na gałę
 3. **W razie potrzeby włącz GitHub Pages:** Settings → Pages → Build and deployment → Source → GitHub Actions.
 
 Jeśli wszystkie powyższe są już skonfigurowane poprawnie — **nic nie musisz klikać**.
+
+---
+
+## Naprawa workflow daily.yml (2026-12-07)
+
+**Przyczyna błędu:** GitHub odrzucił plik `.github/workflows/daily.yml` z komunikatem  
+`Invalid workflow file: daily.yml (Line: 89, Col: 9): Unexpected value 'environment'`.  
+Klucz `environment` znajdował się wewnątrz kroku `Deploy to GitHub Pages` (pod `steps`), podczas gdy jest dozwolony wyłącznie na poziomie JOBA (obok `runs-on`, `needs`, `permissions`, `steps`).
+
+**Naprawa:** Przeniesiono `environment` (`name: github-pages`, `url: ${{ steps.deployment.outputs.page_url }}`) oraz `permissions` (`pages: write`, `id-token: write`) na poziom nowego jobu `deploy` z `needs: analyze-publish` i `runs-on: ubuntu-latest`. Krok `actions/deploy-pages@v4` z `id: deployment` pozostał w `steps` jobu `deploy`. Wszystkie pozostałe triggery i kroki (analiza, auto-comit historii, build, Telegram) zostały zachowane bez zmian.
+
+**Weryfikacja składni:** Każdy plik z `.github/workflows/` wczytany przez `yaml.safe_load`; klucze jobów i kroków sprawdzone przeciwko dozwolonym zbiorom. Wynik: `commit_log.yml: OK`, `daily.yml: OK`, `deploy.yml: OK` — wszystkie pliki poprawne.
+
+**Wynik przebiegu na GitHub Actions:** commit `d42e236` na branchu `v3`, push wykonany. Najnowszy przebieg `daily.yml` (run #63, id 47733344830, event `push`) zakończony `conclusion: success`. Strona dostępna pod `https://marcink0408-hue.github.io/market-status/`: `index.html` odwołuje się do `assets/index-DSvk56s0.js` zawierającego tekst `OBSERWACJA`; `state.json` (`/market-status/data/state.json`) zawiera pola per instrument: `strategy` oraz `evidence_status` (gold: `S3`/`KANDYDAT`, reszta: `legacy_setups`/`OBSERWACJA`).

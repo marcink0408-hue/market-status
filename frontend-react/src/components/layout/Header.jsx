@@ -8,10 +8,6 @@ export default function Header({
   overallStatus,
   error,
   refresh,
-  capital,
-  riskPct,
-  onSetCapital,
-  onSetRiskPct,
   demo,
   pendingCount,
   title,
@@ -46,27 +42,7 @@ export default function Header({
             <RefreshIcon /><span>ODŚWIEŻ</span>
           </button>
         </div>
-        <div className="settings">
-          <label className="settings-label">Kapitał (PLN)</label>
-          <input
-            type="number"
-            className="settings-input"
-            value={capital}
-            onChange={(e) => onSetCapital(e.target.value)}
-            min="0"
-            step="100"
-          />
-          <label className="settings-label">Ryzyko %</label>
-          <input
-            type="number"
-            className="settings-input"
-            value={riskPct}
-            onChange={(e) => onSetRiskPct(e.target.value)}
-            min="0"
-            step="0.1"
-          />
-          <span className="settings-unit">%</span>
-        </div>
+
       </div>
       {error && <p className="col-span-full text-center text-xs text-red-300" role="alert">{error}</p>}
     </header>

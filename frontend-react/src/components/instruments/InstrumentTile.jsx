@@ -69,8 +69,10 @@ export default function InstrumentTile({ instrument, selected, onSelect, submitt
           <div className="tile-row tile-strategy">
             <span className="tile-label">Strategia</span>
             <span className="tile-value">{strategyName}</span>
-            {evidence && evidencePill(evidence)}
-            {!evidence && <span className="evidence-pill evidence-none">BRAK STRATEGII</span>}
+            <span className="strategy-pills">
+              {evidence && evidencePill(evidence)}
+              {!evidence && <span className="evidence-pill evidence-none">BRAK STRATEGII</span>}
+            </span>
           </div>
         )}
         {instrument.correlation_warning && instrument.correlation_warning.length > 0 && (

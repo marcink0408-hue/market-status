@@ -61,19 +61,33 @@ export function useMarketData() {
     }
   }, [demo]);
 
+  const [chartLoading, setChartLoading] = useState({});
+  const [chartError, setChartError] = useState({});
+
   const loadChart = useCallback(
     async (symbol) => {
-      if (!symbol) return null;
-      if (charts[symbol]) return charts[symbol];
+      if (!symbol) return { data: null, error: 'Brak symbolu instrumentu' };
+      if (charts[symbol]) return { data: charts[symbol], error: null };
+      setChartLoading((prev) => ({ ...prev, [symbol]: true }));
+      setChartError((prev) => ({ ...prev, [symbol]: null }));
       try {
         const chartPath = demo ? `demo/chart/${symbol}.json` : `${dataDir()}/chart/${symbol}.json`;
         const res = await fetch(url(chartPath), { cache: 'no-store' });
-        if (!res.ok) return null;
+        if (!res.ok) {
+          const err = `HTTP ${res.status}`;
+          setChartError((prev) => ({ ...prev, [symbol]: err }));
+          setChartLoading((prev) => ({ ...prev, [symbol]: false }));
+          return { data: null, error: err };
+        }
         const json = await res.json();
         setCharts((prev) => ({ ...prev, [symbol]: json }));
-        return json;
+        setChartLoading((prev) => ({ ...prev, [symbol]: false }));
+        return { data: json, error: null };
       } catch (e) {
-        return null;
+        const err = e instanceof Error ? e.message : 'Błąd pobierania wykresu';
+        setChartError((prev) => ({ ...prev, [symbol]: err }));
+        setChartLoading((prev) => ({ ...prev, [symbol]: false }));
+        return { data: null, error: err };
       }
     },
     [demo, charts],
@@ -97,6 +111,8 @@ export function useMarketData() {
     instruments,
     readyInstruments,
     charts,
+    chartLoading,
+    chartError,
     history,
     status,
     error,

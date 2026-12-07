@@ -3,8 +3,6 @@ import { useMarketData, isDemo } from './hooks/useMarketData.js';
 import { welcomeSummary } from './utils/welcome.js';
 import {
   XSTATION_URL,
-  DEFAULT_CAPITAL,
-  DEFAULT_RISK_PCT,
   MAX_DATA_AGE_DAYS,
   FOOTER_NOTE,
   LOCALSTORAGE,
@@ -12,7 +10,7 @@ import {
 import Header from './components/layout/Header.jsx';
 import WelcomeScreen from './components/layout/WelcomeScreen.jsx';
 import InstrumentPanel from './components/instruments/InstrumentPanel.jsx';
-import OkazjaBanner from './components/okazja/OkazjaBanner.jsx';
+import OkazjaBanners from './components/okazja/OkazjaBanners.jsx';
 import OrderModal from './components/okazja/OrderModal.jsx';
 import MainWorkspace from './components/workspace/MainWorkspace.jsx';
 
@@ -22,6 +20,8 @@ export default function App() {
     instruments,
     readyInstruments,
     charts,
+    chartLoading,
+    chartError,
     history,
     status,
     error,
@@ -34,18 +34,13 @@ export default function App() {
   const [welcome, setWelcome] = useState(true);
   const [activeSymbol, setActiveSymbol] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [capital, setCapital] = useState(DEFAULT_CAPITAL);
-  const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
+  const [selectedModalInstrument, setSelectedModalInstrument] = useState(null);
   const [submitted, setSubmitted] = useState({});
   const modalAutoOpened = useRef(false);
 
-  // localStorage: kapitał i ryzyko (tylko przeglądarka, nigdy repo)
+  // localStorage: tylko sygnały złożone (kapitał i ryzyko usunięte z UI)
   useEffect(() => {
     try {
-      const c = localStorage.getItem(LOCALSTORAGE.CAPITAL);
-      if (c != null) setCapital(Number(c) || DEFAULT_CAPITAL);
-      const r = localStorage.getItem(LOCALSTORAGE.RISK_PCT);
-      if (r != null) setRiskPct(Number(r) || DEFAULT_RISK_PCT);
       const submitted = {};
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -57,17 +52,16 @@ export default function App() {
     }
   }, []);
 
-  const pendingCount = readyInstruments.filter(
-    (i) => i.signal && !submitted[`${i.symbol}+${i.signal.signal_bar_date}`],
-  ).length;
-
-  const pendingInstrument = readyInstruments.find(
+  const pendingInstruments = readyInstruments.filter(
     (i) => i.signal && !submitted[`${i.symbol}+${i.signal.signal_bar_date}`],
   );
 
+  const pendingCount = pendingInstruments.length;
+  const pendingInstrument = pendingInstruments[0] || null;
+
   const welcomeLine = welcomeSummary(instruments, lastBarDate);
 
-  // Nieozłożony sygnał READY: pomiń ekran powitalny (nawet jeśli welcome jeszcze true).
+  // Nieozłożone sygnały READY: pomiń ekran powitalny (nawet jeśli welcome jeszcze true).
   useEffect(() => {
     if (pendingInstrument && welcome) {
       setWelcome(false);
@@ -113,11 +107,14 @@ export default function App() {
     [],
   );
 
-  const handleEnterOrder = useCallback(() => {
-    if (pendingInstrument && XSTATION_URL) {
-      void window.open(XSTATION_URL, '_blank');
-    }
-  }, [pendingInstrument]);
+  const handleEnterOrder = useCallback(
+    (instrument) => {
+      if (instrument && XSTATION_URL) {
+        void window.open(XSTATION_URL, '_blank');
+      }
+    },
+    [],
+  );
 
   // Błąd pobrania danych: komunikat "Brak danych" z przyciskiem "Spróbuj ponownie".
   if (status === 'error') {
@@ -172,38 +169,21 @@ export default function App() {
         overallStatus={status}
         error={error}
         refresh={refresh}
-        capital={capital}
-        riskPct={riskPct}
-        onSetCapital={(v) => {
-          setCapital(v);
-          try { localStorage.setItem(LOCALSTORAGE.CAPITAL, String(v)); } catch (e) {}
-        }}
-        onSetRiskPct={(v) => {
-          setRiskPct(v);
-          try { localStorage.setItem(LOCALSTORAGE.RISK_PCT, String(v)); } catch (e) {}
-        }}
         demo={demo}
         pendingCount={pendingCount}
         title={title}
       />
-      {pendingInstrument && !isSubmitted(pendingInstrument) && (
-        <OkazjaBanner instrument={pendingInstrument} onEnter={() => setModalOpen(true)} />
+      {pendingInstruments.length > 0 && !isSubmitted(pendingInstruments[0]) && (
+        <OkazjaBanners
+          instruments={pendingInstruments}
+          onEnter={(inst) => { setModalOpen(true); setSelectedModalInstrument(inst); }}
+        />
       )}
-      {modalOpen && pendingInstrument && pendingInstrument.order_ticket && (
+      {modalOpen && selectedModalInstrument && selectedModalInstrument.order_ticket && (
         <OrderModal
-          instrument={pendingInstrument}
-          capital={capital}
-          riskPct={riskPct}
-          onSetCapital={(v) => {
-            setCapital(v);
-            try { localStorage.setItem(LOCALSTORAGE.CAPITAL, String(v)); } catch (e) {}
-          }}
-          onSetRiskPct={(v) => {
-            setRiskPct(v);
-            try { localStorage.setItem(LOCALSTORAGE.RISK_PCT, String(v)); } catch (e) {}
-          }}
-          onEnterOrder={handleEnterOrder}
-          onMarkSubmitted={() => handleMarkSubmitted(pendingInstrument)}
+          instrument={selectedModalInstrument}
+          onEnterOrder={() => handleEnterOrder(selectedModalInstrument)}
+          onMarkSubmitted={() => handleMarkSubmitted(selectedModalInstrument)}
           onClose={() => setModalOpen(false)}
           xStationUrl={XSTATION_URL}
         />
@@ -219,6 +199,8 @@ export default function App() {
           instruments={instruments}
           activeSymbol={activeSymbol}
           charts={charts}
+          chartLoading={chartLoading}
+          chartError={chartError}
           history={history}
           loadChart={(symbol) => void loadChart(symbol)}
         />

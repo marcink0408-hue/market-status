@@ -1,101 +1,233 @@
-import { useEffect, useRef, useState } from 'react';
-import { createChart, ColorType } from 'lightweight-charts';
+import { useMemo, useRef, useState, useEffect } from 'react';
 
-export default function PriceChart({ chart }) {
-  const ref = useRef(null);
-  const [ready, setReady] = useState(false);
+const UP_COLOR = '#45e18c';
+const DOWN_COLOR = '#ff5147';
+const EMA20_COLOR = '#388eff';
+const EMA50_COLOR = '#ffd474';
+const DC_COLOR = '#b8b2b2';
+const ENTRY_COLOR = '#bb86fc';
+const SL_COLOR = '#ff5147';
+const TP_COLOR = '#45e18c';
+const CLOSE_COLOR = '#ffffff';
+
+function fmtPrice(v, decimals) {
+  if (v == null) return '—';
+  return v.toFixed(decimals);
+}
+
+function formatSymbolNameFromSignal(signal) {
+  if (!signal) return '—';
+  const xtb = signal.xtb_symbol || signal.symbol || '—';
+  const names = { US500: 'US500', UK100: 'UK100', EURUSD: 'EUR/USD', USDJPY: 'USD/JPY', GOLD: 'GOLD' };
+  return names[xtb] || xtb;
+}
+
+export default function PriceChart({ chart, signal, loading, error, decimals = 2 }) {
+  const containerRef = useRef(null);
+  const [dimensions, setDimensions] = useState({ w: 700, h: 360 });
 
   useEffect(() => {
-    if (!chart || !ref.current) return;
+    const resize = () => {
+      if (!containerRef.current) return;
+      const { clientWidth: w, clientHeight: h } = containerRef.current;
+      setDimensions({ w: Math.max(w, 400), h: Math.max(h, 300) });
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
 
-    if (!ready) {
-      const api = createChart(ref.current, {
-        layout: {
-          background: { type: ColorType.Solid, color: '#0e0d0d' },
-          textColor: '#ffffff',
-          fontSize: 11,
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-        },
-        width: ref.current.clientWidth || 700,
-        height: 380,
-        rightPriceScale: {
-          scaleMargins: { top: 0.2, bottom: 0.25 },
-        },
-        timeScale: {
-          timeVisible: true,
-          secondsVisible: false,
-        },
-        grid: {
-          vertLines: { color: '#211818' },
-          horzLines: { color: '#211818' },
-        },
-        handleScroll: true,
-        handlePinch: true,
-      });
-
-      const candleSeries = api.addCandlestickSeries({
-        upColor: '#45e18c',
-        downColor: '#ff5147',
-        borderVisible: false,
-        wickUpColor: '#45e18c',
-        wickDownColor: '#ff5147',
-      });
-      const ema20Series = api.addLineSeries({ color: '#388eff', lineWidth: 1.5, lineStyle: 0 });
-      const ema50Series = api.addLineSeries({ color: '#ffd474', lineWidth: 1.5, lineStyle: 0 });
-      const dcUpperSeries = api.addLineSeries({
-        color: '#b8b2b2',
-        lineWidth: 1,
-        lineStyle: 2,
-      });
-      const dcLowerSeries = api.addLineSeries({
-        color: '#b8b2b2',
-        lineWidth: 1,
-        lineStyle: 2,
-      });
-
-      ref.current._series = {
-        api,
-        candleSeries,
-        ema20Series,
-        ema50Series,
-        dcUpperSeries,
-        dcLowerSeries,
-      };
-      setReady(true);
-    }
-
-    const { api, candleSeries, ema20Series, ema50Series, dcUpperSeries, dcLowerSeries } =
-      ref.current._series;
-
-    candleSeries.setData(
-      chart.candles.map((c) => ({
-        time: c.time,
-        open: c.o,
-        high: c.h,
-        low: c.l,
-        close: c.c,
-      })),
+  if (loading) {
+    return (
+      <div className="chart-panel chart-loading"><p>Ładowanie wykresu...</p></div>
     );
+  }
 
-    const withValue = (candles, key) =>
-      candles
-        .map((c) => ({ time: c.time, value: c[key] }))
-        .filter((d) => d.value != null);
+  if (error) {
+    return (
+      <div className="chart-panel chart-error">
+        <p>Brak danych wykresu.</p>
+        <p className="chart-error-detail">{error}</p>
+      </div>
+    );
+  }
 
-    ema20Series.setData(withValue(chart.candles, 'ema20'));
-    ema50Series.setData(withValue(chart.candles, 'ema50'));
-    dcUpperSeries.setData(withValue(chart.candles, 'donchian_upper'));
-    dcLowerSeries.setData(withValue(chart.candles, 'donchian_lower'));
+  if (!chart || !chart.candles || chart.candles.length === 0) {
+    return (
+      <div className="chart-panel chart-empty">
+        <p>Brak danych wykresu.</p>
+        <p className="chart-error-detail">Brak świec D1 do wyświetlenia.</p>
+      </div>
+    );
+  }
 
-    api.timeScale().fitContent();
-    api.applyOptions({ width: ref.current.clientWidth || 700 });
-  }, [chart, ready]);
+  const candles = chart.candles.slice(-120);
+  if (candles.length === 0) {
+    return (
+      <div className="chart-panel chart-empty">
+        <p>Brak danych wykresu.</p>
+        <p className="chart-error-detail">Brak świec D1 do wyświetlenia.</p>
+      </div>
+    );
+  }
+
+  const { w, h } = dimensions;
+  const pad = { left: 45, right: 120, top: 25, bottom: 35 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const allLevels = [];
+
+  candles.forEach((c) => {
+    if (c.l != null && c.l < minY) minY = c.l;
+    if (c.h != null && c.h > maxY) maxY = c.h;
+    if (c.c != null) {
+      if (c.c < minY) minY = c.c;
+      if (c.c > maxY) maxY = c.c;
+    }
+  });
+
+  const hasSignal = signal && signal.entry != null;
+  let entryY = null, slY = null, tpY = null;
+  if (hasSignal) {
+    entryY = signal.entry;
+    slY = signal.sl != null ? signal.sl : null;
+    tpY = signal.tp != null ? signal.tp : null;
+    [entryY, slY, tpY].forEach((v) => {
+      if (v != null) {
+        if (v < minY) minY = v;
+        if (v > maxY) maxY = v;
+        allLevels.push({ v, label: v === entryY ? 'Entry' : v === slY ? 'SL' : 'TP' });
+      }
+    });
+  }
+
+  const range = maxY - minY;
+  const padPct = 0.08;
+  const yMin = minY - range * padPct;
+  const yMax = maxY + range * padPct;
+  const yScale = plotH / (yMax - yMin);
+
+  const yTicks = 5;
+  const yStep = (yMax - yMin) / yTicks;
+
+  const xStep = Math.max(1, Math.floor(candles.length / 6));
+  const xDates = candles.filter((_, i) => i % xStep === 0 || i === candles.length - 1);
+
+  const xFor = (i) => pad.left + (i / (candles.length - 1)) * plotW;
+  const yFor = (val) => pad.top + (yMax - val) * yScale;
+
+  const candleWidth = Math.max(1, Math.min(6, plotW / candles.length * 0.6));
+  let svgCandles = '';
+  let svgEma20 = '';
+  let svgEma50 = '';
+  let svgDcUp = '';
+  let svgDcLow = '';
+
+  candles.forEach((c, i) => {
+    const x = xFor(i);
+    const openY = yFor(c.o);
+    const closeY = yFor(c.c);
+    const highY = yFor(c.h);
+    const lowY = yFor(c.l);
+    const isUp = c.c >= c.o;
+
+    svgCandles += `<line x1="${x}" y1="${highY}" x2="${x}" y2="${lowY}" stroke="${isUp ? UP_COLOR : DOWN_COLOR}" stroke-width="1" />`;
+
+    const bodyTop = Math.min(openY, closeY);
+    const bodyHeight = Math.max(1, Math.abs(closeY - openY));
+    svgCandles += `<rect x="${x - candleWidth / 2}" y="${bodyTop}" width="${candleWidth}" height="${bodyHeight}" fill="${isUp ? UP_COLOR : DOWN_COLOR}" />`;
+
+    if (c.ema20 != null) {
+      const ey = yFor(c.ema20);
+      svgEma20 += `${i === 0 ? 'M' : 'L'} ${x} ${ey} `;
+    }
+    if (c.ema50 != null) {
+      const ey = yFor(c.ema50);
+      svgEma50 += `${i === 0 ? 'M' : 'L'} ${x} ${ey} `;
+    }
+    if (c.donchian_upper != null) {
+      const ey = yFor(c.donchian_upper);
+      svgDcUp += `${i === 0 ? 'M' : 'L'} ${x} ${ey} `;
+    }
+    if (c.donchian_lower != null) {
+      const ey = yFor(c.donchian_lower);
+      svgDcLow += `${i === 0 ? 'M' : 'L'} ${x} ${ey} `;
+    }
+  });
+
+  const lastCloseY = yFor(candles[candles.length - 1].c);
+
+  let svgYLabels = '';
+  let svgYGrid = '';
+  for (let t = 0; t <= yTicks; t++) {
+    const val = yMin + t * yStep;
+    const yy = yFor(val);
+    svgYLabels += `<text x="${pad.left - 8}" y="${yy + 4}" text-anchor="end" fill="#b8b2b2" font-size="10" font-family="system-ui">${fmtPrice(val, decimals)}</text>`;
+    svgYGrid += `<line x1="${pad.left}" y1="${yy}" x2="${pad.left + plotW}" y2="${yy}" stroke="#211818" stroke-width="1" />`;
+  }
+
+  let svgXLabels = '';
+  xDates.forEach(({ time }) => {
+    const i = candles.findIndex((c) => c.time === time);
+    const xx = xFor(i);
+    svgXLabels += `<text x="${xx}" y="${pad.top + plotH + 20}" text-anchor="middle" fill="#b8b2b2" font-size="10" font-family="system-ui">${time}</text>`;
+  });
+
+  let svgLevels = '';
+  let svgLevelLabels = '';
+  allLevels.forEach(({ v, label }) => {
+    const yy = yFor(v);
+    const color = label === 'SL' ? SL_COLOR : label === 'TP' ? TP_COLOR : ENTRY_COLOR;
+    svgLevels += `<line x1="${pad.left}" y1="${yy}" x2="${pad.left + plotW}" y2="${yy}" stroke="${color}" stroke-width="1.5" stroke-dasharray="6,4" />`;
+    svgLevelLabels += `<text x="${pad.left + plotW + 8}" y="${yy + 4}" fill="${color}" font-size="11" font-weight="800" font-family="system-ui">${label} ${fmtPrice(v, decimals)}</text>`;
+  });
+
+  let svgCloseLine = '';
+  let svgCloseLabel = '';
+  if (lastCloseY != null) {
+    svgCloseLine += `<line x1="${pad.left}" y1="${lastCloseY}" x2="${pad.left + plotW}" y2="${lastCloseY}" stroke="${CLOSE_COLOR}" stroke-width="1" stroke-dasharray="2,3" opacity="0.6" />`;
+    svgCloseLabel += `<text x="${pad.left + plotW + 8}" y="${lastCloseY + 4}" fill="${CLOSE_COLOR}" font-size="10" font-family="system-ui">Ostatnie zamknięcie: ${fmtPrice(candles[candles.length - 1].c, decimals)}</text>`;
+  }
+
+  const title = signal ? `${formatSymbolNameFromSignal(signal)} — D1 (ostatnie ${candles.length} świec)` : 'Wykres D1';
 
   return (
-    <div className="price-chart" ref={ref} style={{ width: '100%', height: 380 }}>
-      <p className="chart-caption">
-        Ceny z Yahoo są orientacyjne względem CFD XTB
-      </p>
+    <div className="price-chart-svg" style={{ width: '100%', height: h + 'px', position: 'relative' }}>
+      <div className="svg-container" style={{ width: '100%', height: h + 'px', overflow: 'auto' }}>
+        <svg
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${w} ${h}`}
+          preserveAspectRatio="xMidYMid meet"
+          style={{ display: 'block', background: '#0e0d0d' }}
+        >
+          <defs>
+            <style>{`
+              .axis-text { fill: #b8b2b2; font-size: 10px; font-family: system-ui, sans-serif; }
+              .level-text { font-size: 11px; font-weight: 800; font-family: system-ui, sans-serif; }
+              .close-text { fill: #ffffff; font-size: 10px; font-family: system-ui, sans-serif; }
+            `}</style>
+          </defs>
+          {svgYGrid}
+          {svgEma20 ? `<path d="${svgEma20}" fill="none" stroke="${EMA20_COLOR}" stroke-width="1.5" />` : null}
+          {svgEma50 ? `<path d="${svgEma50}" fill="none" stroke="${EMA50_COLOR}" stroke-width="1.5" />` : null}
+          {svgDcUp ? `<path d="${svgDcUp}" fill="none" stroke="${DC_COLOR}" stroke-width="1" stroke-dasharray="4,4" opacity="0.7" />` : null}
+          {svgDcLow ? `<path d="${svgDcLow}" fill="none" stroke="${DC_COLOR}" stroke-width="1" stroke-dasharray="4,4" opacity="0.7" />` : null}
+          <g>{svgCandles}</g>
+          {svgLevels}
+          {svgCloseLine}
+          {svgYLabels}
+          {svgXLabels}
+          {svgLevelLabels}
+          {svgCloseLabel}
+        </svg>
+      </div>
+      <div className="chart-caption" style={{ marginTop: 8 }}>
+        {title} · Ceny z Yahoo są orientacyjne względem CFD XTB
+      </div>
     </div>
   );
 }

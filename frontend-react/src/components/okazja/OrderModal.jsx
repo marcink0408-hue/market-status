@@ -2,10 +2,6 @@ import OrderTicket from '../order/OrderTicket.jsx';
 
 export default function OrderModal({
   instrument,
-  capital,
-  riskPct,
-  onSetCapital,
-  onSetRiskPct,
   onEnterOrder,
   onMarkSubmitted,
   onClose,
@@ -24,10 +20,6 @@ export default function OrderModal({
         <div className="modal-body">
           <OrderTicket
             instrument={instrument}
-            capital={capital}
-            riskPct={riskPct}
-            onSetCapital={onSetCapital}
-            onSetRiskPct={onSetRiskPct}
             onEnterOrder={onEnterOrder}
             onMarkSubmitted={onMarkSubmitted}
             xStationUrl={xStationUrl}

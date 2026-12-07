@@ -26,8 +26,8 @@ from .config import (
     SL_MIN_ATR,
     TIME_EXIT_BARS,
     VALID_BARS,
-    _add_trading_days,
 )
+from .setups import _add_trading_days
 
 
 # ---------------------------------------------------------------- helpers

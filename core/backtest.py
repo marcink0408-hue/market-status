@@ -254,7 +254,7 @@ def run_backtest(
 
     for symbol in INSTRUMENTS:
         cfg = INSTRUMENTS[symbol]
-        df, err = data_loader.fetch_d1(cfg["yahoo"], period="max", use_cache=True)
+        df, err = data_loader.fetch_d1(cfg["yahoo"], period="max")
         if err is not None or df is None:
             print(f"[SKIP] {symbol}: {err}")
             continue

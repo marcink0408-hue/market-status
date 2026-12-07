@@ -73,6 +73,8 @@ class InstrumentResult:
     reason: Optional[str] = None
     lot_info: Optional[dict] = None
     error: Optional[str] = None
+    strategy: Optional[str] = None
+    evidence_status: Optional[str] = None
 
 
 def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) -> dict:
@@ -149,6 +151,11 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
                     used_strategy = strategy_name
                     used_status = evidence_status
                     break
+
+            # Zawsze ustaw strategy/evidence_status z mapy (nawet bez sygnału)
+            if live_strategies:
+                result.strategy = live_strategies[0].get("strategy", "legacy_setups")
+                result.evidence_status = live_strategies[0].get("status", "OBSERWACJA")
 
             if sig is not None:
                 result.status = "READY"

@@ -80,6 +80,8 @@ def update_state(
             "atr_pct": res.get("atr_pct"),
             "regime": res.get("regime"),
             "status": res.get("status", "DATA_ERROR"),
+            "strategy": res.get("strategy"),
+            "evidence_status": res.get("evidence_status"),
             "signal": signal,
             "correlation_warning": res.get("correlation_warning"),
             "watch_text": res.get("watch_text"),
@@ -157,6 +159,9 @@ def _simulate_signal(
         for k in range(1, valid_bars + 1):
             j = i + k
             if j >= n:
+                break
+            # Brak kolumn OHLC -> nie można wyznaczyć wejścia, sygnał wygaśnie
+            if "open" not in df.columns or "high" not in df.columns or "low" not in df.columns:
                 break
             o = float(df["open"].iloc[j])
             h = float(df["high"].iloc[j])

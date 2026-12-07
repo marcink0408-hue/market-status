@@ -2,8 +2,9 @@ name: Daily Analysis v3
 
 on:
   schedule:
-    # 05:30 UTC, wt-sob (po zamknieciu D1 poprzedniego dnia)
-    - cron: '30 5 * * 2-6'
+    # 05:30 UTC, poniedziałek–piątek (po zamknięciu D1 poprzedniego dnia;
+    # w poniedziałek rano przychodzą sygnały z piątkowego zamknięcia).
+    - cron: '30 5 * * 1-5'
   workflow_dispatch:
   push:
     branches:
@@ -26,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  analyze-publish:
+  analyze:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout v3
@@ -44,7 +45,7 @@ jobs:
 
       - name: Uruchom skaner EOD D1
         run: python run_daily.py
-        # run_daily.py zwraca kod 1 gdy WSZYSTKIE instrumenty maja DATA_ERROR.
+        # run_daily.py zwraca kod 1 gdy wszystkie instrumenty mają DATA_ERROR.
 
       - name: Commit zmienioną historię sygnałów ([skip ci])
         if: success()
@@ -85,16 +86,15 @@ jobs:
         with:
           path: frontend-react/dist
 
-      - name: Wyślij komunikat na Telegrama
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        continue-on-error: true
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_message.py
+      - name: Upload state.json dla zadania telegram
+        uses: actions/upload-artifact@v4
+        with:
+          name: state-json
+          path: output/state.json
+          retention-days: 7
 
-  deploy:
-    needs: analyze-publish
+  publish:
+    needs: analyze
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -106,3 +106,30 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  telegram:
+    needs: [analyze, publish]
+    if: always() && needs.analyze.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'telegram test'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout v3
+        uses: actions/checkout@v5.1.0
+        with:
+          ref: v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.3.0
+        with:
+          python-version: '3.12'
+
+      - name: Pobierz artefakt state.json
+        uses: actions/download-artifact@v4
+        with:
+          name: state-json
+          path: output/
+
+      - name: Wyślij komunikat na Telegrama
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/telegram_message.py

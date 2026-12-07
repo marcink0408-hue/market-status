@@ -4,13 +4,13 @@
 
 Jedyna ścieżka produkcyjna to workflow `.github/workflows/daily.yml` na gałęzi `v3`:
 
-1. **Triggery:** `schedule` (05:30 UTC, wt–sob, `30 5 * * 2-6`), `workflow_dispatch` oraz `push` na `v3` ograniczony ścieżkami (`frontend-react/**`, `core/**`, `scripts/**`, `run_daily.py`, `requirements.txt`, `.github/workflows/daily.yml`).
+1. **Triggery:** `schedule` (05:30 UTC, poniedziałek–piątek, `30 5 * * 1-5`), `workflow_dispatch` oraz `push` na `v3` ograniczony ścieżkami (`frontend-react/**`, `core/**`, `scripts/**`, `run_daily.py`, `requirements.txt`, `.github/workflows/daily.yml`).
 2. **Analiza:** `checkout` (`ref: v3`), Python 3.12, `pip install -r requirements.txt`, `python run_daily.py` — generuje `output/state.json`, `output/chart/*.json` i aktualizuje `history/signals.json`.
 3. **Commit historii:** automatyczny commit `history/signals.json` z `[skip ci]` na gałęzi `v3` (ścieżka `history/signals.json` nie jest w filtrze `push`, więc nie uruchamia nowego przebiegu).
 4. **Build:** Node 20, `npm ci`, `npm run build` w `frontend-react` (`base: '/market-status/'`).
 5. **Dane do builda:** `output/state.json`, `output/chart/*.json`, `history/signals.json` kopiowane do `frontend-react/dist/data/` (zgodnie z `dataDir()` — produkcja używa katalogu `data/`).
 6. **Publikacja:** `actions/upload-pages-artifact@v3` + `actions/deploy-pages@v4` w środowisku `github-pages`.
-7. **Telegram:** `scripts/telegram_message.py` czyta `output/state.json` i wysyła komunikat po polsku (tylko dla `schedule` i `workflow_dispatch`, `continue-on-error: true`). Gdy brak sekretów — tylko podgląd na stdout, kod 0.
+7. **Telegram:** osobny job `telegram` (`needs: [analyze, publish]`, bez `continue-on-error` – błąd wysyłki jest widoczny jako czerwony job i nie blokuje publikacji strony, która odbywa się w osobnym jobie `publish`). Wysyłka tylko gdy analiza się powiodła oraz dla `schedule`, `workflow_dispatch` lub commita z frazą "telegram test" w treści. Skrypt `scripts/telegram_message.py` czyta `output/state.json` (pobrane z artefaktu `state-json`) i wysyła komunikat po polsku (zwykły tekst, bez `parse_mode`, maks. 4000 znaków) przez API Telegrama (`urllib`). Gdy brak sekretów — skrypt kończy się kodem 1 z komunikatem "BRAK SEKRETÓW...".
 
 ## Mechanizm publikacji i adres strony
 
@@ -28,7 +28,8 @@ Jedyna ścieżka produkcyjna to workflow `.github/workflows/daily.yml` na gałę
 ## Weryfikacja (Faza 3)
 
 - `npm run build` w `frontend-react` — przeszło lokalnie.
-- `python scripts/telegram_message.py` na `output/state.json` — wypisuje poprawną treść, nie wysyła (brak sekretów lokalnie).
+- `python scripts/telegram_message.py --dry-run` na wygenerowanym `output/state.json` — wypisuje poprawną treść (kod 0), nie wysyła (brak sekretów lokalnie).
+- Wysyłka na żywo następuje w jobie `telegram` po commicie ze słowem "telegram test" w treści, po `schedule` lub po `workflow_dispatch` (gdy analiza się powiedzie).
 - `gh` nie jest zainstalowane w tym środowisku, więc nie można było monitorować przebiegu na GitHub Actions ani wywołać `gh run watch`. Publikacja i przełączenie domyślnej gałęzi wymagają potwierdzenia ręcznego (patrz niżej).
 
 ## DOKŁADNE kroki kliknięć (jeśli pozostały)

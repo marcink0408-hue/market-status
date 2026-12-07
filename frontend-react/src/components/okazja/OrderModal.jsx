@@ -1,30 +1,11 @@
-import OrderTicket from '../order/OrderTicket.jsx';
+import OrderPanel from '../order/OrderTicket.jsx';
 
-export default function OrderModal({
-  instrument,
-  onEnterOrder,
-  onMarkSubmitted,
-  onClose,
-  xStationUrl,
-}) {
+export default function OrderModal({ instrument, onClose }) {
   if (!instrument) return null;
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Panel zlecenia">
-      <div className="modal">
-        <div className="modal-header">
-          <h2>Panel zlecenia — {instrument.xtb_symbol || instrument.symbol}</h2>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Zamknij">
-            ✕
-          </button>
-        </div>
-        <div className="modal-body">
-          <OrderTicket
-            instrument={instrument}
-            onEnterOrder={onEnterOrder}
-            onMarkSubmitted={onMarkSubmitted}
-            xStationUrl={xStationUrl}
-          />
-        </div>
+    <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Panel zlecenia" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <OrderPanel instrument={instrument} onClose={onClose} />
       </div>
     </div>
   );

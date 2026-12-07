@@ -4,17 +4,11 @@ export default function InstrumentPanel({
   instruments,
   activeSymbol,
   onSelect,
-  submitted = {},
 }) {
   const sorted = [...instruments].sort((a, b) => {
     const rank = (item) => (item.status === 'READY' ? 0 : item.status === 'WATCH' ? 1 : 2);
     return rank(a) - rank(b) || String(a.symbol).localeCompare(String(b.symbol));
   });
-
-  const isSubmitted = (instrument) => {
-    if (!instrument.signal) return false;
-    return submitted[`${instrument.symbol}+${instrument.signal.signal_bar_date}`] === true;
-  };
 
   return (
     <section className="space-y-4" aria-labelledby="instruments-heading">
@@ -30,7 +24,6 @@ export default function InstrumentPanel({
             instrument={instrument}
             selected={String(activeSymbol).toLowerCase() === String(instrument.symbol).toLowerCase()}
             onSelect={onSelect}
-            submitted={isSubmitted(instrument)}
           />
         ))}
       </div>

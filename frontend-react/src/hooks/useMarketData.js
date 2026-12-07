@@ -20,7 +20,6 @@ export function useMarketData() {
   const demo = isDemo();
   const [state, setState] = useState(null);
   const [charts, setCharts] = useState({});
-  const [history, setHistory] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | ready | error
   const [error, setError] = useState(null);
   const [dataAgeWarning, setDataAgeWarning] = useState(false);
@@ -39,18 +38,6 @@ export function useMarketData() {
       if (requestId !== requestIdRef.current) return;
       setState(data);
       setDataAgeWarning(isRecentBar(data.last_bar_date, MAX_DATA_AGE_DAYS));
-
-      const histPath = demo ? 'demo/history/signals.json' : `${dataDir()}/history/signals.json`;
-      try {
-        const hres = await fetch(url(histPath), { cache: 'no-store' });
-        if (hres.ok) {
-          const hist = await hres.json();
-          setHistory(hist);
-        }
-      } catch (e) {
-        // Historia nie jest krytyczna dla widoku głównego.
-        setHistory(null);
-      }
 
       setStatus('ready');
     } catch (err) {
@@ -113,7 +100,6 @@ export function useMarketData() {
     charts,
     chartLoading,
     chartError,
-    history,
     status,
     error,
     dataAgeWarning,

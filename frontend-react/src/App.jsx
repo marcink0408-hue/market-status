@@ -1,12 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useMarketData, isDemo } from './hooks/useMarketData.js';
 import { welcomeSummary } from './utils/welcome.js';
-import {
-  XSTATION_URL,
-  MAX_DATA_AGE_DAYS,
-  FOOTER_NOTE,
-  LOCALSTORAGE,
-} from './config.js';
+import { MAX_DATA_AGE_DAYS } from './config.js';
 import Header from './components/layout/Header.jsx';
 import WelcomeScreen from './components/layout/WelcomeScreen.jsx';
 import InstrumentPanel from './components/instruments/InstrumentPanel.jsx';
@@ -22,7 +17,6 @@ export default function App() {
     charts,
     chartLoading,
     chartError,
-    history,
     status,
     error,
     dataAgeWarning,
@@ -35,86 +29,28 @@ export default function App() {
   const [activeSymbol, setActiveSymbol] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedModalInstrument, setSelectedModalInstrument] = useState(null);
-  const [submitted, setSubmitted] = useState({});
   const modalAutoOpened = useRef(false);
-
-  // localStorage: tylko sygnały złożone (kapitał i ryzyko usunięte z UI)
-  useEffect(() => {
-    try {
-      const submitted = {};
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith(LOCALSTORAGE.SUBMITTED)) submitted[key] = true;
-      }
-      setSubmitted(submitted);
-    } catch (e) {
-      // localStorage niedostępny — działamy bez trwałości
-    }
-  }, []);
-
-  const pendingInstruments = readyInstruments.filter(
-    (i) => i.signal && !submitted[`${i.symbol}+${i.signal.signal_bar_date}`],
-  );
-
-  const pendingCount = pendingInstruments.length;
-  const pendingInstrument = pendingInstruments[0] || null;
 
   const welcomeLine = welcomeSummary(instruments, lastBarDate);
 
-  // Nieozłożone sygnały READY: pomiń ekran powitalny (nawet jeśli welcome jeszcze true).
+  // Domyślny instrument wykresu: pierwszy READY (KANDYDAT przed OBSERWACJA),
+  // gold w ostatniej kolejności.
+  const defaultSymbol = useMemo(() => {
+    const ready = instruments.filter((i) => i.status === 'READY');
+    if (ready.length === 0) return instruments[0]?.symbol || null;
+    const rank = (i) => {
+      if (i.symbol === 'gold') return 100; // gold zawsze na końcu
+      const e = i.signal?.evidence_status;
+      return e === 'KANDYDAT' ? 0 : e === 'OBSERWACJA' ? 1 : 2;
+    };
+    return [...ready].sort((a, b) => rank(a) - rank(b))[0]?.symbol || null;
+  }, [instruments]);
+
+  // Nieozłożone sygnały READY: pomiń ekran powitalny.
   useEffect(() => {
-    if (pendingInstrument && welcome) {
-      setWelcome(false);
-    }
-  }, [pendingInstrument, welcome]);
-
-  // Nieozłożony sygnał READY: od razu otwórz modal z panelem zlecenia (raz w sesji).
-  useEffect(() => {
-    if (status === 'ready' && pendingInstrument && !modalAutoOpened.current) {
-      modalAutoOpened.current = true;
-      setModalOpen(true);
-    }
-  }, [status, pendingInstrument]);
-
-  const isSubmitted = useCallback(
-    (instrument) => {
-      if (!instrument.signal) return false;
-      return submitted[`${instrument.symbol}+${instrument.signal.signal_bar_date}`] === true;
-    },
-    [submitted],
-  );
-
-  const handleMarkSubmitted = useCallback(
-    (instrument) => {
-      if (!instrument.signal) return;
-      // Tryb demo: UI aktualizowane (baner znika), ale nic nie trafia do localStorage.
-      if (!isDemo()) {
-        try {
-          localStorage.setItem(
-            `${LOCALSTORAGE.SUBMITTED}${instrument.symbol}+${instrument.signal.signal_bar_date}`,
-            '1',
-          );
-        } catch (e) {
-          // localStorage niedostępny
-        }
-      }
-      setSubmitted((prev) => ({
-        ...prev,
-        [`${instrument.symbol}+${instrument.signal.signal_bar_date}`]: true,
-      }));
-      setModalOpen(false);
-    },
-    [],
-  );
-
-  const handleEnterOrder = useCallback(
-    (instrument) => {
-      if (instrument && XSTATION_URL) {
-        void window.open(XSTATION_URL, '_blank');
-      }
-    },
-    [],
-  );
+    const pending = readyInstruments.find((i) => i.signal);
+    if (pending && welcome) setWelcome(false);
+  }, [readyInstruments, welcome]);
 
   // Błąd pobrania danych: komunikat "Brak danych" z przyciskiem "Spróbuj ponownie".
   if (status === 'error') {
@@ -147,68 +83,51 @@ export default function App() {
   }
 
   // Dane załadowane: decyzja o powitaniu.
-  if (welcome && !pendingInstrument) {
+  if (welcome && !readyInstruments.some((i) => i.signal)) {
     return <WelcomeScreen onEnter={() => setWelcome(false)} summary={welcomeLine} />;
   }
-
-  const title = pendingCount > 0 ? `(${pendingCount}) Market Status` : 'Market Status';
 
   return (
     <div className="app-shell min-h-screen text-text">
       {demo && (
-        <div className="demo-banner">
-          TRYB DEMO - dane przykładowe
-        </div>
+        <div className="demo-banner">TRYB DEMO - dane przykładowe</div>
       )}
       {dataAgeWarning && !demo && (
         <div className="warning-banner">
           Dane mogą być nieaktualne (ostatnia świeca {lastBarDate}, próg {MAX_DATA_AGE_DAYS} dni).
         </div>
       )}
-      <Header
-        overallStatus={status}
-        error={error}
-        refresh={refresh}
-        demo={demo}
-        pendingCount={pendingCount}
-        title={title}
-      />
-      {pendingInstruments.length > 0 && !isSubmitted(pendingInstruments[0]) && (
+      <Header demo={demo} />
+      {readyInstruments.length > 0 && (
         <OkazjaBanners
-          instruments={pendingInstruments}
-          onEnter={(inst) => { setModalOpen(true); setSelectedModalInstrument(inst); }}
+          instruments={readyInstruments}
+          onEnter={(inst) => {
+            setModalOpen(true);
+            setSelectedModalInstrument(inst);
+          }}
         />
       )}
       {modalOpen && selectedModalInstrument && selectedModalInstrument.order_ticket && (
         <OrderModal
           instrument={selectedModalInstrument}
-          onEnterOrder={() => handleEnterOrder(selectedModalInstrument)}
-          onMarkSubmitted={() => handleMarkSubmitted(selectedModalInstrument)}
           onClose={() => setModalOpen(false)}
-          xStationUrl={XSTATION_URL}
         />
       )}
       <main className="dashboard-enter w-full max-w-[1800px] mx-auto p-4 md:p-6 space-y-8">
         <InstrumentPanel
           instruments={instruments}
-          activeSymbol={activeSymbol}
-          onSelect={setActiveSymbol}
-          submitted={submitted}
+          activeSymbol={activeSymbol || defaultSymbol}
+          onSelect={(instrument) => setActiveSymbol(instrument.symbol)}
         />
         <MainWorkspace
           instruments={instruments}
-          activeSymbol={activeSymbol}
+          activeSymbol={activeSymbol || defaultSymbol}
           charts={charts}
           chartLoading={chartLoading}
           chartError={chartError}
-          history={history}
           loadChart={(symbol) => void loadChart(symbol)}
         />
-        <footer className="mt-6 pt-4 border-t border-border/30 text-[0.6rem] leading-relaxed text-[var(--text-muted)] px-2">
-          {FOOTER_NOTE}
-        </footer>
       </main>
     </div>
   );
 }
-

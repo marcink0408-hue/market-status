@@ -8,12 +8,20 @@ import {
   isRecentBar,
 } from '../src/utils/format.js';
 
-test('formatPrice zaokrągla do podanej liczby miejsc (pl-PL)', () => {
-  expect(formatPrice(5490.123456, 2)).toBe('5490,12');
-  expect(formatPrice(1.08523, 5)).toBe('1,08523');
-  expect(formatPrice(5490, 2)).toBe('5490,00');
-  expect(formatPrice(null)).toBe('—');
-  expect(formatPrice(NaN)).toBe('—');
+test('formatPrice zaokrągla według symbolu i kontekstu (pl-PL)', () => {
+  // indeksy i gold: 0 miejsc
+  expect(formatPrice('us500', 5490.123456, 'card')).toBe('5490');
+  expect(formatPrice('uk100', 8210.9, 'card')).toBe('8211');
+  expect(formatPrice('gold', 2650.4, 'card')).toBe('2650');
+  // eurusd: 4 miejsca wszędzie
+  expect(formatPrice('eurusd', 1.08523, 'order')).toBe('1,0852');
+  expect(formatPrice('eurusd', 1.08523, 'chart')).toBe('1,0852');
+  // usdjpy: watch/card 0, order/chart 2
+  expect(formatPrice('usdjpy', 161.46, 'watch')).toBe('161');
+  expect(formatPrice('usdjpy', 161.46, 'order')).toBe('161,46');
+  expect(formatPrice('usdjpy', 161.46, 'chart')).toBe('161,46');
+  expect(formatPrice(null, null)).toBe('—');
+  expect(formatPrice('eurusd', NaN)).toBe('—');
 });
 
 test('formatPLN formatuje walutę', () => {

@@ -1,5 +1,9 @@
 import { formatSymbolName } from '../../config.js';
 
+function dirPl(direction) {
+  return direction === 'SHORT' ? 'SPRZEDAJ' : 'KUPNO';
+}
+
 function evidencePill(status) {
   if (status === 'KANDYDAT') {
     return (
@@ -19,7 +23,7 @@ function evidencePill(status) {
 }
 
 export default function OkazjaBanners({ instruments, onEnter }) {
-  // Sortuj: KANDYDAT primeiro, potem OBSERWACJA
+  // Sortuj: KANDYDAT primero, potem OBSERWACJA
   const sorted = [...instruments].sort((a, b) => {
     const rank = (s) => {
       const e = s.signal?.evidence_status;
@@ -34,21 +38,13 @@ export default function OkazjaBanners({ instruments, onEnter }) {
     <div className="okazja-banners" role="alert" aria-live="polite">
       {sorted.map((instrument) => {
         const signal = instrument.signal || {};
-        const dir = signal.direction === 'SHORT' ? 'SPRZEDAJ' : 'KUPNO';
-        const strategyName = signal.strategy || '—';
         const evidence = signal.evidence_status;
         return (
-          <div
-            key={instrument.symbol}
-            className="okazja-banner"
-          >
+          <div key={instrument.symbol} className="okazja-banner">
             <span className="okazja-dot" aria-hidden="true"></span>
             <span className="okazja-text">
               OKAZJA:{' '}
-              <b>{formatSymbolName(instrument.symbol)} {dir}</b> (
-              {signal.type || '—'})
-              {' · '}
-              {strategyName}
+              <b>{formatSymbolName(instrument.symbol)} {dirPl(signal.direction)}</b>{' '}
               {evidence && evidencePill(evidence)}
             </span>
             <button

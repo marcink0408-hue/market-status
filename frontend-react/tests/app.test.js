@@ -13,33 +13,39 @@ const instruments = demoState.instruments;
 
 function renderWorkspace(activeSymbol = 'us500') {
   const loadChart = vi.fn();
-  const utils = render(
+  render(
     React.createElement(MainWorkspace, {
       instruments,
       activeSymbol,
       charts: {},
-      history: {},
+      chartLoading: {},
+      chartError: {},
       loadChart,
     }),
   );
-  return { ...utils, loadChart };
+  return { loadChart };
 }
 
-describe('MainWorkspace z danymi demo (public/demo/state.json)', () => {
-  it('renderuje bez wyjątku — brak TDZ: instrument jest zadeklarowany przed useEffect', () => {
-    const { container } = renderWorkspace();
-    expect(container).toBeInTheDocument();
-  });
-
-  it('wyswietla panel INSTRUMENTY i symbole z demola', () => {
+describe('MainWorkspace (sekcja wykresu)', () => {
+  it('renderuje sekcję wykresu bez wyjątku', () => {
     renderWorkspace();
-    expect(screen.getByText('INSTRUMENTY')).toBeInTheDocument();
-    expect(screen.getByText(/US500/)).toBeInTheDocument();
-    expect(screen.getByText(/EUR\/USD/)).toBeInTheDocument();
+    expect(screen.getByText(/Wykres — US500 \(D1\)/)).toBeInTheDocument();
   });
 
-  it('laduje wykres dla aktywnego symbolu z demola', () => {
+  it('nie renderuje zakładek ani zakładki Historia', () => {
+    renderWorkspace();
+    expect(screen.queryByText('Kafelki')).not.toBeInTheDocument();
+    expect(screen.queryByText('Wykres')).not.toBeInTheDocument();
+    expect(screen.queryByText('Historia')).not.toBeInTheDocument();
+  });
+
+  it('woła loadChart dla aktywnego symbolu (xtb_symbol)', () => {
     const { loadChart } = renderWorkspace('us500');
     expect(loadChart).toHaveBeenCalledWith('US500');
+  });
+
+  it('komunikat braku danych gdy brak świec', () => {
+    renderWorkspace();
+    expect(screen.getByText(/Brak danych wykresu/)).toBeInTheDocument();
   });
 });

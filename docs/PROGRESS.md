@@ -20,6 +20,18 @@
 - 2026-12-06: KROK 4 użytkownika — OrderTicket: dwa ostrzeżenia małą czcionką pod danymi (a) porównaj cenę wejścia z aktualnym kwotowaniem w xStation (Sell Stop poniżej wejścia / Buy Stop powyżej -> wykonanie natychmiastowe lub odrzucenie), (b) poziomy z danych Yahoo (orientacyjne) z zamknięcia sesji <signal_bar_date>. Styl CSS .ticket-warnings/.ticket-warning. 24/24 testów JS. Wszystko skommitowane i wypchnięte na v3.
 - 2026-12-06: KROK 5 użytkownika — finalne testy: 53/53 pytest (5 nowych: valid_until pt→śr, wt→pt, EXPIRED w state.py, order_ticket.entry == signal.entry przy entry != price), 24/24 testów JS (node --test), npm run build OK (index-B-Popahe.js 333 kB, gzip 106 kB). Wszystkie 5 punktów zrealizowane, skommitowane i wypchnięte na v3 (origin/v3..v3 pusty).
 
+- 2026-12-07: Zadanie układu frontendu i Telegram (zadanie 8/8):
+  - Frontend (odchudzona wersja): nagłówek tylko "MARCIN – MÓJ XTB" z logo "M" (usunięto "Trading Dashboard", "| (3) Market Status", GO, ODŚWIEŻ); usunięto zakładki Kafelki/Wykres/Historia, drugi rząd INSTRUMENTY, zakładkę HISTORIA (UI i fetch history/signals.json) oraz stopkę "Silnik w fazie testów..."; nowy układ: baner OKAZJA, pojedynczy rząd kafelków, stała sekcja WYKRES pod nimi; domyślny wykres = pierwszy READY (KANDYDAT przed OBSERWACJA, gold na końcu).
+  - Baner OKAZJA: "OKAZJA: <INSTRUMENT> <SPRZEDAJ|KUP> (<KANDYDAT|OBSERWACJA>)" + przycisk "Pokaż zlecenie", bez nazwy setupu/strategii.
+  - Karty: pełna nazwa (EUR/USD, GOLD, US500, UK100, USD/JPY), Trend (WZROSTOWY/SPADKOWY/BOCZNY), Status (GOTOWY/CZEKAJ/BRAK SETUPU/BŁĄD DANYCH), Strategia (tylko plakietka KANDYDAT/OBSERWACJA), Korelacja (nazwy jak na kartach), WATCH "Obserwuj" (bez nawiasu odległości ATR); usunięto Setup, Grupę, ATR.
+  - formatPrice(symbol, value, context): us500/uk100/gold = 0 miejsc; usdjpy = 0 (karta/watch) / 2 (zamówienie/wykres); eurusd = 4; formatWatchText zamienia liczby w opisie i usuwa "(odległość ...)".
+  - Panel zlecenia: "Panel zlecenia — <INSTRUMENT>" + ✕, Kierunek / Cena wejścia / SL / TP (formatPrice kontekst "order") / DATA, bez przycisków Kopiuj/WEJDŹ/Wysłano, bez localStorage.
+  - Wykres stały pod kartami: SVG D1, ostatnie 120 świec, linie Wejście/SL/TP tylko dla READY, błędy po polsku, error boundary; test vitest (jsdom) z zamockowanym fetch serwującym output/state.json i chart/*.json — ≥50 świec i 3 linie poziomów dla READY; npm test 29/29, npm run build OK.
+  - Poprawiono sekwencje \uXXXX na prawdziwe znaki UTF-8 i "Sprzedaź".
+  - Telegram: cron daily.yml na 30 5 * * 1-5; osobny job `telegram` (needs analyze+publish, if: always() && analyze success, artefakt state-json, bez continue-on-error); przepisany scripts/telegram_message.py (polski, zwykły tekst, max 4000 znaków, urllib, --dry-run, BRAK SEKRETÓW -> kod 1).
+  - docs/DEPLOY.md i docs/PROGRESS.md zaktualizowane.
+  Wszystko skommitowane i wypchnięte na v3.
+
 ## Decyzje projektu (stałe, niezmienne bez zgody użytkownika)
 
 - **Cel:** skaner End-of-Day D1 dla swing tradera XTB; użytkownik sprawdza raz dziennie wieczorem, składa zlecenia oczekujące i czeka na SL/TP. Brak niskich interwałów.

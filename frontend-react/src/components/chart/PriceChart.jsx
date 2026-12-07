@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
+import { formatPrice } from '../../utils/format.js';
 
 const UP_COLOR = '#45e18c';
 const DOWN_COLOR = '#ff5147';
@@ -10,19 +11,31 @@ const SL_COLOR = '#ff5147';
 const TP_COLOR = '#45e18c';
 const CLOSE_COLOR = '#ffffff';
 
-function fmtPrice(v, decimals) {
+const NAMES = {
+  US500: 'US500',
+  UK100: 'UK100',
+  EURUSD: 'EUR/USD',
+  USDJPY: 'USD/JPY',
+  GOLD: 'GOLD',
+};
+
+function symbolKey(signal) {
+  if (!signal) return 'eurusd';
+  return String(signal.xtb_symbol || signal.symbol || 'eurusd').toLowerCase();
+}
+
+function fmtPrice(symbol, v, context) {
   if (v == null) return '—';
-  return v.toFixed(decimals);
+  return formatPrice(symbol, v, context);
 }
 
 function formatSymbolNameFromSignal(signal) {
   if (!signal) return '—';
   const xtb = signal.xtb_symbol || signal.symbol || '—';
-  const names = { US500: 'US500', UK100: 'UK100', EURUSD: 'EUR/USD', USDJPY: 'USD/JPY', GOLD: 'GOLD' };
-  return names[xtb] || xtb;
+  return NAMES[xtb] || xtb;
 }
 
-export default function PriceChart({ chart, signal, loading, error, decimals = 2 }) {
+export default function PriceChart({ chart, signal, loading, error }) {
   const containerRef = useRef(null);
   const [dimensions, setDimensions] = useState({ w: 700, h: 360 });
 
@@ -71,6 +84,7 @@ export default function PriceChart({ chart, signal, loading, error, decimals = 2
     );
   }
 
+  const symbol = symbolKey(signal);
   const { w, h } = dimensions;
   const pad = { left: 45, right: 120, top: 25, bottom: 35 };
   const plotW = w - pad.left - pad.right;
@@ -93,13 +107,13 @@ export default function PriceChart({ chart, signal, loading, error, decimals = 2
   let entryY = null, slY = null, tpY = null;
   if (hasSignal) {
     entryY = signal.entry;
-    slY = signal.sl != null ? signal.sl : null;
-    tpY = signal.tp != null ? signal.tp : null;
+    slY = signal.stop != null ? signal.stop : null;
+    tpY = signal.target != null ? signal.target : null;
     [entryY, slY, tpY].forEach((v) => {
       if (v != null) {
         if (v < minY) minY = v;
         if (v > maxY) maxY = v;
-        allLevels.push({ v, label: v === entryY ? 'Entry' : v === slY ? 'SL' : 'TP' });
+        allLevels.push({ v, label: v === entryY ? 'Wejście' : v === slY ? 'SL' : 'TP' });
       }
     });
   }
@@ -159,13 +173,13 @@ export default function PriceChart({ chart, signal, loading, error, decimals = 2
   });
 
   const lastCloseY = yFor(candles[candles.length - 1].c);
-
   let svgYLabels = '';
+
   let svgYGrid = '';
   for (let t = 0; t <= yTicks; t++) {
     const val = yMin + t * yStep;
     const yy = yFor(val);
-    svgYLabels += `<text x="${pad.left - 8}" y="${yy + 4}" text-anchor="end" fill="#b8b2b2" font-size="10" font-family="system-ui">${fmtPrice(val, decimals)}</text>`;
+    svgYLabels += `<text x="${pad.left - 8}" y="${yy + 4}" text-anchor="end" fill="#b8b2b2" font-size="10" font-family="system-ui">${fmtPrice(symbol, val, 'chart')}</text>`;
     svgYGrid += `<line x1="${pad.left}" y1="${yy}" x2="${pad.left + plotW}" y2="${yy}" stroke="#211818" stroke-width="1" />`;
   }
 
@@ -182,17 +196,17 @@ export default function PriceChart({ chart, signal, loading, error, decimals = 2
     const yy = yFor(v);
     const color = label === 'SL' ? SL_COLOR : label === 'TP' ? TP_COLOR : ENTRY_COLOR;
     svgLevels += `<line x1="${pad.left}" y1="${yy}" x2="${pad.left + plotW}" y2="${yy}" stroke="${color}" stroke-width="1.5" stroke-dasharray="6,4" />`;
-    svgLevelLabels += `<text x="${pad.left + plotW + 8}" y="${yy + 4}" fill="${color}" font-size="11" font-weight="800" font-family="system-ui">${label} ${fmtPrice(v, decimals)}</text>`;
+    svgLevelLabels += `<text x="${pad.left + plotW + 8}" y="${yy + 4}" fill="${color}" font-size="11" font-weight="800" font-family="system-ui">${label} ${fmtPrice(symbol, v, 'chart')}</text>`;
   });
 
   let svgCloseLine = '';
   let svgCloseLabel = '';
   if (lastCloseY != null) {
     svgCloseLine += `<line x1="${pad.left}" y1="${lastCloseY}" x2="${pad.left + plotW}" y2="${lastCloseY}" stroke="${CLOSE_COLOR}" stroke-width="1" stroke-dasharray="2,3" opacity="0.6" />`;
-    svgCloseLabel += `<text x="${pad.left + plotW + 8}" y="${lastCloseY + 4}" fill="${CLOSE_COLOR}" font-size="10" font-family="system-ui">Ostatnie zamknięcie: ${fmtPrice(candles[candles.length - 1].c, decimals)}</text>`;
+    svgCloseLabel += `<text x="${pad.left + plotW + 8}" y="${lastCloseY + 4}" fill="${CLOSE_COLOR}" font-size="10" font-family="system-ui">Ostatnie zamknięcie: ${fmtPrice(symbol, candles[candles.length - 1].c, 'chart')}</text>`;
   }
 
-  const title = signal ? `${formatSymbolNameFromSignal(signal)} — D1 (ostatnie ${candles.length} świec)` : 'Wykres D1';
+  const title = signal ? `Wykres — ${formatSymbolNameFromSignal(signal)} (D1)` : 'Wykres D1';
 
   return (
     <div className="price-chart-svg" style={{ width: '100%', height: h + 'px', position: 'relative' }}>
@@ -211,18 +225,18 @@ export default function PriceChart({ chart, signal, loading, error, decimals = 2
               .close-text { fill: #ffffff; font-size: 10px; font-family: system-ui, sans-serif; }
             `}</style>
           </defs>
-          {svgYGrid}
-          {svgEma20 ? `<path d="${svgEma20}" fill="none" stroke="${EMA20_COLOR}" stroke-width="1.5" />` : null}
-          {svgEma50 ? `<path d="${svgEma50}" fill="none" stroke="${EMA50_COLOR}" stroke-width="1.5" />` : null}
-          {svgDcUp ? `<path d="${svgDcUp}" fill="none" stroke="${DC_COLOR}" stroke-width="1" stroke-dasharray="4,4" opacity="0.7" />` : null}
-          {svgDcLow ? `<path d="${svgDcLow}" fill="none" stroke="${DC_COLOR}" stroke-width="1" stroke-dasharray="4,4" opacity="0.7" />` : null}
-          <g>{svgCandles}</g>
-          {svgLevels}
-          {svgCloseLine}
-          {svgYLabels}
-          {svgXLabels}
-          {svgLevelLabels}
-          {svgCloseLabel}
+          {svgYGrid ? <g dangerouslySetInnerHTML={{ __html: svgYGrid }} /> : null}
+          {svgEma20 ? <path d={svgEma20} fill="none" stroke={EMA20_COLOR} strokeWidth={1.5} /> : null}
+          {svgEma50 ? <path d={svgEma50} fill="none" stroke={EMA50_COLOR} strokeWidth={1.5} /> : null}
+          {svgDcUp ? <path d={svgDcUp} fill="none" stroke={DC_COLOR} strokeWidth={1} strokeDasharray="4,4" opacity={0.7} /> : null}
+          {svgDcLow ? <path d={svgDcLow} fill="none" stroke={DC_COLOR} strokeWidth={1} strokeDasharray="4,4" opacity={0.7} /> : null}
+          <g dangerouslySetInnerHTML={{ __html: svgCandles }} />
+          <g dangerouslySetInnerHTML={{ __html: svgLevels }} />
+          {svgCloseLine ? <g dangerouslySetInnerHTML={{ __html: svgCloseLine }} /> : null}
+          <g dangerouslySetInnerHTML={{ __html: svgYLabels }} />
+          <g dangerouslySetInnerHTML={{ __html: svgXLabels }} />
+          <g dangerouslySetInnerHTML={{ __html: svgLevelLabels }} />
+          {svgCloseLabel ? <g dangerouslySetInnerHTML={{ __html: svgCloseLabel }} /> : null}
         </svg>
       </div>
       <div className="chart-caption" style={{ marginTop: 8 }}>

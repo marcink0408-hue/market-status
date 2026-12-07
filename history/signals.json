@@ -107,7 +107,7 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-07T20:32:24.328124+00:00",
-      "updated_at": "2026-12-07T22:48:49.220835+00:00"
+      "updated_at": "2026-12-07T22:56:03.071009+00:00"
     },
     "gold+2026-12-07T00:00:00": {
       "symbol": "gold",
@@ -128,12 +128,33 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-07T20:32:24.328124+00:00",
-      "updated_at": "2026-12-07T22:48:49.220835+00:00"
+      "updated_at": "2026-12-07T22:56:03.071009+00:00"
+    },
+    "eurusd+2026-12-04T00:00:00": {
+      "symbol": "eurusd",
+      "signal_bar_date": "2026-12-04T00:00:00",
+      "type": "BREAKOUT",
+      "direction": "SHORT",
+      "order_type": "SELL_STOP",
+      "entry": 1.08017,
+      "stop": 1.090509,
+      "target": 1.054323,
+      "strategy": "legacy_setups",
+      "evidence_status": "OBSERWACJA",
+      "valid_bars": 3,
+      "time_exit_bars": 20,
+      "rr": 2.5,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-07T22:56:03.071009+00:00",
+      "updated_at": "2026-12-07T22:56:03.071009+00:00"
     }
   },
   "stats": {
-    "total": 6,
-    "pending": 5,
+    "total": 7,
+    "pending": 6,
     "open": 0,
     "tp": 0,
     "sl": 0,
@@ -152,6 +173,6 @@
         "t": null
       }
     },
-    "updated_at": "2026-12-07T22:48:49.220835+00:00"
+    "updated_at": "2026-12-07T22:56:03.071009+00:00"
   }
 }

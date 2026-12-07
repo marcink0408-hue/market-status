@@ -1,0 +1,40 @@
+# DEPLOY — Market Status (gałąź v3)
+
+## Przepływ (cron -> analiza -> commit historii -> build -> publikacja -> Telegram)
+
+Jedyna ścieżka produkcyjna to workflow `.github/workflows/daily.yml` na gałęzi `v3`:
+
+1. **Triggery:** `schedule` (05:30 UTC, wt–sob, `30 5 * * 2-6`), `workflow_dispatch` oraz `push` na `v3` ograniczony ścieżkami (`frontend-react/**`, `core/**`, `scripts/**`, `run_daily.py`, `requirements.txt`, `.github/workflows/daily.yml`).
+2. **Analiza:** `checkout` (`ref: v3`), Python 3.12, `pip install -r requirements.txt`, `python run_daily.py` — generuje `output/state.json`, `output/chart/*.json` i aktualizuje `history/signals.json`.
+3. **Commit historii:** automatyczny commit `history/signals.json` z `[skip ci]` na gałęzi `v3` (ścieżka `history/signals.json` nie jest w filtrze `push`, więc nie uruchamia nowego przebiegu).
+4. **Build:** Node 20, `npm ci`, `npm run build` w `frontend-react` (`base: '/market-status/'`).
+5. **Dane do builda:** `output/state.json`, `output/chart/*.json`, `history/signals.json` kopiowane do `frontend-react/dist/data/` (zgodnie z `dataDir()` — produkcja używa katalogu `data/`).
+6. **Publikacja:** `actions/upload-pages-artifact@v3` + `actions/deploy-pages@v4` w środowisku `github-pages`.
+7. **Telegram:** `scripts/telegram_message.py` czyta `output/state.json` i wysyła komunikat po polsku (tylko dla `schedule` i `workflow_dispatch`, `continue-on-error: true`). Gdy brak sekretów — tylko podgląd na stdout, kod 0.
+
+## Mechanizm publikacji i adres strony
+
+- Mechanizm: **GitHub Pages Deploy (actions/deploy-pages)**, środowisko `github-pages` (źródło: GitHub Actions, nie gałąź `gh-pages` ani katalog `docs/`).
+- Adres strony: `https://marcink0408-hue.github.io/market-status/` (base Vite: `/market-status/` — zgodny).
+- `concurrency` grupy `publish-${{ github.ref }}` (`cancel-in-progress: false`) — jedna publikacja naraz.
+
+## Wymagane sekrety (same nazwy)
+
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_CHAT_ID`
+
+(mapowane w kroku Telegram w `daily.yml`; brak = tylko podgląd, nie wysyłano)
+
+## Weryfikacja (Faza 3)
+
+- `npm run build` w `frontend-react` — przeszło lokalnie.
+- `python scripts/telegram_message.py` na `output/state.json` — wypisuje poprawną treść, nie wysyła (brak sekretów lokalnie).
+- `gh` nie jest zainstalowane w tym środowisku, więc nie można było monitorować przebiegu na GitHub Actions ani wywołać `gh run watch`. Publikacja i przełączenie domyślnej gałęzi wymagają potwierdzenia ręcznego (patrz niżej).
+
+## DOKŁADNE kroki kliknięć (jeśli pozostały)
+
+1. **Upewnij się, że domyślna gałąź to `v3`:** Settings → General → Default branch → `v3` (jeśli nie, zmień na `v3` i zapisz). Stan repo: `git remote show origin` podaje `HEAD branch: v3`.
+2. **Jeśli wdrożenie zostanie odrzucone przez reguły środowiska `github-pages`:** Settings → Environments → `github-pages` → Deployment branch policies → Add branch policy → `v3` → Save (przyczyna: `daily.yml` publikuje z `v3`, a środowisko może zezwalać tylko na `main`).
+3. **W razie potrzeby włącz GitHub Pages:** Settings → Pages → Build and deployment → Source → GitHub Actions.
+
+Jeśli wszystkie powyższe są już skonfigurowane poprawnie — **nic nie musisz klikać**.

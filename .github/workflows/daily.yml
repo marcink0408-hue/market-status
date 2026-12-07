@@ -1,25 +1,38 @@
-name: Daily Analysis
+name: Daily Analysis v3
 
 on:
   schedule:
     # 05:30 UTC, wt-sob (po zamknieciu D1 poprzedniego dnia)
     - cron: '30 5 * * 2-6'
   workflow_dispatch:
+  push:
+    branches:
+      - v3
+    paths:
+      - 'frontend-react/**'
+      - 'core/**'
+      - 'scripts/**'
+      - 'run_daily.py'
+      - 'requirements.txt'
+      - '.github/workflows/daily.yml'
 
 permissions:
-  contents: write   # potrzebne do automatycznego commitu historii przez github-actions[bot]
-  actions: write
+  contents: write   # automatyczny commit historii przez github-actions[bot]
+  pages: write      # publikacja GitHub Pages (actions/deploy-pages)
+  id-token: write   # OIDC dla actions/deploy-pages
 
 concurrency:
-  group: daily-${{ github.ref }}
+  group: publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  analyze:
+  analyze-publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout v3
         uses: actions/checkout@v5.1.0
+        with:
+          ref: v3
 
       - name: Set up Python
         uses: actions/setup-python@v6.3.0
@@ -31,8 +44,7 @@ jobs:
 
       - name: Uruchom skaner EOD D1
         run: python run_daily.py
-        # run_daily.py zwraca kod 1 gdy WSZYSTKIE instrumenty maja DATA_ERROR
-        # (yfinance niedostepne) — wtedy job konczy sie bledem.
+        # run_daily.py zwraca kod 1 gdy WSZYSTKIE instrumenty maja DATA_ERROR.
 
       - name: Commit zmienioną historię sygnałów ([skip ci])
         if: success()
@@ -45,12 +57,45 @@ jobs:
           commit_user_email: github-actions[bot]@github.com
           commit_author: github-actions[bot] <github-actions[bot]@github.com>
 
-      - name: Upload market data artifact
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: Set up Node
+        uses: actions/setup-node@v5
         with:
-          name: market-data
-          path: |
-            output/state.json
-            output/chart/*.json
-          retention-days: 7
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend-react/package.json
+
+      - name: Zainstaluj zależności frontend
+        working-directory: frontend-react
+        run: npm ci
+
+      - name: Build React app
+        working-directory: frontend-react
+        run: npm run build
+
+      - name: Skopiuj dane do builda (data/ zgodnie z dataDir())
+        run: |
+          rm -rf frontend-react/dist/data
+          mkdir -p frontend-react/dist/data/chart frontend-react/dist/data/history
+          cp output/state.json frontend-react/dist/data/
+          cp output/chart/*.json frontend-react/dist/data/chart/
+          cp history/signals.json frontend-react/dist/data/history/signals.json
+
+      - name: Upload artifact do GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend-react/dist
+
+      - name: Deploy to GitHub Pages
+        environment:
+          name: github-pages
+          url: ${{ steps.deployment.outputs.page_url }}
+        uses: actions/deploy-pages@v4
+        id: deployment
+
+      - name: Wyślij komunikat na Telegrama
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/telegram_message.py

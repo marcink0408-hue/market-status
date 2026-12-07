@@ -1,24 +1,16 @@
 /** Pomocnicze formatowanie wartości w panelu zlecenia i tabelach (tylko prezentacja). */
 
 export const PRICE_DECIMALS = {
-  us500: 0,
-  uk100: 0,
-  gold: 0,
-  usdjpy: { order: 2, chart: 2, watch: 0 },
+  us500: 2,
+  uk100: 2,
+  gold: 2,
+  usdjpy: 2,
   eurusd: 4,
 };
 
-function _decimalsFor(symbol, context) {
+function _decimalsFor(symbol) {
   const key = String(symbol || '').toLowerCase();
-  const spec = PRICE_DECIMALS[key];
-  if (spec === undefined) return 2;
-  if (typeof spec === 'number') return spec;
-  if (typeof spec === 'object') {
-    const d = spec[context];
-    if (d != null) return d;
-    return spec.order ?? 2;
-  }
-  return 2;
+  return PRICE_DECIMALS[key] ?? 2;
 }
 
 export function roundDecimals(value, decimals) {
@@ -27,26 +19,19 @@ export function roundDecimals(value, decimals) {
 }
 
 /**
- * formatPrice(symbol, value, context)
- * context: 'order' | 'chart' | 'card' | 'watch' | 'banner' | null
- * us500/uk100/gold: 0 miejsc; usdjpy: watch/card 0, order/chart 2; eurusd: 4.
+ * formatPrice(symbol, value)
+ * Reguła: us500/uk100/gold/usdjpy = 2 miejsca, eurusd = 4 miejsca po przecinku.
+ * Przecinek dziesiętny, bez separatora tysięcy (np. 3798,60).
  */
-export function formatPrice(symbol, value, context = null) {
-  const decimals = _decimalsFor(symbol, context);
+export function formatPrice(symbol, value) {
+  const decimals = _decimalsFor(symbol);
   if (value == null || !Number.isFinite(value)) return '—';
-  return roundDecimals(value, decimals).toLocaleString('pl-PL', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  return roundDecimals(value, decimals).toFixed(decimals).replace('.', ',');
 }
 
-/** Liczba wystąpienia w opisie WATCH (np. odległość ATR) – zawsze 2 miejsca. */
 export function formatNumber(value, decimals = 2) {
   if (value == null || !Number.isFinite(value)) return '—';
-  return roundDecimals(value, decimals).toLocaleString('pl-PL', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  return roundDecimals(value, decimals).toFixed(decimals).replace('.', ',');
 }
 
 /**
@@ -57,19 +42,18 @@ export function formatNumber(value, decimals = 2) {
 export function formatWatchText(symbol, text) {
   if (text == null) return null;
   let out = String(text);
-  // Usuń nawias z odległością ATR, np. " (odległość 1.60 <= 1.5 ATR)" lub " (odleglosc 65.00 <= 1.5 ATR)"
-  out = out.replace(/\s*\(odleg[lł]o[śćsc]ć[^)]*\)\s*/i, ' ');
-  out = out.replace(/\s*\(odległość[^)]*\)\s*/i, ' ');
+  // Usuń nawias z odległością ATR w całości, np. " (odległość 0.01 <= 1.5 ATR)"
+  out = out.replace(/\s*\(odleg[lł]o[śćsc]ć[^)]*\)\s*/gi, ' ');
   out = out.replace(/\s+/, ' ').trim();
-  // Zamień wszystkie liczby (łącznie z kropką jako separatorem tysięcy/przecinkiem dziesiętnym)
-  out = out.replace(/-?\d{1,3}(?:[ \u00A0.,]\d{3})*(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?/g, (m) => {
-    const num = parseFloat(m.replace(/[ \u00A0]/g, '').replace(',', '.'));
+  // Jeden przebieg: każdy token liczbowy (kropka = separator dziesiętny z backendu)
+  // zamieniany dokładnie raz przez formatPrice z zachowaniem przecinka dziesiętnego.
+  out = out.replace(/\d+\.\d+/g, (m) => {
+    const num = parseFloat(m);
     if (!Number.isFinite(num)) return m;
-    return formatPrice(symbol, num, 'watch');
+    return formatPrice(symbol, num);
   });
   return out;
 }
-
 export function formatPips(value) {
   if (value == null || !Number.isFinite(value)) return '—';
   return Math.round(value * 100) / 100;

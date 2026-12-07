@@ -49,6 +49,7 @@ export default function MainWorkspace({
       <PriceChart
         chart={chartData}
         signal={signal}
+        symbol={instrument.symbol}
         loading={isLoading && !chartData}
         error={err}
       />

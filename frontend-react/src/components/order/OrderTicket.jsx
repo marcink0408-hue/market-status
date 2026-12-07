@@ -24,15 +24,15 @@ export default function OrderPanel({ instrument, onClose }) {
         </div>
         <div className="order-row">
           <span className="order-label">Cena wejścia</span>
-          <span className="order-value">{formatPrice(symbolKey, ticket.entry, 'order')}</span>
+          <span className="order-value">{formatPrice(symbolKey, ticket.entry)}</span>
         </div>
         <div className="order-row ticket-sl">
           <span className="order-label">Stop Loss (SL)</span>
-          <span className="order-value">{formatPrice(symbolKey, ticket.sl, 'order')}</span>
+          <span className="order-value">{formatPrice(symbolKey, ticket.sl)}</span>
         </div>
         <div className="order-row ticket-tp">
           <span className="order-label">Take Profit (TP)</span>
-          <span className="order-value">{formatPrice(symbolKey, ticket.tp, 'order')}</span>
+          <span className="order-value">{formatPrice(symbolKey, ticket.tp)}</span>
         </div>
         <div className="order-row">
           <span className="order-label">DATA</span>

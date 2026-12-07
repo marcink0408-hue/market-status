@@ -35,6 +35,8 @@ warnings.filterwarnings("ignore", category=UserWarning, module="yfinance")
 CHART_DIR = os.path.join("output", "chart")
 STATE_FILE = os.path.join("output", "state.json")
 
+ROOT = os.path.dirname(os.path.abspath(__file__))
+
 
 def _write_json(path: str, data: dict) -> None:
     """Atomowy zapis JSON: utf-8, ensure_ascii=False, zapis do .tmp poi replace."""
@@ -53,7 +55,7 @@ def _build_chart(symbol: str, df, signal: dict | None) -> dict | None:
     try:
         if df is None or df.empty:
             return None
-        df = df.tail(300)
+        df = df.tail(500)
 
         candles = []
         for idx, row in df.iterrows():
@@ -126,6 +128,13 @@ def main() -> int:
 
     # Zapisz state.json (atomowo, utf-8, ensure_ascii=False).
     state = update_state({}, instruments, last_bar_date=last_bar_date, fx_rates=fx_rates)
+    # Jedno źródło prawdy dla listy okazji (baner frontendu + Telegram).
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        from telegram_message import build_opportunities
+        state["opportunities"] = build_opportunities(state.get("instruments", []))
+    except Exception:  # noqa: BLE001
+        state["opportunities"] = []
     _write_json(STATE_FILE, state)
 
     # Zbuduj i zapisz charty z ramki z wskaźnikami (bez ponownego pobierania).

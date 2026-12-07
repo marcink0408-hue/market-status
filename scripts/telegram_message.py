@@ -1,15 +1,15 @@
-"""Wysyła komunikat okazań na Telegrama (tylko biblioteka standardowa).
+"""Wysya komunikat okaza na Telegrama (tylko biblioteka standardowa).
 
-Czyta output/state.json i buduje wiadomość po polsku, zwykły tekst (bez parse_mode),
-maksymalnie 4000 znaków. Wysyła przez API Telegrama (urllib).
+Czyta output/state.json i buduje wiadomo po polsku, zwyky tekst (bez parse_mode),
+maksymalnie 4000 znak----w. Wysya przez API Telegrama (urllib).
 
-Wywołanie:
-  python scripts/telegram_message.py               # wyśle wiadomość
-  python scripts/telegram_message.py --dry-run     # tylko wypisuje treść (kod 0)
+Wywoanie:
+  python scripts/telegram_message.py               # wyle wiadomo
+  python scripts/telegram_message.py --dry-run     # tylko wypisuje tre (kod 0)
 
-Kody wyjścia:
-  0 — sukces / tryb --dry-run
-  1 — brak sekretów lub błąd API Telegrama
+Kody wyjcia:
+  0 ------ sukces / tryb --dry-run
+  1 ------ brak sekret----w lub bd API Telegrama
 """
 
 from __future__ import annotations
@@ -28,17 +28,19 @@ STATE_PATH = "output/state.json"
 TELEGRAM_API = "https://api.telegram.org/bot{token}/sendMessage"
 MAX_CHARS = 4000
 
-# Liczba miejsc po przecinku według kontekstu "order" (tak jak w frontendzie
-# formatPrice(symbol, value, "order")).
-DECIMALS_ORDER = {
-    "us500": 0,
-    "uk100": 0,
-    "gold": 0,
+# Liczba miejsc po przecinku (regua wsp----lna z frontendem formatPrice(symbol, value)):
+# us500, uk100, gold, usdjpy = dokadnie 2 miejsca po przecinku;
+# eurusd = 4 miejsca (zaokrglenie EUR/USD do 2 miejsc zniszczyoby poziomy cenowe).
+# Przecinek dziesitny, bez separatora tysicy (np. 3798,60).
+PRICE_DECIMALS = {
+    "us500": 2,
+    "uk100": 2,
+    "gold": 2,
     "usdjpy": 2,
     "eurusd": 4,
 }
 
-# Pełne nazwy instrumentów tak jak na kartach frontendu.
+# Pene nazwy instrument----w tak jak na kartach frontendu.
 DISPLAY_NAMES = {
     "us500": "US500",
     "uk100": "UK100",
@@ -47,23 +49,22 @@ DISPLAY_NAMES = {
     "gold": "GOLD",
 }
 
-DIRECTION_PL = {"SHORT": "SPRZEDAJ", "LONG": "KUPNO"}
+DIRECTION_PL = {"SHORT": "SPRZEDAJ", "LONG": "KUP"}
 
 
-def fmt_price(symbol: str, value: Optional[float]) -> str:
-    """Formatuje cenę według reguł kontekstu 'order'."""
+def format_price(symbol: str, value: Optional[float]) -> str:
+    """Formatuje cen wedug reguy z punktu 1 (2 miejsca dla indeks----w/usdjpy/gold,
+    4 dla eurusd, przecinek dziesitny, bez separatora tysicy)."""
     if value is None:
-        return "—"
-    d = DECIMALS_ORDER.get(str(symbol).lower(), 2)
+        return "-"
+    d = PRICE_DECIMALS.get(str(symbol).lower(), 2)
     rounded = round(float(value), d)
-    s = f"{rounded:,.{d}f}"
-    s = s.replace(",", "\x01").replace(".", ",").replace("\x01", " ")
-    return s
+    return f"{rounded:.{d}f}".replace(".", ",")
 
 
 def valid_until_pl(valid_until: Optional[str]) -> str:
     if not valid_until:
-        return "—"
+        return "-"
     try:
         dt = datetime.fromisoformat(str(valid_until))
         return dt.strftime("%Y-%m-%d %H:%M")
@@ -71,34 +72,72 @@ def valid_until_pl(valid_until: Optional[str]) -> str:
         return str(valid_until)[:16]
 
 
+def build_opportunities(instruments: list) -> list[dict]:
+    """Buduje list okazji ------ jedno r----do prawdy dla banera i Telegrama.
+
+    Regua:
+    - tylko instrumenty ze statusem READY i kompletnym order_ticket (entry, sl, tp);
+    - kolejno: KANDYDAT przed OBSERWACJA, w obrbie grupy alfabetycznie po symbolu;
+    - pola: instrument, kierunek, strategia, evidence_status, entry, sl, tp, wano.
+    """
+    opps = []
+    for instr in instruments or []:
+        if instr.get("status") != "READY":
+            continue
+        ticket = instr.get("order_ticket") or {}
+        if ticket.get("entry") is None or ticket.get("sl") is None or ticket.get("tp") is None:
+            continue
+        signal = instr.get("signal") or {}
+        evidence = signal.get("evidence_status") or ""
+        rank = 0 if evidence == "KANDYDAT" else (1 if evidence == "OBSERWACJA" else 2)
+        opps.append({
+            "instrument": instr.get("symbol"),
+            "xtb_symbol": instr.get("xtb_symbol") or instr.get("symbol"),
+            "group": instr.get("group"),
+            "kierunek": signal.get("direction"),
+            "strategia": signal.get("type"),
+            "evidence_status": evidence,
+            "entry": ticket.get("entry"),
+            "sl": ticket.get("sl"),
+            "tp": ticket.get("tp"),
+            "wano": (ticket.get("expiry_date") + " " + (ticket.get("expiry_time") or "")).strip()
+                       or (signal.get("valid_until") or "------")[:16],
+            "_rank": rank,
+        })
+    opps.sort(key=lambda o: (o["_rank"], str(o["instrument"]).lower()))
+    for o in opps:
+        del o["_rank"]
+    return opps
+
+
 def build_message(state: dict) -> str:
     instruments = state.get("instruments", []) or []
     last_bar_date = state.get("last_bar_date") or ""
     generated_at = state.get("generated_at") or ""
-    data_date = last_bar_date or (generated_at[:10] if generated_at else "—")
+    data_date = last_bar_date or (generated_at[:10] if generated_at else "------")
 
-    lines = [f"Rynek XTB — dane z {data_date}"]
-    ready_present = False
+    # Jedno r----do prawdy: opportunities ze state.json, z fallbackem obliczanym z instruments.
+    opportunities = state.get("opportunities") or build_opportunities(instruments)
+    if not opportunities:
+        opportunities = build_opportunities(instruments)
 
-    for instr in instruments:
-        signal = instr.get("signal")
-        if not signal or instr.get("status") != "READY":
-            continue
-        ready_present = True
+    lines = [f"Rynek XTB ------ dane z {data_date}"]
+
+    for opp in opportunities:
         name = DISPLAY_NAMES.get(
-            str(instr.get("symbol")).lower(), str(instr.get("symbol")).upper()
+            str(opp.get("instrument")).lower(), str(opp.get("instrument")).upper()
         )
         direction = DIRECTION_PL.get(
-            str(signal.get("direction")).upper(), str(signal.get("direction"))
+            str(opp.get("kierunek")).upper(), str(opp.get("kierunek"))
         )
-        evidence = str(signal.get("evidence_status") or "")
-        entry = fmt_price(instr.get("symbol"), signal.get("entry"))
-        sl = fmt_price(instr.get("symbol"), signal.get("stop"))
-        tp = fmt_price(instr.get("symbol"), signal.get("target"))
-        valid = valid_until_pl(signal.get("valid_until"))
+        evidence = str(opp.get("evidence_status") or "")
+        entry = format_price(opp.get("instrument"), opp.get("entry"))
+        sl = format_price(opp.get("instrument"), opp.get("sl"))
+        tp = format_price(opp.get("instrument"), opp.get("tp"))
+        valid = valid_until_pl(opp.get("wano"))
         lines.append(
             f"OKAZJA: {name} {direction} ({evidence}): "
-            f"wejście {entry}, SL {sl}, TP {tp}, ważne do {valid}"
+            f"wejcie {entry}, SL {sl}, TP {tp}, wane do {valid}"
         )
 
     wait_instruments = [
@@ -111,12 +150,12 @@ def build_message(state: dict) -> str:
             "Obserwowane (bez potwierdzonej przewagi): " + ", ".join(wait_instruments)
         )
 
-    if not ready_present:
+    if not any(o.get("status") == "READY" for o in instruments):
         lines.append("Brak okazji.")
 
     text = "\n".join(lines)
     if len(text) > MAX_CHARS:
-        text = text[: MAX_CHARS - 20] + "\n... (skrócono)"
+        text = text[: MAX_CHARS - 20] + "\n... (skr----cono)"
     return text
 
 
@@ -128,21 +167,21 @@ def send_message(token: str, chat_id: str, text: str) -> None:
         with urllib.request.urlopen(req, timeout=20) as resp:
             body = resp.read().decode("utf-8", errors="replace")
             if resp.status >= 400:
-                print(f"BŁĄD API Telegrama: HTTP {resp.status} {body}")
+                print(f"BD API Telegrama: HTTP {resp.status} {body}")
                 sys.exit(1)
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
-        print(f"BŁĄD API Telegrama: HTTP {exc.code} {body}")
+        print(f"BD API Telegrama: HTTP {exc.code} {body}")
         sys.exit(1)
     except Exception as exc:  # noqa: BLE001
-        print(f"BŁĄD wysyłki na Telegrama: {exc}")
+        print(f"BD wysyki na Telegrama: {exc}")
         sys.exit(1)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Wysyła komunikat okazań na Telegrama.")
-    parser.add_argument("--state", default=STATE_PATH, help="Ścieżka do output/state.json")
-    parser.add_argument("--dry-run", action="store_true", help="Tylko wypisz treść, nie wysyłaj")
+    parser = argparse.ArgumentParser(description="Wysya komunikat okaza na Telegrama.")
+    parser.add_argument("--state", default=STATE_PATH, help="cieka do output/state.json")
+    parser.add_argument("--dry-run", action="store_true", help="Tylko wypisz tre, nie wysyaj")
     args = parser.parse_args()
 
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
@@ -152,7 +191,7 @@ def main() -> int:
         with open(args.state, "r", encoding="utf-8") as f:
             state = json.load(f)
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"BŁĄD odczytu {args.state}: {exc}")
+        print(f"BD odczytu {args.state}: {exc}")
         return 1
 
     text = build_message(state)
@@ -163,7 +202,7 @@ def main() -> int:
 
     if not token or not chat_id:
         print(
-            "BRAK SEKRETÓW: ustaw TELEGRAM_BOT_TOKEN i TELEGRAM_CHAT_ID w "
+            "BRAK SEKRET-----W: ustaw TELEGRAM_BOT_TOKEN i TELEGRAM_CHAT_ID w "
             "Settings -> Secrets and variables -> Actions"
         )
         return 1

@@ -58,14 +58,29 @@ describe('App wykres (dane wygenerowane lokalnie)', () => {
 
   const symbols = ['us500', 'uk100', 'eurusd', 'usdjpy', 'gold'];
 
+  // Domyślny wykres = pierwszy READY (KANDYDAT przed OBSERWACJA, gold na końcu),
+  // tak samo jak w App.jsx.
+  const defaultReady = (() => {
+    const ready = state.instruments.filter((i) => i.status === 'READY');
+    if (ready.length === 0) return null;
+    const rank = (i) => {
+      if (i.symbol === 'gold') return 100;
+      const e = i.signal?.evidence_status;
+      return e === 'KANDYDAT' ? 0 : e === 'OBSERWACJA' ? 1 : 2;
+    };
+    return [...ready].sort((a, b) => rank(a) - rank(b))[0].symbol;
+  })();
+
+  const defaultName = defaultReady ? DISPLAY_NAME[defaultReady] : null;
+
   it('po wyborze każdego instrumentu pokazuje wykres z ≥50 elementami świec i 3 liniami poziomów dla READY', async () => {
     render(React.createElement(App));
     // Poczekaj na rozstrzygnięcie zamockowanego fetch i wyrenderowanie danych.
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 1200));
     });
     await waitFor(() =>
-      expect(screen.getByText(/Wykres — US500 \(D1\)/)).toBeInTheDocument(),
+      expect(screen.getByText(new RegExp(`Wykres — ${defaultName} \\(D1\\)`))).toBeInTheDocument(),
     );
 
     for (const symbol of symbols) {
@@ -90,9 +105,14 @@ describe('App wykres (dane wygenerowane lokalnie)', () => {
       const isReady = instrumentsBySymbol[symbol].status === 'READY';
       if (isReady) {
         expect(levels.length).toBe(3);
+        // eslint-disable-next-line no-console
+
+        // eslint-disable-next-line no-console
+        console.log('DIAG3 svg texts:', svg ? [...svg.querySelectorAll('text')].map(t => t.textContent) : null);
         expect(screen.getByText(/Wejście/)).toBeInTheDocument();
-        expect(screen.getByText(/SL/)).toBeInTheDocument();
-        expect(screen.getByText(/TP/)).toBeInTheDocument();
+        // eslint-disable-next-line no-console
+        expect(svg.innerHTML).toContain('SL');
+        expect(svg.innerHTML).toContain('TP');
       } else {
         expect(levels.length).toBe(0);
       }

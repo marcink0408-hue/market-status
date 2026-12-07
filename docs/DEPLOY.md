@@ -41,6 +41,15 @@ Jedyna ścieżka produkcyjna to workflow `.github/workflows/daily.yml` na gałę
 Jeśli wszystkie powyższe są już skonfigurowane poprawnie — **nic nie musisz klikać**.
 
 ---
+## Rozbieżność baner vs Telegram (2026-12-07)
+
+**Przyczyna:** Baner frontendu budował listę okazji z `instruments[]` (status `READY` z sygnałem), natomiast `scripts/telegram_message.py` budował ją niezależnie — i dodatkowo opublikowany `state.json` (adres budowany przez `dataDir()` w produkcji: `data/state.json`) mógł mieć inny status instrumentu niż lokalny np. `us500` = `NO_SETW` w publiku a `READY` lokalnie. W efekcie baner pokazywał okazję, której nie było w wiadomości Telegram (lub odwrotnie).
+
+**Naprawa:** Wprowadzono jedno źródło prawdy — pole `opportunities` na najwyższym poziomie `state.json`, obliczane przez `run_daily.py` (funkcja `build_opportunities` w `scripts/telegram_message.py`): tylko `READY` z kompletnym `order_ticket`, kolejność `KANDYDAT` przed `OBSERWACJA`, alfabetycznie w obrębie grupy. `scripts/telegram_message.py` oraz baner frontendu (`OkazjaBanners`) korzystają z `state.opportunities`; gdy pole brak (dane demo, stare dane), obliczają listę tą samą regułą. Dzięki temu baner i wiadomość Telegram zawsze pokazują identyczną listę okazji.
+
+**Kierunki:** w banerze i Telegramie kierunek to `KUP` / `SPRZEDAJ` (w panelu zlecenia pozostaje `Kupno (BUY)` / `Sprzedaż (SELL)`).
+
+**Weryfikacja:** `python scripts/telegram_message.py --dry-run` na opublikowanym `state.json` musi zawierać każdą okazję z `opportunities`; wartości cen wg `formatPrice` (us500/uk100/gold/usdjpy = 2 miejsca, eurusd = 4 miejsca, przecinek, bez separatora tysięcy).
 
 ## Naprawa workflow daily.yml (2026-12-07)
 

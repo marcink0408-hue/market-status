@@ -16,6 +16,7 @@ Projekt: skaner End-of-Day D1 dla swing tradera XTB. `state.json` jest jedynym k
   "generated_at": "2026-12-07T20:00:00+00:00",
   "last_bar_date": "2026-12-07",
   "fx_rates": {},
+  "opportunities": [ ... ],
   "instruments": [ ... ]
 }
 ```
@@ -25,6 +26,7 @@ Projekt: skaner End-of-Day D1 dla swing tradera XTB. `state.json` jest jedynym k
 | `generated_at` | string (ISO UTC) | czas wygenerowania stanu |
 | `last_bar_date` | string (ISO date) | data ostatniej świecy D1 (dla ostrzeżenia o wieku danych > 4 dni) |
 | `fx_rates` | object | kursy walut kwotowanych na PLN, klucze `USDPLN=X`, `GBPPLN=X`, `JPYPLN=X`, `EURPLN=X` (puste gdy brak sieci) |
+| `opportunities` | array[]\|null | lista okazji (READY z kompletnym `order_ticket`) — jedno źródło prawdy dla banera frontendu i Telegrama; kolejność: KANDYDAT przed OBSERWACJA, w obrębie grupy alfabetycznie. Pola: `instrument`, `kierunek`, `strategia`, `evidence_status`, `entry`, `sl`, `tp`, `ważność`. Opcjonalne — gdy brak (dane demo, stare dane), front i Telegram obliczają listę tą samą regułą. |
 | `instruments` | array | jeden wiersz per instrument |
 
 ## state.json — instruments[]
@@ -174,6 +176,16 @@ Statusy sygnału: `PENDING` → `OPEN` → `TP` / `SL` / `TIME_EXIT` / `EXPIRED`
 
 - `tests/test_order_ticket.py` — pola order_ticket, zaokrąglenia, pipsy, %, side, expiry, update_state.
 - `python -m pytest -q` — wszystkie testy muszą przechodzić.
+
+## opportunities
+
+`run_daily.py` oblicza listę okazji (funkcja `build_opportunities` w `scripts/telegram_message.py`) i zapisuje ją w `state.json` jako pole najwyższego poziomu `opportunities`. Reguła:
+
+- tylko instrumenty ze statusem `READY` i kompletnym `order_ticket` (`entry`, `sl`, `tp`);
+- kolejność: `KANDYDAT` przed `OBSERWACJA`, w obrębie grupy alfabetycznie po symbolu;
+- pola: `instrument`, `kierunek` (`LONG`/`SHORT`), `strategia`, `evidence_status`, `entry`, `sl`, `tp`, `ważność`.
+
+`scripts/telegram_message.py` oraz baner frontendu (`OkazjaBanners`) korzystają z `state.opportunities` jako jednego źródła prawdy. Gdy pole brak (dane demo, stare dane), obliczają listę tą samą regułą z `instruments[]`. Dzięki temu baner i wiadomość Telegram zawsze pokazują identyczną listę okazji.
 
 ## Uwagi
 

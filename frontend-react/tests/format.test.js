@@ -8,18 +8,18 @@ import {
   isRecentBar,
 } from '../src/utils/format.js';
 
-test('formatPrice zaokrągla według symbolu i kontekstu (pl-PL)', () => {
-  // indeksy i gold: 0 miejsc
-  expect(formatPrice('us500', 5490.123456, 'card')).toBe('5490');
-  expect(formatPrice('uk100', 8210.9, 'card')).toBe('8211');
-  expect(formatPrice('gold', 2650.4, 'card')).toBe('2650');
-  // eurusd: 4 miejsca wszędzie
-  expect(formatPrice('eurusd', 1.08523, 'order')).toBe('1,0852');
-  expect(formatPrice('eurusd', 1.08523, 'chart')).toBe('1,0852');
-  // usdjpy: watch/card 0, order/chart 2
-  expect(formatPrice('usdjpy', 161.46, 'watch')).toBe('161');
-  expect(formatPrice('usdjpy', 161.46, 'order')).toBe('161,46');
-  expect(formatPrice('usdjpy', 161.46, 'chart')).toBe('161,46');
+test('formatPrice zaokrągla według symbolu (reguła punktu 1: 2 miejsca, eurusd 4)', () => {
+  // us500, uk100, gold, usdjpy: dokładnie 2 miejsca po przecinku
+  expect(formatPrice('us500', 5490.123456)).toBe('5490,12');
+  expect(formatPrice('uk100', 8210.9)).toBe('8210,90');
+  expect(formatPrice('gold', 2650.4)).toBe('2650,40');
+  expect(formatPrice('usdjpy', 161.46)).toBe('161,46');
+  // eurusd: 4 miejsca po przecinku
+  expect(formatPrice('eurusd', 1.08523)).toBe('1,0852');
+  expect(formatPrice('eurusd', 1.08523456)).toBe('1,0852');
+  // brak separatora tysięcy
+  expect(formatPrice('us500', 7188.427473)).toBe('7188,43');
+  // null / NaN -> kreska
   expect(formatPrice(null, null)).toBe('—');
   expect(formatPrice('eurusd', NaN)).toBe('—');
 });

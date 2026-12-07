@@ -17,6 +17,7 @@ export default function App() {
     charts,
     chartLoading,
     chartError,
+    state,
     status,
     error,
     dataAgeWarning,
@@ -24,6 +25,8 @@ export default function App() {
     refresh,
     loadChart,
   } = useMarketData();
+
+  const opportunities = state?.opportunities || null;
 
   const [welcome, setWelcome] = useState(true);
   const [activeSymbol, setActiveSymbol] = useState(null);
@@ -101,6 +104,7 @@ export default function App() {
       {readyInstruments.length > 0 && (
         <OkazjaBanners
           instruments={readyInstruments}
+          opportunities={opportunities}
           onEnter={(inst) => {
             setModalOpen(true);
             setSelectedModalInstrument(inst);

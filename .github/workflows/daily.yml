@@ -85,13 +85,6 @@ jobs:
         with:
           path: frontend-react/dist
 
-      - name: Deploy to GitHub Pages
-        environment:
-          name: github-pages
-          url: ${{ steps.deployment.outputs.page_url }}
-        uses: actions/deploy-pages@v4
-        id: deployment
-
       - name: Wyślij komunikat na Telegrama
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         continue-on-error: true
@@ -99,3 +92,17 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/telegram_message.py
+
+  deploy:
+    needs: analyze-publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

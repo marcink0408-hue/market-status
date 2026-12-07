@@ -19,12 +19,42 @@ from .config import (
     INSTRUMENTS,
     MIN_BARS,
     MAX_DATA_AGE_DAYS,
+    RR,
+    TIME_EXIT_BARS,
+    VALID_BARS,
 )
 from . import data_loader
 from . import indicators
 from . import setups
 from . import risk as risk_mod
 from . import correlation as corr_mod
+from . import live_strategies as live_mod
+import json
+import os
+
+ROOT = os.path.dirname(os.path.dirname(__file__))
+STRATEGY_MAP_PATH = os.path.join(ROOT, "core", "strategy_map.json")
+
+
+def _load_strategy_map() -> dict:
+    """Wczytuje core/strategy_map.json. Zwraca {} gdy plik nieczytelny/brak klucza live."""
+    try:
+        with open(STRATEGY_MAP_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _live_strategies_for_symbol(strategy_map: dict, symbol: str) -> list[dict]:
+    """Zwraca listę strategii live dla symbolu z mapy.
+
+    Gdy klucz 'live' brakuje lub plik jest nieczytelny -> fallback:
+    [{"strategy": "legacy_setups", "status": "OBSERWACJA"}] dla każdego instrumentu.
+    """
+    live = strategy_map.get(symbol, {}).get("live")
+    if not live:
+        return [{"strategy": "legacy_setups", "status": "OBSERWACJA"}]
+    return live
 
 
 @dataclass
@@ -55,6 +85,8 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
 
     if fx_rates is None:
         fx_rates = {}
+
+    strategy_map = _load_strategy_map()
 
     group_lookup = corr_mod.build_group_lookup()
     group_signal_symbols: dict[str, list[str]] = {
@@ -103,15 +135,41 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
 
             result.regime = setups._regime(df, i)
 
-            # 3. setups (na ostatniej zamkniętej świecy)
-            sig = setups.detect(df, i)
+            # 3. live strategies (na ostatniej zamkniętej świecy)
+            live_strategies = _live_strategies_for_symbol(strategy_map, symbol)
+            sig = None
+            used_strategy = None
+            used_status = None
+            for ls in live_strategies:
+                strategy_name = ls.get("strategy", "legacy_setups")
+                evidence_status = ls.get("status", "OBSERWACJA")
+                candidate = live_mod.detect_live(strategy_name, df, cfg)
+                if candidate is not None:
+                    sig = candidate
+                    used_strategy = strategy_name
+                    used_status = evidence_status
+                    break
+
             if sig is not None:
                 result.status = "READY"
-                result.signal = asdict(sig)
+                # Dodaj pola strategii i statusu dowodowego
+                sig["strategy"] = used_strategy
+                sig["evidence_status"] = used_status
+                # Parametry cyklu życia
+                if used_strategy == "legacy_setups":
+                    sig["valid_bars"] = VALID_BARS
+                    sig["time_exit_bars"] = TIME_EXIT_BARS
+                    sig["rr"] = RR
+                else:
+                    # Dla S3 i innych strategii niestandardowych wartości z detect_live
+                    sig.setdefault("valid_bars", 1)
+                    sig.setdefault("time_exit_bars", TIME_EXIT_BARS)
                 # Konwersja datetime na string dla JSON
-                if result.signal is not None:
-                    result.signal["valid_until"] = sig.valid_until.isoformat()
-                    result.signal["signal_bar_date"] = sig.signal_bar_date.isoformat()
+                if sig.get("valid_until") is not None:
+                    sig["valid_until"] = sig["valid_until"].isoformat()
+                if sig.get("signal_bar_date") is not None:
+                    sig["signal_bar_date"] = sig["signal_bar_date"].isoformat()
+                result.signal = sig
                 group_signal_symbols[result.group].append(symbol)
             else:
                 watch = setups.watch_status(df, i)

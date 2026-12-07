@@ -329,4 +329,13 @@
 .section-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .heading-line { flex: 1; height: 1px; background: #472321; }
 .welcome-summary { margin-top: 1rem; color: var(--text-muted); font-size: 0.85rem; line-height: 1.5; max-width: 34rem; }
+/* ---------- Plakietki strategii / status dowodowy ---------- */
+.evidence-pill {
+  display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.62rem;
+  font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; margin-left: 6px;
+}
+.evidence-kandydat { background: #1b5e20; color: #45e18c; border: 1px solid #45e18c33; }
+.evidence-obserwacja { background: #4a3a00; color: #ffd474; border: 1px solid #ffd47433; }
+.evidence-none { background: #2a2323; color: #b8b2b2; border: 1px solid #b8b2b233; }
+.tile-strategy .tile-value { font-weight: 800; }
 

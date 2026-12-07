@@ -94,6 +94,35 @@ export default function HistoryTab({ history }) {
           </tbody>
         </table>
       </div>
+
+      {stats.by_strategy && Object.keys(stats.by_strategy).length > 0 && (
+        <div className="table-wrap">
+          <table className="history-table">
+            <thead>
+              <tr>
+                <th>Instrument</th>
+                <th>Strategia</th>
+                <th>Zamknięte</th>
+                <th>avgR</th>
+                <th>SE</th>
+                <th>t</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(stats.by_strategy).map(([key, b]) => (
+                <tr key={key}>
+                  <td>{formatSymbolName(b.symbol)}</td>
+                  <td>{b.strategy}</td>
+                  <td>{b.n}</td>
+                  <td>{b.avgR != null ? b.avgR.toFixed(2) : '—'}</td>
+                  <td>{b.SE != null ? b.SE.toFixed(2) : '—'}</td>
+                  <td>{b.t != null ? b.t.toFixed(2) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

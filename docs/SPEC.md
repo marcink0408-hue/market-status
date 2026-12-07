@@ -59,3 +59,16 @@ Nie trafia do repozytorium ani state.json. Loty liczy przeglądarka (localStorag
 ## Weryfikacja silnika (etap 3A)
 
 Formalne kryteria akceptacyjne i wer dykt etapu 3A są opisane w `docs/CRITERIA_3A.md`.
+
+## Strategie na żywo i statusy
+
+Każdy instrument ma przypisaną strategię z mapy `live` w `core/strategy_map.json`. Format: instrument -> lista obiektów `{"strategy": ..., "status": ...}`.
+
+- `gold`: `[{"strategy": "S3", "status": "KANDYDAT"}]` — NR7 z potwierdzoną przewagą w holdout.
+- `us500`, `uk100`, `eurusd`, `usdjpy`: `[{"strategy": "legacy_setups", "status": "OBSERWACJA"}]` — obecny silnik setupów (PULLBACK / INSIDE_BAR / BREAKOUT) bez zmian, tylko obserwacja.
+
+Jeśli klucz `live` brakuje lub plik jest nieczytelny, pipeline działa jak dotąd (legacy_setups dla wszystkich instrumentów, status OBSERWACJA).
+
+Każdy sygnał z strategii na żywo otrzymuje pola: `strategy`, `evidence_status` ("KANDYDAT" lub "OBSERWACJA") oraz parametry cyklu życia `valid_bars`, `time_exit_bars`, `rr` (dla legacy_setups wartości z config). Nowe pola są opcjonalne — frontend i `update_history()` działają też dla starych danych bez nich (dane demo).
+
+Historia (`update_history`) używa parametrów cyklu życia z sygnału (gdy ich brak, wartości globalne). Semantyka wyjść jak w backteście: SL przed TP w jednej świecy, gap poza SL = wypełnienie po cenie open, koszt 0.05R doliczany do wyniku. Idempotencja zachowana. Sekcja `by_strategy` w `stats` pokazuje dla każdej pary instrument + strategia: n (zamknięte), avgR, SE oraz t (tylko gdy n >= 10, inaczej null).

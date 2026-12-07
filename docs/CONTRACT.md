@@ -47,6 +47,18 @@ Projekt: skaner End-of-Day D1 dla swing tradera XTB. `state.json` jest jedynym k
 | `lot_info` | object\|null | spec instrumentu i status lotów (core/risk) |
 | `error` | string\|null | obecny tylko dla `DATA_ERROR` |
 
+### Opcjonalne pola sygnału (strategie na żywo)
+
+Poniższe pola są dodawane do `signal` przez pipeline gdy instrument ma strategię z mapy `live` w `core/strategy_map.json`. Są opcjonalne — starsze dane (demo, historia sprzed zmiany) mogą ich nie mieć; frontend i `update_history()` muszą działać bez nich.
+
+| Pole | Typ | Opis |
+|------|-----|------|
+| `strategy` | string\|null | nazwa strategii: `legacy_setups` (silnik PULLBACK/INSIDE_BAR/BREAKOUT), `S3` (NR7), itp. |
+| `evidence_status` | string\|null | `"KANDYDAT"` — strategia z potwierdzoną przewagą w holdout; `"OBSERWACJA"` — tylko obserwacja, brak potwierdzonej przewagi |
+| `valid_bars` | int|null | liczba świec ważności zlecenia (domyślnie `VALID_BARS` z config) |
+| `time_exit_bars` | int|null | liczba świec do wyjścia czasowego (domyślnie `TIME_EXIT_BARS` z config) |
+| `rr` | float|null | stosunek zysku do ryzyka (dla legacy_setups = `RR` z config, dla S3 = 2.0) |
+
 ## order_ticket (dla każdego instrumentu ze statusem READY)
 
 `run_daily.py` dodaje do `instruments[]` pole `order_ticket` — odwzorowanie okna zlecenia oczekiwanego xStation (zakładka "Stop / Limit"). Wszystkie ceny zaokrąglone do `decimals` instrumentu (z `core/config.py`).
@@ -134,10 +146,27 @@ Każda świeca: `time` (YYYY-MM-DD), `o`, `h`, `l`, `c`, `ema20`, `ema50`, `donc
   "stats": {
     "total": 0, "pending": 0, "open": 0, "tp": 0, "sl": 0,
     "time_exit": 0, "expired": 0, "tp_pct": 0.0, "avg_r": 0.0, "median_r": 0.0,
+    "by_strategy": {
+      "gold+S3": { "symbol": "gold", "strategy": "S3", "n": 12, "avgR": 0.145, "SE": 0.0417, "t": 3.48 },
+      "us500+legacy_setups": { "symbol": "us500", "strategy": "legacy_setups", "n": 5, "avgR": 0.02, "SE": 0.1, "t": null }
+    },
     "updated_at": "..."
   }
 }
 ```
+
+### by_strategy (stats)
+
+Sekcja opcjonalna, obecna gdy w historii są sygnały z polem `strategy`. Klucz: `symbol+strategia`. Dla każdej pary instrument + strategia:
+
+| Pole | Typ | Opis |
+|------|-----|------|
+| `symbol` | string | klucz instrumentu (np. `gold`) |
+| `strategy` | string | nazwa strategii (np. `S3`, `legacy_setups`) |
+| `n` | int | liczba zamkniętych transakcji (status TP / SL / TIME_EXIT z result_r) |
+| `avgR` | float | średni wynik w R |
+| `SE` | float | błąd standardowy średniej |
+| `t` | float\|null | `avgR / SE` tylko gdy `n >= 10` i `SE > 0`, w przeciwnym razie `null` |
 
 Statusy sygnału: `PENDING` → `OPEN` → `TP` / `SL` / `TIME_EXIT` / `EXPIRED`. Wynik w R.
 

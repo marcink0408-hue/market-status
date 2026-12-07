@@ -57,3 +57,20 @@ python -m core.backtest --years 10  # raport backtestu (wymaga danych yfinance)
 ## Zasada pracy na 3 komputerach
 
 Na początku sesji: `git pull`. Na końcu: commit i `git push` na gałęzi `v3`. Nigdy nie commituj na `main` bez zgody.
+
+## Dodanie nowej pary instrument + strategia do `live`
+
+1. Otwórz `core/strategy_map.json`.
+2. Dodaj/wpisz dla instrumentu klucz `live` jako listę obiektów, np.:
+   ```json
+   "eurusd": {
+     "strategy": null,
+     "holdout": null,
+     "live": [
+       {"strategy": "S2", "status": "KANDYDAT"}
+     ]
+   }
+   ```
+3. Dodaj funkcję detekcji w rejestrze w `core/live_strategies.py` (słownik `_STRATEGY_REGISTRY`) pod nazwą używaną w mapie, np. `"S2": _detect_s2`. Funkcja `detect_live(strategy_name, df, cfg)` musi zwracać ten sam typ sygnału (dict) co używa pipeline — pola zgodne z `asdict(setups.Signal)`.
+4. Pipeline uruchomi automatycznie wszystkie strategie z mapy `live` dla danego instrumentu i doda pola `strategy`, `evidence_status`, `valid_bars`, `time_exit_bars`, `rr` do sygnału i `order_ticket`.
+5. Jeśli klucz `live` brakuje lub plik jest nieczytelny, pipeline działa jak dotąd (legacy_setups dla wszystkich instrumentów, status OBSERWACJA).

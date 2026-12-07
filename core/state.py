@@ -21,11 +21,13 @@ from typing import Optional
 
 import pandas as pd
 
-from .config import INSTRUMENTS, VALID_BARS
+from .config import INSTRUMENTS, TIME_EXIT_BARS, VALID_BARS
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 STATE_DIR = os.path.join(ROOT, "output")
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
+
+COST_R = 0.05  # koszt transakcji w R, zgodnie z core/strategy_backtest.py
 
 HISTORY_DIR = os.path.join(ROOT, "history")
 HISTORY_FILE = os.path.join(HISTORY_DIR, "signals.json")
@@ -100,6 +102,154 @@ def update_state(
     return new_state
 
 
+def _find_bar_index(df: pd.DataFrame, bar_date) -> int | None:
+    """Zwraca indeks pozycjny bar_date w df, lub None gdy nie znaleziono."""
+    try:
+        ts = pd.Timestamp(bar_date)
+        if ts not in df.index:
+            return None
+        return int(df.index.get_loc(ts))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _lifecycle_params(signal: dict) -> tuple[int, int]:
+    """Zwraca (valid_bars, time_exit_bars) — z sygnału lub wartości globalne."""
+    valid_bars = int(signal.get("valid_bars") or VALID_BARS)
+    time_exit_bars = int(signal.get("time_exit_bars") or TIME_EXIT_BARS)
+    return valid_bars, time_exit_bars
+
+
+def _simulate_signal(
+    signal: dict,
+    df: pd.DataFrame,
+    valid_bars: int,
+    time_exit_bars: int,
+    now: str,
+) -> dict:
+    """Symuluje cykl życia sygnału (PENDING -> OPEN -> TP/SL/TIME_EXIT/EXPIRED).
+
+    Semantyka zgodna z core/strategy_backtest.py:
+    - W jednej świecy SL przed TP.
+    - Gap poza SL/TP -> wypełnienie po cenie open tej świecy.
+    - Koszt 0.05R doliczany do wyniku.
+    - Idempotentnie: sygnały już zamknięte (nie PENDING/OPEN) nie są ruszane.
+    """
+    status = signal.get("status", "PENDING")
+    if status not in ("PENDING", "OPEN"):
+        return signal
+
+    bar_date = signal.get("signal_bar_date")
+    i = _find_bar_index(df, bar_date)
+    if i is None:
+        return signal
+
+    direction = signal.get("direction")
+    entry = signal.get("entry")
+    stop = signal.get("stop")
+    target = signal.get("target")
+    n = len(df)
+
+    if status == "PENDING":
+        entry_idx = None
+        entry_price = None
+        entry_date = None
+        for k in range(1, valid_bars + 1):
+            j = i + k
+            if j >= n:
+                break
+            o = float(df["open"].iloc[j])
+            h = float(df["high"].iloc[j])
+            l = float(df["low"].iloc[j])
+            if direction == "LONG":
+                if h >= entry:
+                    entry_price = max(o, entry)
+                    entry_idx = j
+                    entry_date = df.index[j]
+                    break
+            else:
+                if l <= entry:
+                    entry_price = min(o, entry)
+                    entry_idx = j
+                    entry_date = df.index[j]
+                    break
+
+        if entry_idx is None:
+            if n - 1 > i + valid_bars:
+                signal["status"] = "EXPIRED"
+                signal["exit_reason"] = "EXPIRED"
+                signal["exit_date"] = None
+                signal["result_r"] = None
+                signal["updated_at"] = now
+            return signal
+
+        signal["status"] = "OPEN"
+        signal["entry_price"] = round(entry_price, 6)
+        signal["entry_idx"] = entry_idx
+        signal["entry_date"] = str(entry_date)
+        signal["updated_at"] = now
+        return signal
+
+    entry_idx = signal.get("entry_idx")
+    entry_price = signal.get("entry_price")
+    if entry_idx is None or entry_price is None:
+        return signal
+
+    risk = abs(entry_price - stop)
+    if risk <= 0:
+        return signal
+
+    exit_price = None
+    exit_reason = "TIME_EXIT"
+    exit_idx = min(entry_idx + time_exit_bars, n - 1)
+
+    for j in range(entry_idx + 1, min(entry_idx + time_exit_bars, n - 1) + 1):
+        o = float(df["open"].iloc[j])
+        h = float(df["high"].iloc[j])
+        l = float(df["low"].iloc[j])
+
+        if direction == "LONG":
+            if l <= stop:
+                exit_price = o if o < stop else stop
+                exit_reason = "SL"
+                exit_idx = j
+                break
+            if h >= target:
+                exit_price = o if o > target else target
+                exit_reason = "TP"
+                exit_idx = j
+                break
+        else:
+            if h >= stop:
+                exit_price = o if o > stop else stop
+                exit_reason = "SL"
+                exit_idx = j
+                break
+            if l <= target:
+                exit_price = o if o < target else target
+                exit_reason = "TP"
+                exit_idx = j
+                break
+
+    if exit_price is None:
+        exit_price = float(df["close"].iloc[exit_idx])
+        exit_reason = "TIME_EXIT"
+
+    gross = (
+        (exit_price - entry_price) / risk if direction == "LONG"
+        else (entry_price - exit_price) / risk
+    )
+    result_r = gross - COST_R
+
+    signal["status"] = exit_reason
+    signal["exit_price"] = round(exit_price, 6)
+    signal["exit_reason"] = exit_reason
+    signal["exit_date"] = str(df.index[exit_idx])
+    signal["result_r"] = round(result_r, 4)
+    signal["updated_at"] = now
+    return signal
+
+
 def update_history(
     history: dict,
     instrument_results: list[dict],
@@ -109,6 +259,9 @@ def update_history(
 
     Każdy sygnał (klucz symbol+signal_bar_date, idempotentnie) ze statusem
     PENDING -> OPEN -> TP / SL / TIME_EXIT / EXPIRED.
+
+    Używa parametrów cyklu życia z sygnału (valid_bars, time_exit_bars);
+    gdy ich brak, stosuje wartości globalne z config.
     """
     now = datetime.now(timezone.utc).isoformat()
     signals = history.get("signals", {})
@@ -125,7 +278,7 @@ def update_history(
 
         key = f"{symbol}+{bar_date}"
 
-        # Idempotencja: jeśli klucz już istnieje, zachowaj status (chyba że trzeba zaktualizować)
+        # Idempotencja: jeśli klucz już istnieje, zachowaj status
         existing = signals.get(key)
         if existing is None:
             signals[key] = {
@@ -137,6 +290,11 @@ def update_history(
                 "entry": signal.get("entry"),
                 "stop": signal.get("stop"),
                 "target": signal.get("target"),
+                "strategy": signal.get("strategy"),
+                "evidence_status": signal.get("evidence_status"),
+                "valid_bars": signal.get("valid_bars"),
+                "time_exit_bars": signal.get("time_exit_bars"),
+                "rr": signal.get("rr"),
                 "status": "PENDING",
                 "result_r": None,
                 "exit_reason": None,
@@ -147,29 +305,16 @@ def update_history(
         else:
             existing["updated_at"] = now
 
-    # Wygaśnięcie PENDING po VALID_BARS świecach D1 od świecy sygnałowej,
-    # liczone po świecach (pozycjonalnie), nie po dniach kalendarzowych.
+    # Symuluj cykl życia każdego sygnału (PENDING/OPEN -> zamknięty).
     for s in signals.values():
-        if s.get("status") != "PENDING":
-            continue
         symbol = s.get("symbol")
         bar_date = s.get("signal_bar_date")
         df = (df_by_symbol or {}).get(symbol) if df_by_symbol else None
         if df is None or bar_date is None:
             continue
-        try:
-            ts = pd.Timestamp(bar_date)
-            if ts not in df.index:
-                continue
-            i = int(df.index.get_loc(ts))
-            if len(df) - 1 > i + VALID_BARS:
-                s["status"] = "EXPIRED"
-                s["exit_reason"] = "EXPIRED"
-                s["exit_date"] = None
-                s["result_r"] = None
-                s["updated_at"] = now
-        except Exception:  # noqa: BLE001
-            continue
+        valid_bars, time_exit_bars = _lifecycle_params(s)
+        s = _simulate_signal(s, df, valid_bars, time_exit_bars, now)
+        signals[s["symbol"] + "+" + s["signal_bar_date"]] = s
 
     # Statystyki zbiorcze
     total = len(signals)
@@ -184,6 +329,42 @@ def update_history(
     avg_r = round(sum(rs) / len(rs), 3) if rs else 0.0
     median_r = sorted(rs)[len(rs) // 2] if rs else 0.0
 
+    # by_strategy: dla każdej pary instrument + strategia
+    by_strategy_raw: dict[str, dict] = {}
+    for s in signals.values():
+        strat = s.get("strategy")
+        sym = s.get("symbol")
+        if strat is None or sym is None:
+            continue
+        key = f"{sym}+{strat}"
+        if key not in by_strategy_raw:
+            by_strategy_raw[key] = {"symbol": sym, "strategy": strat, "rs": []}
+        if s.get("status") in ("TP", "SL", "TIME_EXIT") and s.get("result_r") is not None:
+            by_strategy_raw[key]["rs"].append(s["result_r"])
+
+    by_strategy_out: dict[str, dict] = {}
+    for key, data in by_strategy_raw.items():
+        rs = data["rs"]
+        n = len(rs)
+        if n == 0:
+            continue
+        avg_r_s = sum(rs) / n
+        if n > 1:
+            mean = avg_r_s
+            var = sum((r - mean) ** 2 for r in rs) / (n - 1)
+            se = (var ** 0.5) / (n ** 0.5)
+        else:
+            se = 0.0
+        t_val = round(avg_r_s / se, 4) if (se > 0 and n >= 10) else None
+        by_strategy_out[key] = {
+            "symbol": data["symbol"],
+            "strategy": data["strategy"],
+            "n": n,
+            "avgR": round(avg_r_s, 4),
+            "SE": round(se, 4),
+            "t": t_val,
+        }
+
     history["signals"] = signals
     history["stats"] = {
         "total": total,
@@ -196,6 +377,7 @@ def update_history(
         "tp_pct": round(tp_count / total * 100, 1) if total else 0.0,
         "avg_r": avg_r,
         "median_r": median_r,
+        "by_strategy": by_strategy_out,
         "updated_at": now,
     }
 

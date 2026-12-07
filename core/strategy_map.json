@@ -1,22 +1,37 @@
 {
   "us500": {
     "strategy": "S3",
-    "holdout": null
+    "holdout": null,
+    "live": [
+      {"strategy": "legacy_setups", "status": "OBSERWACJA"}
+    ]
   },
   "uk100": {
     "strategy": "S2",
-    "holdout": null
+    "holdout": null,
+    "live": [
+      {"strategy": "legacy_setups", "status": "OBSERWACJA"}
+    ]
   },
   "eurusd": {
     "strategy": null,
-    "holdout": null
+    "holdout": null,
+    "live": [
+      {"strategy": "legacy_setups", "status": "OBSERWACJA"}
+    ]
   },
   "usdjpy": {
     "strategy": null,
-    "holdout": null
+    "holdout": null,
+    "live": [
+      {"strategy": "legacy_setups", "status": "OBSERWACJA"}
+    ]
   },
   "gold": {
     "strategy": "S3",
-    "holdout": "KANDYDAT"
+    "holdout": "KANDYDAT",
+    "live": [
+      {"strategy": "S3", "status": "KANDYDAT"}
+    ]
   }
 }

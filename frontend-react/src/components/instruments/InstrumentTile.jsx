@@ -8,11 +8,32 @@ function setupLabel(instrument) {
   return `${instrument.signal.type} · ${dir}`;
 }
 
+function evidencePill(status) {
+  if (status === 'KANDYDAT') {
+    return (
+      <span className="evidence-pill evidence-kandydat" title="Strategia z potwierdzoną przewagą w holdout">
+        KANDYDAT
+      </span>
+    );
+  }
+  if (status === 'OBSERWACJA') {
+    return (
+      <span className="evidence-pill evidence-obserwacja" title="tylko obserwacja, brak potwierdzonej przewagi">
+        OBSERWACJA
+      </span>
+    );
+  }
+  return null;
+}
+
 export default function InstrumentTile({ instrument, selected, onSelect, submitted }) {
   const name = formatSymbolName(instrument.symbol);
   const setup = setupLabel(instrument);
   const isReady = instrument.status === 'READY';
   const isWatch = instrument.status === 'WATCH';
+  const signal = instrument.signal || {};
+  const strategyName = signal.strategy || 'BRAK STRATEGII';
+  const evidence = signal.evidence_status;
 
   return (
     <button
@@ -42,6 +63,14 @@ export default function InstrumentTile({ instrument, selected, onSelect, submitt
           <div className="tile-row">
             <span className="tile-label">Setup</span>
             <span className="tile-value">{setup}</span>
+          </div>
+        )}
+        {isReady && (
+          <div className="tile-row tile-strategy">
+            <span className="tile-label">Strategia</span>
+            <span className="tile-value">{strategyName}</span>
+            {evidence && evidencePill(evidence)}
+            {!evidence && <span className="evidence-pill evidence-none">BRAK STRATEGII</span>}
           </div>
         )}
         {instrument.correlation_warning && instrument.correlation_warning.length > 0 && (

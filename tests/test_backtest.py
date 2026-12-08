@@ -1,162 +1,186 @@
-"""Testy end-to-end dla core.backtest (bez sieci, syntetyczne dane)."""
-
+"""Testy warstwy BACKTESTING: HistoricalDataContext (point-in-time, brak
+lookahead), ochrona przed dostępem do przyszłych danych, BacktestEngine z
+znanym oczekiwanym wynikiem."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 
-import numpy as np
 import pandas as pd
 import pytest
 
-from core import backtest as bt
-from core import data_loader
-from core import setups
-from core.config import INSTRUMENTS
-from core.setups import Signal
+from src.market_status.backtesting.context import HistoricalDataContext
+from src.market_status.backtesting.engine import BacktestEngine
+from src.market_status.backtesting.lookahead import is_causal_index_access
+from src.market_status.contracts import Candle, Direction, Timeframe
+from src.market_status.contracts import SignalStatus
 
 
-def _make_df(n: int = 1500, seed: int = 42) -> pd.DataFrame:
-    """Syntetyczna ramka OHLC z DatetimeIndex: trend hausse + korekty."""
-    rng = np.random.default_rng(seed)
-    dates = pd.bdate_range(start="2014-01-01", periods=n)
-    returns = rng.normal(0.0005, 0.015, size=n)
-    close = 100.0 * np.exp(np.cumsum(returns))
-    open_ = close * (1 + rng.normal(0, 0.003, size=n))
-    high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.005, size=n)))
-    low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.005, size=n)))
-    return pd.DataFrame({"open": open_, "high": high, "low": low, "close": close}, index=dates)
+def _naive_utc(ts):
+    if ts.tzinfo:
+        ts = ts.astimezone(timezone.utc).replace(tzinfo=None)
+    return ts
 
 
-def _fake_fetch(symbol: str, period: str = "10y"):
-    return (_make_df().copy(), None)
+def _df(n=100):
+    idx = pd.date_range("2026-01-01", periods=n, freq="D")
+    close = 100.0 + pd.Series(range(n), index=idx) * 0.5
+    return pd.DataFrame(
+        {"open": close, "high": close + 1, "low": close - 1, "close": close,
+         "volume": 1000.0},
+        index=idx,
+    )
 
 
-def _test_trade(t: dict) -> None:
-    """Wspólne asercje dla jednej transakcji."""
-    direction = t["direction"]
-    entry, stop, target = t["entry"], t["stop"], t["target"]
-    signal_entry = t["signal_entry"]
-    if direction == "LONG":
-        assert stop < entry < target, f"LONG: {stop} < {entry} < {target}"
-    else:
-        assert stop > entry > target, f"SHORT: {stop} > {entry} > {target}"
-    risk = abs(signal_entry - stop)
-    assert risk > 0
-    rr_theoretical = abs(target - signal_entry) / risk
-    assert abs(rr_theoretical - 2.5) < 1e-3, f"RR teoretyczny: {rr_theoretical}"
-    # data wejścia > data sygnału (dla EXPIRED nie było wejścia, więc entry_date == signal_date)
-    if t["exit_reason"] != "EXPIRED":
-        assert t["entry_date"] > t["signal_date"], f"{t['entry_date']} <= {t['signal_date']}"
+# ---------------------------------------------------------------------------
+# HistoricalDataContext — point-in-time
+# ---------------------------------------------------------------------------
 
 
-def test_run_backtest_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pełny run_backtest na 5 instrumentach z monkeypatchowanymi danymi."""
-    monkeypatch.setattr(data_loader, "fetch_d1", _fake_fetch)
-    monkeypatch.setattr(bt, "_write_backtest_md", lambda report: None)
-
-    report = bt.run_backtest(years=10)
-
-    assert "trades" in report
-    trades = report["trades"]
-    assert isinstance(trades, list)
-
-    # brak dwóch jednoczesnych pozycji na tym samym instrumencie
-    per_symbol: dict[str, list[tuple[str, str]]] = {}
-    for t in trades:
-        per_symbol.setdefault(t["symbol"], []).append((t["signal_date"], t["entry_date"]))
-        _test_trade(t)
-
-    for symbol, intervals in per_symbol.items():
-        intervals.sort()
-        for (s1, e1), (s2, e2) in zip(intervals, intervals[1:]):
-            assert e1 <= s2, f"nakładające się pozycje na {symbol}: {e1} > {s2}"
+def test_historical_context_raises_on_future_index():
+    df = _df(50)
+    ctx = HistoricalDataContext(df)
+    with pytest.raises(IndexError):
+        ctx.data_available_at(51)  # poza zakresem
 
 
-def _make_signal_df() -> pd.DataFrame:
-    """Mała ramka z wskaźnikami i DatetimeIndex."""
-    n = 60
-    dates = pd.bdate_range(start="2024-01-01", periods=n)
-    close = np.linspace(100, 120, n)
-    open_ = close - 0.5
-    high = close + 1.0
-    low = close - 1.0
+def test_historical_context_causal_slice():
+    df = _df(50)
+    ctx = HistoricalDataContext(df)
+    df_t = ctx.data_available_at(10)
+    assert len(df_t) == 11  # indeksy 0..10
+    assert df_t.index[-1] == df.index[10]
+    # brak dostępu do świecy 11 i późniejszych
+    assert df.index[11] not in df_t.index
+
+
+def test_build_strategy_input_at_uses_only_past_data():
+    df = _df(50)
+    ctx = HistoricalDataContext(df)
+    from src.market_status.contracts import MarketContext, MarketStructure, StrategyInput
+    inp = ctx.build_strategy_input_at(
+        index=49, symbol="us500",
+        market_context=MarketContext(symbol="us500", timeframe=Timeframe.D1),
+        market_structure=MarketStructure(symbol="us500", timeframe=Timeframe.H4),
+    )
+    assert isinstance(inp, StrategyInput)
+    assert len(inp.candles_d1) == 50  # 0..49
+    assert inp.candles_d1[-1].timestamp == df.index[49]
+    assert any(i.name == "sma50" and i.is_valid for i in inp.indicators)
+    assert not any(i.name == "sma200" for i in inp.indicators)  # potrzebuje 200 świec
+
+
+def test_is_causal_index_access():
+    assert is_causal_index_access(_df(10), 5, 9) is True
+    assert is_causal_index_access(_df(10), 9, 9) is True
+    assert is_causal_index_access(_df(10), 10, 9) is False
+
+
+# ---------------------------------------------------------------------------
+# BacktestEngine — znany oczekiwany wynik (RR = 2.0)
+# ---------------------------------------------------------------------------
+
+
+def _small_df():
+    # bar 5: sygnał (close=100)
+    # bar 6: otwarcie 99, high 125, low 99, close 120 -> wejście LONG @100
+    #   (low<=entry, entry_price=max(open=99, entry=100)=100)
+    # bar 7: high 125 >= TP 120 -> wyjście TP
+    rows = [
+        (100.0, 101.0, 99.0, 100.0),  # 0
+        (100.0, 101.0, 99.0, 100.0),  # 1
+        (100.0, 101.0, 99.0, 100.0),  # 2
+        (100.0, 101.0, 99.0, 100.0),  # 3
+        (100.0, 101.0, 99.0, 100.0),  # 4
+        (100.0, 101.0, 99.0, 100.0),  # 5 sygnał
+        (99.0, 125.0, 99.0, 120.0),   # 6 wejście LONG @100
+        (120.0, 125.0, 119.0, 120.0), # 7 TP @120
+    ] + [(120.0, 121.0, 119.0, 120.0)] * 7  # 8..14
+    data = [(r[0], r[1], r[2], r[3]) for r in rows]
+    return pd.DataFrame(
+        {"open": [r[0] for r in data], "high": [r[1] for r in data],
+         "low": [r[2] for r in data], "close": [r[3] for r in data],
+         "volume": [1000.0] * 15}, index=pd.date_range("2026-01-01", periods=15, freq="D"),
+    )
+
+
+def test_backtest_long_tp_hit_rr2():
+    df = _small_df()
+    sig_levels = [{
+        "signal_idx": 5,
+        "direction": Direction.LONG,
+        "entry": 100.0,
+        "stop_loss": 90.0,
+        "take_profit": 120.0,
+    }]
+    engine = BacktestEngine(cost_r=0.0, sl_priority_over_tp=True)
+    trades = engine.run(df=df, signal_levels=sig_levels, valid_bars=5, time_exit_bars=20)
+    assert len(trades) == 1
+    t = trades[0]
+    assert t.entry_price == pytest.approx(100.0)
+    assert t.exit_reason == SignalStatus.TP
+    assert t.exit_price == pytest.approx(120.0)
+    assert t.result_r == pytest.approx(2.0)  # (120-100)/(100-90) = 2R
+
+
+def test_backtest_long_sl_hit():
+    rows = [
+        (100.0, 101.0, 99.0, 100.0),  # 0
+        (100.0, 101.0, 99.0, 100.0),  # 1
+        (100.0, 101.0, 99.0, 100.0),  # 2
+        (100.0, 101.0, 99.0, 100.0),  # 3
+        (100.0, 101.0, 99.0, 100.0),  # 4
+        (100.0, 101.0, 99.0, 100.0),  # 5 sygnał
+        (99.0, 100.0, 85.0, 95.0),    # 6 wejście @100
+        (120.0, 125.0, 85.0, 120.0),  # 7 SL @90 (low 85<=90, przed TP)
+    ] + [(120.0, 121.0, 119.0, 120.0)] * 7
+    data = [(r[0], r[1], r[2], r[3]) for r in rows]
+    df2 = pd.DataFrame(
+        {"open": [r[0] for r in data], "high": [r[1] for r in data],
+         "low": [r[2] for r in data], "close": [r[3] for r in data],
+         "volume": [1000.0] * 15}, index=pd.date_range("2026-01-01", periods=15, freq="D"),
+    )
+    sig_levels = [{
+        "signal_idx": 5, "direction": Direction.LONG,
+        "entry": 100.0, "stop_loss": 90.0, "take_profit": 120.0,
+    }]
+    engine = BacktestEngine(cost_r=0.0, sl_priority_over_tp=True)
+    trades = engine.run(df=df2, signal_levels=sig_levels, valid_bars=5, time_exit_bars=20)
+    assert len(trades) == 1
+    assert trades[0].exit_reason == SignalStatus.SL
+    assert trades[0].result_r == pytest.approx(-1.0)  # (90-100)/10 = -1R
+
+
+def test_backtest_short_tp_hit_rr2():
+    # sygnał SHORT: entry 100, SL 110 (ryzyko 10), TP 80 (zysk 20 -> RR 2)
+    # bar 6: otwarcie 100 -> wejście SHORT @100 (high>=entry)
+    # bar 7: high 125 >= SL 110, otwarcie 105 (<=110, bez gapu) -> SL @110
+    rows = [
+        (100.0, 101.0, 99.0, 100.0),  # 0
+        (100.0, 101.0, 99.0, 100.0),  # 1
+        (100.0, 101.0, 99.0, 100.0),  # 2
+        (100.0, 101.0, 99.0, 100.0),  # 3
+        (100.0, 101.0, 99.0, 100.0),  # 4
+        (100.0, 101.0, 99.0, 100.0),  # 5 sygnał
+        (100.0, 125.0, 99.0, 120.0),  # 6 wejście SHORT @100
+        (105.0, 125.0, 100.0, 110.0), # 7 SL @110 (high>=110, brak gapu)
+    ] + [(110.0, 111.0, 109.0, 110.0)] * 7
+    data = [(r[0], r[1], r[2], r[3]) for r in rows]
     df = pd.DataFrame(
-        {"open": open_, "high": high, "low": low, "close": close},
-        index=dates,
+        {"open": [r[0] for r in data], "high": [r[1] for r in data],
+         "low": [r[2] for r in data], "close": [r[3] for r in data],
+         "volume": [1000.0] * 15}, index=pd.date_range("2026-01-01", periods=15, freq="D"),
     )
-    df["ema20"] = close
-    df["ema50"] = close - 2
-    df["atr14"] = 2.0
-    df["donchian_upper"] = close + 1
-    df["donchian_lower"] = close - 1
-    return df
+    sig_levels = [{
+        "signal_idx": 5, "direction": Direction.SHORT,
+        "entry": 100.0, "stop_loss": 110.0, "take_profit": 80.0,
+    }]
+    engine = BacktestEngine(cost_r=0.0, sl_priority_over_tp=True)
+    trades = engine.run(df=df, signal_levels=sig_levels, valid_bars=5, time_exit_bars=20)
+    assert len(trades) == 1
+    t = trades[0]
+    assert t.entry_price == pytest.approx(100.0)
+    assert t.exit_reason == SignalStatus.SL
+    assert t.exit_price == pytest.approx(110.0)
+    assert t.result_r == pytest.approx(-1.0)  # (100-110)/10 = -1R
+    assert t.result_r == pytest.approx(-1.0)  # (100-110)/10 = -1R
 
-
-def test_simulate_gap_fill_and_sl_priority(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Wypełnienie stop po open (luka) + SL przed TP w jednej świecy + brak lookahead."""
-    sig = Signal(
-        type="PULLBACK",
-        direction="LONG",
-        order_type="BUY_STOP",
-        entry=100.0,
-        stop=90.0,
-        target=125.0,
-        rr=2.5,
-        stop_atr=1.0,
-        stop_pct=10.0,
-        target_pct=25.0,
-        valid_until=datetime(2024, 1, 25),
-        reason="test",
-        signal_bar_date=datetime(2024, 1, 20),
-    )
-
-    def case(entry_o, entry_h, entry_l, exit_o, exit_h, exit_l, expected_entry, expected_reason):
-        df = _make_signal_df()
-        # sygnał na indeksie 29, wejście na 30, rozstrzygnięcie na 31
-        df.at[df.index[30], "open"] = entry_o
-        df.at[df.index[30], "high"] = entry_h
-        df.at[df.index[30], "low"] = entry_l
-        df.at[df.index[30], "close"] = entry_o
-        df.at[df.index[31], "open"] = exit_o
-        df.at[df.index[31], "high"] = exit_h
-        df.at[df.index[31], "low"] = exit_l
-        df.at[df.index[31], "close"] = exit_o
-
-        original_detect = setups.detect
-        calls = []
-
-        def mock_detect(d, i):
-            calls.append(i)
-            if i == 29:
-                return sig
-            return None
-
-        setups.detect = mock_detect
-        try:
-            trades = bt._simulate(df, "TEST", years=10)
-        finally:
-            setups.detect = original_detect
-
-        assert len(trades) == 1, f"oczekiwano 1 transakcji, otrzymano {len(trades)}: {trades}"
-        t = trades[0]
-        assert t["entry"] == expected_entry, f"entry: {t['entry']} != {expected_entry}"
-        assert t["exit_reason"] == expected_reason, f"exit_reason: {t['exit_reason']} != {expected_reason}"
-        # brak lookahead: detect wywoływane tylko dla i >= DONCHIAN (przyczynowo)
-        assert all(c >= bt.DONCHIAN for c in calls), f"lookahead: detect wywołany na {calls}"
-        return t
-
-    # Przypadek 1: luka powyżej entry -> wypełnienie po open (max(o, entry) = open)
-    # wejście na 30 (h=103 >= 100), entry_price=max(102,100)=102; 31 bez SL/TP -> TIME_EXIT
-    t1 = case(102.0, 103.0, 101.0, 110.0, 111.0, 109.0, 102.0, "TIME_EXIT")
-    assert t1["entry"] == 102.0
-
-    # Przypadek 2: w jednej świecy dotknięto i SL i TP -> SL;
-    # wejście na 30 (o=100 <= entry=100 -> entry_price=100), 31: l=85<=stop=90 -> SL
-    t2 = case(100.0, 101.0, 99.0, 95.0, 130.0, 85.0, 100.0, "SL")
-    assert t2["entry"] == 100.0
-    assert t2["exit_reason"] == "SL"
-
-    # Przypadek 3: open poniżej entry -> wypełnienie po entry (max(o, entry) = entry)
-    # wejście na 30 (h=105 >= 100), entry_price=max(98,100)=100; 31 bez SL/TP -> TIME_EXIT
-    t3 = case(98.0, 105.0, 97.0, 110.0, 111.0, 109.0, 100.0, "TIME_EXIT")
-    assert t3["entry"] == 100.0

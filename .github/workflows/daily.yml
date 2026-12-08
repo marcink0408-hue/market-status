@@ -43,9 +43,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Uruchom skaner EOD D1
-        run: python run_daily.py
-        # run_daily.py zwraca kod 1 gdy wszystkie instrumenty mają DATA_ERROR.
+      - name: Uruchom Orchestrator (cykl analityczny)
+        run: python run_ops.py --once
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        # Kod wyjścia 0 przy pełnym lub częściowym sukcesie z publikacją;
+        # 1 przy błędzie krytycznym lub braku publikacji. Telegram jest
+        # opcjonalny — brak sekretów nie blokuje uruchomienia.
 
       - name: Commit zmienioną historię sygnałów ([skip ci])
         if: success()

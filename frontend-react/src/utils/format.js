@@ -93,6 +93,9 @@ export function formatDateShort(iso) {
   });
 }
 
+/** Alias dla formatDateShort — używany w komponentach sygnałów. */
+export const formatIsoShort = formatDateShort;
+
 export function isRecentBar(lastBarDateIso, maxAgeDays = 4) {
   if (!lastBarDateIso) return false;
   const last = new Date(lastBarDateIso);

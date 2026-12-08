@@ -20,7 +20,7 @@ function evidencePill(status) {
   return null;
 }
 
-export default function OkazjaBanner({ instrument, onEnter }) {
+export default function OkazjaBanner({ instrument }) {
   const symbol = String(instrument.symbol || '').toLowerCase();
   const ticket = instrument.order_ticket || {};
   const direction = opportunityDirectionPl(instrument.direction || (instrument.signal && instrument.signal.direction));
@@ -40,9 +40,6 @@ export default function OkazjaBanner({ instrument, onEnter }) {
       <span className="okazja-levels">
         wejście {formatPrice(symbol, entry)} · SL {formatPrice(symbol, sl)} · TP {formatPrice(symbol, tp)} · ważne do {valid}
       </span>
-      <button type="button" className="okazja-btn" onClick={() => onEnter && onEnter(instrument)} aria-label="Pokaż panel zlecenia">
-        Pokaż zlecenie
-      </button>
     </div>
   );
 }

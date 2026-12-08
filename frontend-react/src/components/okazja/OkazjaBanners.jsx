@@ -7,7 +7,7 @@ import OkazjaBanner from './OkazjaBanner.jsx';
  * - Gdy brak (dane demo, stare dane) — oblicza listę tą samą regułą z `instruments`.
  * Kolejność: KANDYDAT przed OBSERWACJA, w obrębie grupy alfabetycznie po symbolu.
  */
-export default function OkazjaBanners({ instruments, opportunities: opportunitiesProp, onEnter }) {
+export default function OkazjaBanners({ instruments, opportunities: opportunitiesProp }) {
   const opportunities = opportunitiesProp || computeOpportunities(instruments);
 
   if (opportunities.length === 0) return null;
@@ -18,7 +18,7 @@ export default function OkazjaBanners({ instruments, opportunities: opportunitie
         const instrument = instruments.find((i) => String(i.symbol).toLowerCase() === String(opp.instrument).toLowerCase()) || opp;
         return (
           <div key={opp.instrument} className="okazja-banner">
-            <OkazjaBanner instrument={instrument} onEnter={onEnter} />
+            <OkazjaBanner instrument={instrument} />
           </div>
         );
       })}

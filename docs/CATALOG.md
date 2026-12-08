@@ -76,3 +76,22 @@ Trudne formacje świecowe i wzorce harmoniczne (np. Gartley, Bat, Crab, cykle Ga
 | P4 | — | — | nie wdrożone |
 | P5 | — | — | nie wdrożone (tylko jako wyzwalacz) |
 | niewykonalne | ORB, VWAP, Overnight, Gap and Go, Volume Spike | — | nie wdrożone (brak danych) |
+
+## Strategie w silniku
+
+Tabela przedstawia strategie z klucza `live` w `core/strategy_map.json` (id, polska nazwa, status) per instrument.
+
+| Instrument | Strategia (id) | Polska nazwa | Status |
+|------------|----------------|--------------|--------|
+| us500 | legacy_setups | Setupy klasyczne | OBSERWACJA |
+| us500 | S4 | Trend 50/200 + Pivot | OBSERWACJA |
+| uk100 | legacy_setups | Setupy klasyczne | OBSERWACJA |
+| uk100 | S4 | Trend 50/200 + Pivot | OBSERWACJA |
+| eurusd | legacy_setups | Setupy klasyczne | OBSERWACJA |
+| eurusd | S4 | Trend 50/200 + Pivot | OBSERWACJA |
+| usdjpy | legacy_setups | Setupy klasyczne | OBSERWACJA |
+| usdjpy | S4 | Trend 50/200 + Pivot | OBSERWACJA |
+| gold | S3 | NR7 | KANDYDAT |
+| gold | S4 | Trend 50/200 + Pivot | OBSERWACJA |
+
+Statusy ustalane przez `scripts/evaluate_strategy.py` według kryteriów KANDYDAT: n_D >= 100, avgR_D > 0, n_V >= 30, avgR_V > 0 oraz w H: avgR_H > 0, n_H >= 30 i avgR_H / SE_H >= 2.0; w przeciwnym razie OBSERWACJA.

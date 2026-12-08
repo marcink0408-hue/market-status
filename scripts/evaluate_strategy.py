@@ -40,11 +40,26 @@ STRATEGY_MAP_PATH = os.path.join("core", "strategy_map.json")
 REPORT_PATH = os.path.join("docs", "STRATEGY_EVAL_S4.md")
 
 
+def _candles_in_period(df: pd.DataFrame, start_date: Optional[str], end_date: Optional[str]) -> int:
+    """Liczba świec instrumentu w danym okresie (granice włącznie)."""
+    d = df
+    if start_date is not None:
+        d = d.loc[str(pd.Timestamp(start_date)):]
+    if end_date is not None:
+        d = d.loc[:str(pd.Timestamp(end_date))]
+    return int(len(d))
+
+
 def _load_df(symbol: str) -> pd.DataFrame:
-    cfg = INSTRUMENTS[symbol]
-    df, err = data_loader.fetch_d1(cfg["yahoo"], period="max", use_cache=True)
-    if err is not None or df is None:
-        raise RuntimeError(f"Brak danych dla {symbol}: {err}")
+    # Pełna historia z cache CSV pod nazwą instrumentu (np. us500_D1.csv).
+    # Plik pod tickrem Yahoo (np. ^GSPC_D1.csv) jest nadpisywany przez pipeline
+    # danymi 10-letnimi, więc okres D (≤2015-12-31) był pusty → n_D = 0.
+    df, err = data_loader.fetch_d1(symbol, period="max", use_cache=True)
+    if err is not None or df is None or df.empty:
+        cfg = INSTRUMENTS[symbol]
+        df, err = data_loader.fetch_d1(cfg["yahoo"], period="max", use_cache=True)
+        if err is not None or df is None:
+            raise RuntimeError(f"Brak danych dla {symbol}: {err}")
     df = indicators.add_indicators(df)
     df["sma50"] = indicators.sma50(df["close"])
     df["sma200"] = indicators.sma200(df["close"])
@@ -298,6 +313,17 @@ def main() -> None:
         d_trades = simulate_s4(df, sym, None, D_END) if strat_id == "S4" else run_strategy(sym, strat_id, df, None, D_END)
         v_trades = simulate_s4(df, sym, V_START, V_END) if strat_id == "S4" else run_strategy(sym, strat_id, df, V_START, V_END)
         h_trades = simulate_s4(df, sym, H_START, None) if strat_id == "S4" else run_strategy(sym, strat_id, df, H_START, None)
+
+        # Kontrola: jeśli instrument ma świece w danym okresie, a transakcji 0 -> błąd.
+        for period_name, trades, p_start, p_end in (
+            ("D", d_trades, None, D_END),
+            ("V", v_trades, V_START, V_END),
+            ("H", h_trades, H_START, None),
+        ):
+            n_candles = _candles_in_period(df, p_start, p_end)
+            if n_candles > 0 and len(trades) == 0:
+                print(f"BŁĄD {sym}: okres {period_name} ma {n_candles} świec ale 0 transakcji S4")
+                sys.exit(1)
 
         d_stats = _stats(d_trades)
         v_stats = _stats(v_trades)

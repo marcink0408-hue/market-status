@@ -193,8 +193,46 @@ def build_chart_payload(
 
     pivots = weekly_fib_pivots(df)
 
+    # Pivoty tygodniowe na pełnej historii: dla każdego tygodnia w (od ..., do ...)
+    # poziomy liczone z poprzedniego zamkniętego tygodnia (w-1) wzorami Fibonacciego.
+    bounds = _week_bounds(df.index)
+    pivots_weekly: list[dict] = []
+    for wi in range(1, len(bounds)):
+        start_w, end_w = bounds[wi]
+        prev_start, prev_end = bounds[wi - 1]
+        week_df = df.loc[prev_start:prev_end]
+        if week_df.empty:
+            continue
+        h = float(week_df["high"].max())
+        l = float(week_df["low"].min())
+        c = float(week_df["close"].iloc[-1])
+        pp = (h + l + c) / 3.0
+        rng = h - l
+        pivots_weekly.append(
+            {
+                "od": str(start_w.date()),
+                "do": str(end_w.date()),
+                "PP": round(pp, 4),
+                "R1": round(pp + 0.382 * rng, 4),
+                "R2": round(pp + 0.618 * rng, 4),
+                "R3": round(pp + 1.000 * rng, 4),
+                "S1": round(pp - 0.382 * rng, 4),
+                "S2": round(pp - 0.618 * rng, 4),
+                "S3": round(pp - 1.000 * rng, 4),
+            }
+        )
+
     last = df.tail(500)
     offset = len(df) - len(last)
+    window_start = str(last.index[0].date())
+    window_end = str(last.index[-1].date())
+    # Tylko tygodnie zachodzące w oknie zapisanych świec.
+    pivots_weekly_in_window = [
+        p
+        for p in pivots_weekly
+        if p["do"] >= window_start and p["od"] <= window_end
+    ]
+
     crosses_in_window: list[dict] = []
     for cr in crosses:
         ci = cr["index"] - offset
@@ -232,4 +270,5 @@ def build_chart_payload(
         "candles": candles,
         "crosses": crosses_in_window,
         "pivots": pivots,
+        "pivots_weekly": pivots_weekly_in_window,
     }

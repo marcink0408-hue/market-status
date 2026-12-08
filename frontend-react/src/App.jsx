@@ -6,7 +6,6 @@ import Header from './components/layout/Header.jsx';
 import WelcomeScreen from './components/layout/WelcomeScreen.jsx';
 import InstrumentPanel from './components/instruments/InstrumentPanel.jsx';
 import OkazjaBanners from './components/okazja/OkazjaBanners.jsx';
-import OrderModal from './components/okazja/OrderModal.jsx';
 import MainWorkspace from './components/workspace/MainWorkspace.jsx';
 
 export default function App() {
@@ -30,9 +29,6 @@ export default function App() {
 
   const [welcome, setWelcome] = useState(true);
   const [activeSymbol, setActiveSymbol] = useState(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selectedModalInstrument, setSelectedModalInstrument] = useState(null);
-  const modalAutoOpened = useRef(false);
 
   const welcomeLine = welcomeSummary(instruments, lastBarDate);
 
@@ -102,20 +98,7 @@ export default function App() {
       )}
       <Header demo={demo} />
       {readyInstruments.length > 0 && (
-        <OkazjaBanners
-          instruments={readyInstruments}
-          opportunities={opportunities}
-          onEnter={(inst) => {
-            setModalOpen(true);
-            setSelectedModalInstrument(inst);
-          }}
-        />
-      )}
-      {modalOpen && selectedModalInstrument && selectedModalInstrument.order_ticket && (
-        <OrderModal
-          instrument={selectedModalInstrument}
-          onClose={() => setModalOpen(false)}
-        />
+        <OkazjaBanners instruments={readyInstruments} opportunities={opportunities} />
       )}
       <main className="dashboard-enter w-full max-w-[1800px] mx-auto p-4 md:p-6 space-y-8">
         <InstrumentPanel

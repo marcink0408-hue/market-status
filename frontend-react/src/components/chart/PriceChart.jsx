@@ -24,8 +24,10 @@ const NAMES = {
 
 const MIN_VISIBLE_CANDLES = 20;
 const DEFAULT_VISIBLE_CANDLES = 120;
-const PAD = { left: 55, right: 130, top: 25, bottom: 40 };
-const HINT_TEXT = 'Kółko myszy: powiększ/pomniejsz. Przeciągnij: przesuń. Dwuklik: reset.';
+const PAD = { left: 55, right: 165, top: 25, bottom: 40 };
+const LABEL_COLUMN_X = 12; // odległość etykiety od prawej krawędzi obszaru wykresu
+const DATE_LABEL_MIN_SPACING_PX = 80;
+const LEVEL_LABEL_MIN_GAP_PX = 14;
 
 const LEVEL_LABELS_PL = {
   entry: 'Wejście',
@@ -41,14 +43,13 @@ const LEVEL_LABELS_PL = {
   s3: 'S3',
 };
 
-function symbolKey(signal) {
-  if (!signal) return 'eurusd';
-  return String(signal.xtb_symbol || signal.symbol || 'eurusd').toLowerCase();
-}
-
 function fmtPrice(symbol, v) {
   if (v == null) return '—';
   return formatPrice(symbol, v);
+}
+
+function levelText(kind, symbol, v) {
+  return `${LEVEL_LABELS_PL[kind] || kind} ${fmtPrice(symbol, v)}`;
 }
 
 function formatSymbolNameFromSignal(signal) {
@@ -74,6 +75,9 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
   const [view, setView] = useState(null);
   const [pointerStart, setPointerStart] = useState(null);
   const [overlayLevels, setOverlayLevels] = useState(null);
+  const [toggles, setToggles] = useState({ sma50: true, sma200: true, crosses: true, pivot: true });
+
+  const toggle = (k) => setToggles((prev) => ({ ...prev, [k]: !prev[k] }));
 
   const candlesAll = (chart && chart.candles) || [];
   const n = candlesAll.length;
@@ -201,44 +205,32 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
   const yScale = plotH / (yMax - yMin);
   const yFor = (val) => PAD.top + (yMax - val) * yScale;
 
-  // Poziome linie: Wejście/SL/TP z sygnału oraz pivoty z chart.pivots.
-  const levels = [];
+  // Poziome linie Wejścia/SL/TP z sygnału — rysowane tylko gdy cena mieści się
+  // w widocznym zakresie osi cen (yMin <= v <= yMax), bez przyklejania do krawędzi.
+  const levelLines = [];
   if (signal && signal.entry != null) {
-    levels.push({ v: signal.entry, label: LEVEL_LABELS_PL.entry, color: ENTRY_COLOR, kind: 'entry' });
-    if (signal.stop != null) levels.push({ v: signal.stop, label: LEVEL_LABELS_PL.stop, color: SL_COLOR, kind: 'stop' });
-    if (signal.target != null) levels.push({ v: signal.target, label: LEVEL_LABELS_PL.target, color: TP_COLOR, kind: 'target' });
+    levelLines.push({ v: signal.entry, kind: 'entry', color: ENTRY_COLOR, x1: PAD.left, x2: PAD.left + plotW });
+    if (signal.stop != null) levelLines.push({ v: signal.stop, kind: 'stop', color: SL_COLOR, x1: PAD.left, x2: PAD.left + plotW });
+    if (signal.target != null) levelLines.push({ v: signal.target, kind: 'target', color: TP_COLOR, x1: PAD.left, x2: PAD.left + plotW });
   }
-  const pivots = chart ? chart.pivots : null;
-  if (pivots) {
-    const pivotEntries = [
-      { key: 'pp', label: LEVEL_LABELS_PL.pp },
-      { key: 'r1', label: LEVEL_LABELS_PL.r1 },
-      { key: 'r2', label: LEVEL_LABELS_PL.r2 },
-      { key: 'r3', label: LEVEL_LABELS_PL.r3 },
-      { key: 's1', label: LEVEL_LABELS_PL.s1 },
-      { key: 's2', label: LEVEL_LABELS_PL.s2 },
-      { key: 's3', label: LEVEL_LABELS_PL.s3 },
-    ];
-    pivotEntries.forEach(({ key, label }) => {
-      const v = pivots[key];
-      if (v != null) levels.push({ v, label, color: PIVOT_COLOR, kind: 'pivot' });
-    });
-  }
-
-  const levelPlaced = levels.map((lv) => {
-    let inRange = true;
-    let edge = null;
-    if (lv.v < minY) { inRange = false; edge = 'bottom'; }
-    else if (lv.v > maxY) { inRange = false; edge = 'top'; }
-    return { ...lv, inRange, edge };
-  });
+  const inRange = (v) => v != null && isFinite(v) && v >= yMin && v <= yMax;
+  const levelLinesInRange = levelLines.filter((lv) => inRange(lv.v));
 
   const candleWidth = Math.max(1, Math.min(6, (plotW / Math.max(visibleLen, 1)) * 0.6));
 
   const xFor = (i) => PAD.left + (i / Math.max(visibleLen - 1, 0)) * plotW;
 
-  const xStep = Math.max(1, Math.floor(visibleLen / 6));
-  const xDates = visible.filter((_, i) => i % xStep === 0 || i === visibleLen - 1);
+  // Oś dat: minimalny odstęp 80 px; ostatnia etykieta nie nachodzi na poprzednią.
+  const pxPerCandle = plotW / Math.max(visibleLen - 1, 1);
+  let xStep = Math.max(1, Math.ceil(DATE_LABEL_MIN_SPACING_PX / Math.max(pxPerCandle, 1e-6)));
+  const xDateIndices = [];
+  for (let i = 0; i < visibleLen; i += xStep) xDateIndices.push(i);
+  const lastIdx = visibleLen - 1;
+  if (xDateIndices[xDateIndices.length - 1] !== lastIdx) {
+    const prev = xDateIndices[xDateIndices.length - 1];
+    if ((lastIdx - prev) * pxPerCandle >= DATE_LABEL_MIN_SPACING_PX) xDateIndices.push(lastIdx);
+  }
+  const xDates = xDateIndices.map((i) => ({ time: visible[i].time, i }));
 
   const yTicks = 5;
   const yStep = (yMax - yMin) / yTicks;
@@ -278,6 +270,24 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
   const svgDcUp = makePath('donchian_upper', 'donchian_upper');
   const svgDcLow = makePath('donchian_lower', 'donchian_lower');
 
+  // Znaczniki krzyży średnich (złoty krzyż ▲, krzyż śmierci ▼) — indeksy względem
+  // okna ostatnich 500 świec (chart.crosses); przeliczone na indeks w widoku.
+  const svgCrosses = toggles.crosses ? ((chart && chart.crosses) || []).filter((cr) => {
+    const ci = cr.index - finalView.start;
+    return ci >= 0 && ci < visibleLen;
+  }).map((cr, ci) => {
+    const i = cr.index - finalView.start;
+    const x = xFor(i);
+    const candle = visible[i];
+    const y = yFor(candle.sma50 != null ? candle.sma50 : candle.c);
+    const up = cr.typ === 'złoty krzyż';
+    return (
+      <text key={`cross-${ci}`} x={x} y={y - 7} textAnchor="middle" fill={up ? '#45e18c' : '#ff5147'} fontSize={12} fontWeight={900}>
+        {up ? '▲' : '▼'}
+      </text>
+    );
+  }) : [];
+
   const svgYLabels = [];
   const svgYGrid = [];
   for (let t = 0; t <= yTicks; t++) {
@@ -287,34 +297,95 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
     svgYGrid.push(<line key={`yg-${t}`} x1={PAD.left} y1={yy} x2={PAD.left + plotW} y2={yy} stroke="#211818" strokeWidth={1} />);
   }
 
-  const svgXLabels = xDates.map(({ time }, ti) => {
-    const i = visible.findIndex((c) => c.time === time);
+  const svgXLabels = xDates.map(({ time, i }, ti) => {
     const xx = xFor(i);
     return <text key={`x-${ti}`} x={xx} y={PAD.top + plotH + 20} textAnchor="middle" fill="#b8b2b2" fontSize={10} fontFamily="system-ui">{time}</text>;
   });
 
-  const svgLevels = [];
-  const svgLevelLabels = [];
-  levelPlaced.forEach((lv) => {
-    let yy = yFor(lv.v);
-    let x = PAD.left + plotW + 8;
-    let textAnchor = 'start';
-    if (!lv.inRange) {
-      yy = lv.edge === 'top' ? PAD.top : PAD.top + plotH;
-      x = PAD.left + plotW + 8;
-    }
-    svgLevels.push(<line key={`lv-${lv.label}-${lv.kind}`} x1={PAD.left} y1={yy} x2={PAD.left + plotW} y2={yy} stroke={lv.color} strokeWidth={1.5} strokeDasharray="6,4" />);
-    svgLevelLabels.push(<text key={`lbl-${lv.label}-${lv.kind}`} x={x} y={yy + 4} fill={lv.color} fontSize={11} fontWeight={800} fontFamily="system-ui" textAnchor={textAnchor}>{lv.label} {fmtPrice(symbol, lv.v)}</text>);
+  // Pivoty tygodniowe (chart.pivots_weekly): dla każdego tygodnia osobny odcinek
+  // poziomy od pierwszej do ostatniej świecy tego tygodnia; etykiety tylko przy
+  // bieżącym tygodniu; przy >150 widocznych świec tylko bieżący tydzień.
+  const pivotsWeekly = (chart && chart.pivots_weekly) || [];
+  const lastBarDate = chart ? chart.last_bar_date : null;
+  const currentWeek = lastBarDate ? pivotsWeekly.find((p) => p.od <= lastBarDate && lastBarDate <= p.do) : null;
+  const maxWeekLabel = 'S3';
+  const pivotLevelsOrder = ['PP', 'R1', 'R2', 'R3', 'S1', 'S2', 'S3'];
+  const pivotSegmentLevelColors = { PP: PIVOT_COLOR, R1: PIVOT_COLOR, R2: PIVOT_COLOR, R3: PIVOT_COLOR, S1: PIVOT_COLOR, S2: PIVOT_COLOR, S3: PIVOT_COLOR };
+
+  // Znajdź indeksy widocznych świec należące do danego tygodnia (od..do).
+  const visibleByWeek = pivotsWeekly.map((p) => {
+    const idxs = [];
+    visible.forEach((c, i) => {
+      const t = c.time;
+      if (t >= p.od && t <= p.do) idxs.push(i);
+    });
+    return { ...p, idxs };
   });
 
-  // Stała linia "Ostatnie zamknięcie" z ostatniej świecy całego zbioru (niezależnie od widoku).
-  let svgCloseLine = null;
-  let svgCloseLabel = null;
-  if (lastClose != null && isFinite(lastClose)) {
-    const lastCloseY = yFor(lastClose);
-    svgCloseLine = <line x1={PAD.left} y1={lastCloseY} x2={PAD.left + plotW} y2={lastCloseY} stroke={CLOSE_COLOR} strokeWidth={1} strokeDasharray="2,3" opacity={0.6} data-value={String(lastClose)} />;
-    svgCloseLabel = <text x={PAD.left + plotW + 8} y={lastCloseY + 4} fill={CLOSE_COLOR} fontSize={10} fontFamily="system-ui">Ostatnie zamknięcie: {fmtPrice(symbol, lastClose)}</text>;
+  const drawAllWeeks = visibleLen <= 150 && toggles.pivot;
+  const drawCurrentWeekOnly = visibleLen > 150 && toggles.pivot;
+
+  const svgPivotSegments = [];
+  const labelEntries = []; // { y, text, color, xLevel, kind } — etykiety w kolumnie po prawej
+
+  // Poziomy Wejścia/SL/TP (pełna szerokość) + linia ostatniego zamknięcia.
+  levelLinesInRange.forEach((lv) => {
+    svgPivotSegments.push(<line key={`lv-${lv.kind}`} x1={lv.x1} y1={yFor(lv.v)} x2={lv.x2} y2={yFor(lv.v)} stroke={lv.color} strokeWidth={1.5} strokeDasharray="6,4" />);
+    labelEntries.push({ y: yFor(lv.v), text: levelText(lv.kind, symbol, lv.v), color: lv.color, xLevel: lv.x2, kind: lv.kind });
+  });
+
+  if (lastClose != null && isFinite(lastClose) && inRange(lastClose)) {
+    svgPivotSegments.push(<line key="lv-close" x1={PAD.left} y1={yFor(lastClose)} x2={PAD.left + plotW} y2={yFor(lastClose)} stroke={CLOSE_COLOR} strokeWidth={1} strokeDasharray="2,3" opacity={0.6} data-value={String(lastClose)} />);
+    labelEntries.push({ y: yFor(lastClose), text: levelText('close', symbol, lastClose), color: CLOSE_COLOR, xLevel: PAD.left + plotW, kind: 'close' });
   }
+
+  // Odcinki pivotów tygodniowych.
+  const weeksToDraw = drawAllWeeks ? visibleByWeek : drawCurrentWeekOnly && currentWeek ? [visibleByWeek.find((w) => w.od === currentWeek.od && w.do === currentWeek.do)] : [];
+  weeksToDraw.forEach((w) => {
+    if (!w || w.idxs.length === 0) return;
+    const x1 = xFor(w.idxs[0]);
+    const x2 = xFor(w.idxs[w.idxs.length - 1]);
+    const isCurrent = currentWeek && w.od === currentWeek.od && w.do === currentWeek.do;
+    pivotLevelsOrder.forEach((key) => {
+      const v = w[key];
+      if (!inRange(v)) return;
+      svgPivotSegments.push(<line key={`pw-${w.od}-${key}`} x1={x1} y1={yFor(v)} x2={x2} y2={yFor(v)} stroke={pivotSegmentLevelColors[key]} strokeWidth={1} opacity={isCurrent ? 0.9 : 0.5} />);
+      // Etykiety poziomów tylko przy bieżącym tygodniu, w kolumnie po prawej.
+      if (isCurrent && toggles.pivot) {
+        labelEntries.push({ y: yFor(v), text: `${key} ${fmtPrice(symbol, v)}`, color: PIVOT_COLOR, xLevel: x2, kind: `pivot-${key}` });
+      }
+    });
+  });
+
+  // Algorytm rozsuwania etykiet: sortuj po y, wymuś min. odstęp LEVEL_LABEL_MIN_GAP_PX,
+  // przesuwaj w obrębie obszaru wykresu, rysuj łącznik gdy etykieta została przesunięta.
+  labelEntries.sort((a, b) => a.y - b.y);
+  const placedLabels = [];
+  for (const e of labelEntries) {
+    let yy = e.y;
+    for (const p of placedLabels) {
+      if (Math.abs(yy - p.y) < LEVEL_LABEL_MIN_GAP_PX) yy = p.y + LEVEL_LABEL_MIN_GAP_PX;
+    }
+    yy = Math.min(Math.max(yy, PAD.top + 6), PAD.top + plotH - 6);
+    const shifted = Math.abs(yy - e.y) > 1;
+    placedLabels.push({ ...e, y: yy, shifted });
+  }
+
+  const svgPivotLabels = placedLabels.map((e, i) => {
+    const labelX = PAD.left + plotW + LABEL_COLUMN_X;
+    const connector = e.shifted ? (
+      <line key={`lc-${i}`} x1={e.xLevel} y1={e.y} x2={labelX - 4} y2={e.y} stroke="#b8b2b2" strokeWidth={1} strokeOpacity={0.5} />
+    ) : null;
+    return (
+      <g key={`pl-${i}`}>
+        {connector}
+        <text x={labelX} y={e.y + 4} fill={e.color} fontSize={11} fontWeight={800} fontFamily="system-ui" textAnchor="start">{e.text}</text>
+      </g>
+    );
+  });
+
+  const svgCloseLine = null;
+  const svgCloseLabel = null;
 
   const containerStyle = {
     width: '100%',
@@ -350,6 +421,25 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
 
   return (
     <div className="price-chart-svg" style={{ width: '100%', height: h + 'px', position: 'relative', userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }} onDragStart={onDragStart} onSelectStart={onSelectStart}>
+      <div className="chart-actions" style={{ marginBottom: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="button" onClick={() => setView(null)} disabled={isDefaultView} className="chart-reset-btn" aria-label="Resetuj widok do ostatnich 120 świec">
+          Resetuj widok
+        </button>
+        <div className="chart-toggles" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+            <input type="checkbox" checked={toggles.sma50} onChange={() => toggle('sma50')} /> SMA 50
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+            <input type="checkbox" checked={toggles.sma200} onChange={() => toggle('sma200')} /> SMA 200
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+            <input type="checkbox" checked={toggles.crosses} onChange={() => toggle('crosses')} /> Krzyże
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+            <input type="checkbox" checked={toggles.pivot} onChange={() => toggle('pivot')} /> Pivot (tydzień)
+          </label>
+        </div>
+      </div>
       <div ref={containerRef} className="svg-container" style={containerStyle} onDragStart={onDragStart} onSelectStart={onSelectStart}>
         <svg
           ref={svgRef}
@@ -375,39 +465,17 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
           </defs>
           {svgYGrid.length > 0 ? <g>{svgYGrid}</g> : null}
           {svgEma20 ? <path d={svgEma20} fill="none" stroke={EMA20_COLOR} strokeWidth={1.5} /> : null}
-          {svgSma50 ? <path d={svgSma50} fill="none" stroke={SMA50_COLOR} strokeWidth={1.5} /> : null}
-          {svgSma200 ? <path d={svgSma200} fill="none" stroke={SMA200_COLOR} strokeWidth={1.5} /> : null}
-          {svgDcUp ? <path d={svgDcUp} fill="none" stroke={DC_COLOR} strokeWidth={1} strokeDasharray="4,4" opacity={0.7} /> : null}
-          {svgDcLow ? <path d={svgDcLow} fill="none" stroke={DC_COLOR} strokeWidth={1} strokeDasharray="4,4" opacity={0.7} /> : null}
+          {toggles.sma50 && svgSma50 ? <path d={svgSma50} fill="none" stroke={SMA50_COLOR} strokeWidth={1.5} /> : null}
+          {toggles.sma200 && svgSma200 ? <path d={svgSma200} fill="none" stroke={SMA200_COLOR} strokeWidth={1.5} /> : null}
+          {toggles.crosses && svgDcUp ? <path d={svgDcUp} fill="none" stroke={DC_COLOR} strokeWidth={1} strokeDasharray="4,4" opacity={0.7} /> : null}
+          {toggles.crosses && svgDcLow ? <path d={svgDcLow} fill="none" stroke={DC_COLOR} strokeWidth={1} strokeDasharray="4,4" opacity={0.7} /> : null}
           <g>{svgCandles}</g>
-          <g>{svgLevels}</g>
-          {svgCloseLine}
+          <g>{svgPivotSegments}</g>
+          <g>{svgCrosses}</g>
           <g>{svgYLabels}</g>
           <g>{svgXLabels}</g>
-          <g>{svgLevelLabels}</g>
-          {svgCloseLabel}
+          <g>{svgPivotLabels}</g>
         </svg>
-      </div>
-      <div className="chart-actions" style={{ marginTop: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" onClick={() => setView(null)} disabled={isDefaultView} className="chart-reset-btn" aria-label="Resetuj widok do ostatnich 120 świec">
-          Resetuj widok
-        </button>
-        <div className="chart-toggles" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
-            <input type="checkbox" defaultChecked /> SMA 50
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
-            <input type="checkbox" defaultChecked /> SMA 200
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
-            <input type="checkbox" defaultChecked /> Krzyże
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
-            <input type="checkbox" defaultChecked /> Pivot (tydzień)
-          </label>
-        </div>
-        <span className="chart-info">{title} · widok {visibleCount} z {n} świec · Ceny z Yahoo są orientacyjne względem CFD XTB</span>
-        <span className="chart-hint">{HINT_TEXT}</span>
       </div>
     </div>
   );

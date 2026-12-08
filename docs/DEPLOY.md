@@ -62,3 +62,25 @@ Klucz `environment` znajdował się wewnątrz kroku `Deploy to GitHub Pages` (po
 **Weryfikacja składni:** Każdy plik z `.github/workflows/` wczytany przez `yaml.safe_load`; klucze jobów i kroków sprawdzone przeciwko dozwolonym zbiorom. Wynik: `commit_log.yml: OK`, `daily.yml: OK`, `deploy.yml: OK` — wszystkie pliki poprawne.
 
 **Wynik przebiegu na GitHub Actions:** commit `d42e236` na branchu `v3`, push wykonany. Najnowszy przebieg `daily.yml` (run #63, id 47733344830, event `push`) zakończony `conclusion: success`. Strona dostępna pod `https://marcink0408-hue.github.io/market-status/`: `index.html` odwołuje się do `assets/index-DSvk56s0.js` zawierającego tekst `OBSERWACJA`; `state.json` (`/market-status/data/state.json`) zawiera pola per instrument: `strategy` oraz `evidence_status` (gold: `S3`/`KANDYDAT`, reszta: `legacy_setups`/`OBSERWACJA`).
+
+## Ocena automatyczna strategii (`scripts/evaluate_strategy.py`)
+
+Skrypt `python scripts/evaluate_strategy.py <id>` uruchamia wektoryzowany backtest strategii w trzech okresach:
+- D (do 2015-12-31), V (2016-01-01 .. 2021-12-31), H (od 2022-01-01),
+dla każdego instrumentu z `core/strategy_map.json`.
+Reguły: koszt 0.05R, jedna pozycja na instrument, brak lookahead, SL przed TP, gap = wypełnienie po open.
+
+Kryteria KANDYDAT: n_D >= 100, avgR_D > 0, n_V >= 30, avgR_V > 0 oraz w H: avgR_H > 0, n_H >= 30 i avgR_H / SE_H >= 2.0. W przeciwnym razie OBSERWACJA.
+Wynik zapisywany jest w `core/strategy_map.json` (bez zmiany statusów innych strategii) oraz w `docs/STRATEGY_EVAL_<id>.md` (tabela n, avgR, SE dla D/V/H per instrument, status, uwaga o wielokrotnym testowaniu).
+
+Uruchomiono raz dla S4: `python scripts/evaluate_strategy.py S4` → wynik w `docs/STRATEGY_EVAL_S4.md` (wszystkie instrumenty OBSERWACJA z powodu pustego okresu D — dane zaczynają się od 2024; strategie inne niż S4 nienaruszone).
+
+## Weryfikacja przed commit/push
+
+Lokalnie muszą przejść:
+- `python -m pytest -q` (testy logiki Python, w tym pivots, krzyże SMA, zgodność % strategii),
+- `npm test` (vitest, frontend),
+- `npm run build` (frontend),
+- `python scripts/telegram_message.py --dry-run` (treść Telegram, kod 0, bez wysyłki).
+
+Po pushu monitoruje się przebieg `daily.yml` na branchu `v3` (job `telegram` uruchamiany dla commita z frazą "telegram test"). W razie niepowodzenia odczytuje się przyczynę z `.../actions/runs/<id>/jobs` i adnotacji `.../check-runs/<job_id>/annotations`, naprawia i powtarza (maks. 3 iteracje).

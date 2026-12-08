@@ -62,10 +62,21 @@ Formalne kryteria akceptacyjne i wer dykt etapu 3A są opisane w `docs/CRITERIA_
 
 ## Strategie na żywo i statusy
 
-Każdy instrument ma przypisaną strategię z mapy `live` w `core/strategy_map.json`. Format: instrument -> lista obiektów `{"strategy": ..., "status": ...}`.
+Rejestr strategii w `core/strategy_registry.py`: każda strategia ma id, polską nazwę wyświetlaną i funkcję
+`evaluate(df, cfg)` zwracającą kierunek, listę warunków `[{nazwa, spełniony, waga}]` oraz ewentualny sygnał.
+Zgodność % = suma wag spełnionych warunków / suma wag dla lepszego kierunku (0–100). Sygnał READY tylko przy 100%.
 
-- `gold`: `[{"strategy": "S3", "status": "KANDYDAT"}]` — NR7 z potwierdzoną przewagą w holdout.
-- `us500`, `uk100`, `eurusd`, `usdjpy`: `[{"strategy": "legacy_setups", "status": "OBSERWACJA"}]` — obecny silnik setupów (PULLBACK / INSIDE_BAR / BREAKOUT) bez zmian, tylko obserwacja.
+Zarejestrowane strategie:
+- `legacy_setups` — "Setupy klasyczne": warunki mapowane z istniejącego silnika (reżim, setup blisko WATCH, setup spełniony READY) bez zmiany zachowania. Sygnał READY = 100% zgodności.
+- `S3` — "NR7": 100% gdy NR7 (zakres H-L najmniejszy z 7 ostatnich świec), w przeciwnym razie malejąco wg rangi zakresu ostatniej świecy wśród 7 ostatnich (ranga 2 = 80%, 3 = 60%, poniżej 40% wyświetlany jako "—"). Kierunek z filtra trendu (SMA50).
+- `S4` — "Trend 50/200 + Pivot": LONG gdy SMA50[t] > SMA200[t], SHORT gdy SMA50[t] < SMA200[t]. Wyzwalacz LONG: Low[t] <= S1/S2 i Close[t] > poziom; SHORT: High[t] >= R1/R2 i Close[t] < poziom. Stop = 1.5*ATR od wejścia, TP = 2R, ważne 1 sesję, wyjście czasowe po 15 świecach. 4 równe warunki zgodności: reżim, cena blisko poziomu (≤0.5 ATR), dotknięcie poziomu, zamknięcie po właściwej stronie.
+
+Mapa `live` w `core/strategy_map.json` obsługuje listę strategii na instrument (`live: [{strategy, status}]`).
+- `gold`: `[{"strategy": "S3", "status": "KANDYDAT"}, {"strategy": "S4", "status": "OBSERWACJA"}]`
+- `us500`, `uk100`, `eurusd`, `usdjpy`: `[{"strategy": "legacy_setups", "status": "OBSERWACJA"}, {"strategy": "S4", "status": "OBSERWACJA"}]`
+
+`state.json`: dla każdego instrumentu pole opcjonalne `strategies: [{id, nazwa, status, zgodnosc_pct, brakuje, gotowa}]` i `najlepsza` (id strategii z najwyższą zgodnością; remis: KANDYDAT przed OBSERWACJA).
+Lista `opportunities` (baner i Telegram) obejmuje każdy sygnał READY ze wszystkich strategii, KANDYDAT primero. Telegram ma dodatkową linię "Blisko:" z instrumentami bez READY, których najlepsza zgodność >= 60% (nazwa strategii i %); maks. 4000 znaków.
 
 Jeśli klucz `live` brakuje lub plik jest nieczytelny, pipeline działa jak dotąd (legacy_setups dla wszystkich instrumentów, status OBSERWACJA).
 

@@ -153,6 +153,23 @@ def build_message(state: dict) -> str:
     if not any(o.get("status") == "READY" for o in instruments):
         lines.append("Brak okazji.")
 
+    # Linia "Blisko:" — instrumenty bez sygnału READY, których najlepsza zgodność >= 60%.
+    blisko = []
+    for i in instruments or []:
+        if i.get("status") == "READY":
+            continue
+        strategies = i.get("strategies") or []
+        if not strategies:
+            continue
+        best = max(strategies, key=lambda s: s.get("zgodnosc_pct", 0) or 0)
+        pct = float(best.get("zgodnosc_pct") or 0)
+        if pct >= 60.0:
+            name = DISPLAY_NAMES.get(str(i.get("symbol")).lower(), str(i.get("symbol")).upper())
+            pct_txt = str(int(round(pct))) if abs(pct - round(pct)) < 1e-9 else f"{pct:g}"
+            blisko.append(f"{name} {best.get('nazwa')} {pct_txt}%")
+    if blisko:
+        lines.append("Blisko: " + "; ".join(blisko))
+
     text = "\n".join(lines)
     if len(text) > MAX_CHARS:
         text = text[: MAX_CHARS - 20] + "\n... (skr----cono)"

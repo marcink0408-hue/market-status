@@ -70,7 +70,34 @@
         "source": "panel xStation 2026-12-06",
         "fx_to_account": 4.0,
         "status": "OK"
-      }
+      },
+      "strategies": [
+        {
+          "id": "legacy_setups",
+          "nazwa": "Setupy klasyczne",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 100.0,
+          "brakuje": null,
+          "gotowa": true
+        },
+        {
+          "id": "S3",
+          "nazwa": "NR7",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "NR7 (zakres najmniejszy z 7)",
+          "gotowa": false
+        },
+        {
+          "id": "S4",
+          "nazwa": "Trend 50/200 + Pivot",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "Brak pivotów tygodniowych",
+          "gotowa": false
+        }
+      ],
+      "najlepsza": "legacy_setups"
     },
     {
       "symbol": "uk100",
@@ -101,7 +128,34 @@
         "source": "panel xStation 2026-12-06",
         "fx_to_account": 5.1,
         "status": "OK"
-      }
+      },
+      "strategies": [
+        {
+          "id": "legacy_setups",
+          "nazwa": "Setupy klasyczne",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": null,
+          "gotowa": false
+        },
+        {
+          "id": "S3",
+          "nazwa": "NR7",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "NR7 (zakres najmniejszy z 7)",
+          "gotowa": false
+        },
+        {
+          "id": "S4",
+          "nazwa": "Trend 50/200 + Pivot",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "Brak pivotów tygodniowych",
+          "gotowa": false
+        }
+      ],
+      "najlepsza": "legacy_setups"
     },
     {
       "symbol": "eurusd",
@@ -132,7 +186,34 @@
         "source": "panel xStation 2026-12-06",
         "fx_to_account": 4.0,
         "status": "OK"
-      }
+      },
+      "strategies": [
+        {
+          "id": "legacy_setups",
+          "nazwa": "Setupy klasyczne",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": null,
+          "gotowa": false
+        },
+        {
+          "id": "S3",
+          "nazwa": "NR7",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "NR7 (zakres najmniejszy z 7)",
+          "gotowa": false
+        },
+        {
+          "id": "S4",
+          "nazwa": "Trend 50/200 + Pivot",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "Brak pivotów tygodniowych",
+          "gotowa": false
+        }
+      ],
+      "najlepsza": "legacy_setups"
     },
     {
       "symbol": "usdjpy",
@@ -164,7 +245,34 @@
         "source": "panel xStation 2026-12-06",
         "fx_to_account": null,
         "status": "OK"
-      }
+      },
+      "strategies": [
+        {
+          "id": "legacy_setups",
+          "nazwa": "Setupy klasyczne",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": null,
+          "gotowa": false
+        },
+        {
+          "id": "S3",
+          "nazwa": "NR7",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "NR7 (zakres najmniejszy z 7)",
+          "gotowa": false
+        },
+        {
+          "id": "S4",
+          "nazwa": "Trend 50/200 + Pivot",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "Brak pivotów tygodniowych",
+          "gotowa": false
+        }
+      ],
+      "najlepsza": "legacy_setups"
     },
     {
       "symbol": "gold",
@@ -195,7 +303,34 @@
         "source": "panel xStation 2026-12-06",
         "fx_to_account": 4.0,
         "status": "OK"
-      }
+      },
+      "strategies": [
+        {
+          "id": "legacy_setups",
+          "nazwa": "Setupy klasyczne",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": null,
+          "gotowa": false
+        },
+        {
+          "id": "S3",
+          "nazwa": "NR7",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "NR7 (zakres najmniejszy z 7)",
+          "gotowa": false
+        },
+        {
+          "id": "S4",
+          "nazwa": "Trend 50/200 + Pivot",
+          "status": "OBSERWACJA",
+          "zgodnosc_pct": 0,
+          "brakuje": "Brak pivotów tygodniowych",
+          "gotowa": false
+        }
+      ],
+      "najlepsza": "legacy_setups"
     }
   ]
 }

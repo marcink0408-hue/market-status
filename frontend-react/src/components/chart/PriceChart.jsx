@@ -10,6 +10,9 @@ const ENTRY_COLOR = '#bb86fc';
 const SL_COLOR = '#ff5147';
 const TP_COLOR = '#45e18c';
 const CLOSE_COLOR = '#ffffff';
+const SMA50_COLOR = '#8b5cf6';
+const SMA200_COLOR = '#f43f5e';
+const PIVOT_COLOR = '#a855f7';
 
 const NAMES = {
   US500: 'US500',
@@ -22,7 +25,21 @@ const NAMES = {
 const MIN_VISIBLE_CANDLES = 20;
 const DEFAULT_VISIBLE_CANDLES = 120;
 const PAD = { left: 55, right: 130, top: 25, bottom: 40 };
-const HINT_TEXT = 'Kóko myszy: powiksz/pomniejsz. Przecignij: przesu. Dwuklik: reset.';
+const HINT_TEXT = 'Kółko myszy: powiększ/pomniejsz. Przeciągnij: przesuń. Dwuklik: reset.';
+
+const LEVEL_LABELS_PL = {
+  entry: 'Wejście',
+  stop: 'Stop Loss',
+  target: 'Take Profit',
+  close: 'Ostatnie zamknięcie',
+  pp: 'PP',
+  r1: 'R1',
+  r2: 'R2',
+  r3: 'R3',
+  s1: 'S1',
+  s2: 'S2',
+  s3: 'S3',
+};
 
 function symbolKey(signal) {
   if (!signal) return 'eurusd';
@@ -56,9 +73,12 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
   const [dims, setDims] = useState({ w: 700, h: 360 });
   const [view, setView] = useState(null);
   const [pointerStart, setPointerStart] = useState(null);
+  const [overlayLevels, setOverlayLevels] = useState(null);
 
   const candlesAll = (chart && chart.candles) || [];
   const n = candlesAll.length;
+  const decimals = chart ? chart.decimals : 2;
+  const lastClose = chart ? chart.last_close : null;
 
   const defaultStart = Math.max(0, n - DEFAULT_VISIBLE_CANDLES);
   const defaultEnd = Math.max(0, n - 1);
@@ -160,7 +180,8 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
   const plotW = w - PAD.left - PAD.right;
   const plotH = h - PAD.top - PAD.bottom;
   const visibleLen = visible.length;
-  const xFor = (i) => PAD.left + (i / Math.max(visibleLen - 1, 0)) * plotW;
+
+  // Zakres osi Y wyłącznie z widocznych świec (poziomy nie rozszerzają zakresu).
   let minY = Infinity;
   let maxY = -Infinity;
   visible.forEach((c) => {
@@ -171,13 +192,37 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
       if (c.c > maxY) maxY = c.c;
     }
   });
+  if (!isFinite(minY)) { minY = 0; maxY = 1; }
 
-  const hasSignal = signal && signal.entry != null;
+  const range = maxY - minY;
+  const padPct = range > 0 ? 0.08 : 0;
+  const yMin = minY - range * padPct;
+  const yMax = maxY + range * padPct;
+  const yScale = plotH / (yMax - yMin);
+  const yFor = (val) => PAD.top + (yMax - val) * yScale;
+
+  // Poziome linie: Wejście/SL/TP z sygnału oraz pivoty z chart.pivots.
   const levels = [];
-  if (hasSignal) {
-    levels.push({ v: signal.entry, label: 'Wejście', color: ENTRY_COLOR });
-    if (signal.stop != null) levels.push({ v: signal.stop, label: 'SL', color: SL_COLOR });
-    if (signal.target != null) levels.push({ v: signal.target, label: 'TP', color: TP_COLOR });
+  if (signal && signal.entry != null) {
+    levels.push({ v: signal.entry, label: LEVEL_LABELS_PL.entry, color: ENTRY_COLOR, kind: 'entry' });
+    if (signal.stop != null) levels.push({ v: signal.stop, label: LEVEL_LABELS_PL.stop, color: SL_COLOR, kind: 'stop' });
+    if (signal.target != null) levels.push({ v: signal.target, label: LEVEL_LABELS_PL.target, color: TP_COLOR, kind: 'target' });
+  }
+  const pivots = chart ? chart.pivots : null;
+  if (pivots) {
+    const pivotEntries = [
+      { key: 'pp', label: LEVEL_LABELS_PL.pp },
+      { key: 'r1', label: LEVEL_LABELS_PL.r1 },
+      { key: 'r2', label: LEVEL_LABELS_PL.r2 },
+      { key: 'r3', label: LEVEL_LABELS_PL.r3 },
+      { key: 's1', label: LEVEL_LABELS_PL.s1 },
+      { key: 's2', label: LEVEL_LABELS_PL.s2 },
+      { key: 's3', label: LEVEL_LABELS_PL.s3 },
+    ];
+    pivotEntries.forEach(({ key, label }) => {
+      const v = pivots[key];
+      if (v != null) levels.push({ v, label, color: PIVOT_COLOR, kind: 'pivot' });
+    });
   }
 
   const levelPlaced = levels.map((lv) => {
@@ -188,25 +233,9 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
     return { ...lv, inRange, edge };
   });
 
-  let rangeMin = minY;
-  let rangeMax = maxY;
-  const inRangeLevels = levelPlaced.filter((lv) => lv.inRange);
-  if (inRangeLevels.length > 0) {
-    const lvMin = Math.min(...inRangeLevels.map((lv) => lv.v));
-    const lvMax = Math.max(...inRangeLevels.map((lv) => lv.v));
-    if (lvMin < rangeMin) rangeMin = lvMin;
-    if (lvMax > rangeMax) rangeMax = lvMax;
-  }
-
-  const range = rangeMax - rangeMin;
-  const padPct = range > 0 ? 0.08 : 0;
-  const yMin = rangeMin - range * padPct;
-  const yMax = rangeMax + range * padPct;
-  const yScale = plotH / (yMax - yMin);
-
-  const yFor = (val) => PAD.top + (yMax - val) * yScale;
-
   const candleWidth = Math.max(1, Math.min(6, (plotW / Math.max(visibleLen, 1)) * 0.6));
+
+  const xFor = (i) => PAD.left + (i / Math.max(visibleLen - 1, 0)) * plotW;
 
   const xStep = Math.max(1, Math.floor(visibleLen / 6));
   const xDates = visible.filter((_, i) => i % xStep === 0 || i === visibleLen - 1);
@@ -244,7 +273,8 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
     return pts.join(' ');
   };
   const svgEma20 = makePath('ema20', 'ema20');
-  const svgEma50 = makePath('ema50', 'ema50');
+  const svgSma50 = makePath('sma50', 'sma50');
+  const svgSma200 = makePath('sma200', 'sma200');
   const svgDcUp = makePath('donchian_upper', 'donchian_upper');
   const svgDcLow = makePath('donchian_lower', 'donchian_lower');
 
@@ -273,17 +303,37 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
       yy = lv.edge === 'top' ? PAD.top : PAD.top + plotH;
       x = PAD.left + plotW + 8;
     }
-    svgLevels.push(<line key={`lv-${lv.label}`} x1={PAD.left} y1={yy} x2={PAD.left + plotW} y2={yy} stroke={lv.color} strokeWidth={1.5} strokeDasharray="6,4" />);
-    svgLevelLabels.push(<text key={`lbl-${lv.label}`} x={x} y={yy + 4} fill={lv.color} fontSize={11} fontWeight={800} fontFamily="system-ui" textAnchor={textAnchor}>{lv.label} {fmtPrice(symbol, lv.v)}</text>);
+    svgLevels.push(<line key={`lv-${lv.label}-${lv.kind}`} x1={PAD.left} y1={yy} x2={PAD.left + plotW} y2={yy} stroke={lv.color} strokeWidth={1.5} strokeDasharray="6,4" />);
+    svgLevelLabels.push(<text key={`lbl-${lv.label}-${lv.kind}`} x={x} y={yy + 4} fill={lv.color} fontSize={11} fontWeight={800} fontFamily="system-ui" textAnchor={textAnchor}>{lv.label} {fmtPrice(symbol, lv.v)}</text>);
   });
 
+  // Stała linia "Ostatnie zamknięcie" z ostatniej świecy całego zbioru (niezależnie od widoku).
   let svgCloseLine = null;
   let svgCloseLabel = null;
-  if (visibleLen > 0) {
-    const lastCloseY = yFor(visible[visibleLen - 1].c);
-    svgCloseLine = <line x1={PAD.left} y1={lastCloseY} x2={PAD.left + plotW} y2={lastCloseY} stroke={CLOSE_COLOR} strokeWidth={1} strokeDasharray="2,3" opacity={0.6} />;
-    svgCloseLabel = <text x={PAD.left + plotW + 8} y={lastCloseY + 4} fill={CLOSE_COLOR} fontSize={10} fontFamily="system-ui">Ostatnie zamknicie: {fmtPrice(symbol, visible[visibleLen - 1].c)}</text>;
+  if (lastClose != null && isFinite(lastClose)) {
+    const lastCloseY = yFor(lastClose);
+    svgCloseLine = <line x1={PAD.left} y1={lastCloseY} x2={PAD.left + plotW} y2={lastCloseY} stroke={CLOSE_COLOR} strokeWidth={1} strokeDasharray="2,3" opacity={0.6} data-value={String(lastClose)} />;
+    svgCloseLabel = <text x={PAD.left + plotW + 8} y={lastCloseY + 4} fill={CLOSE_COLOR} fontSize={10} fontFamily="system-ui">Ostatnie zamknięcie: {fmtPrice(symbol, lastClose)}</text>;
   }
+
+  const containerStyle = {
+    width: '100%',
+    height: h + 'px',
+    overflow: 'auto',
+    userSelect: 'none',
+    WebkitUserSelect: 'none',
+    touchAction: 'none',
+  };
+  const svgStyle = {
+    display: 'block',
+    background: '#0e0d0d',
+    userSelect: 'none',
+    WebkitUserSelect: 'none',
+    touchAction: 'none',
+  };
+
+  const onDragStart = (e) => e.preventDefault();
+  const onSelectStart = (e) => e.preventDefault();
 
   const title = signal ? `Wykres — ${formatSymbolNameFromSignal(signal)} (D1)` : 'Wykres D1';
   const visibleCount = finalView.end - finalView.start + 1;
@@ -291,7 +341,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
 
   if (!chart || !chart.candles || chart.candles.length === 0) {
     return (
-      <div className="chart-panel chart-empty">
+      <div className="chart-panel chart-empty" style={containerStyle}>
         <p>Brak danych wykresu.</p>
         <p className="chart-error-detail">Brak świec D1 do wyświetlenia.</p>
       </div>
@@ -299,20 +349,22 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
   }
 
   return (
-    <div className="price-chart-svg" style={{ width: '100%', height: h + 'px', position: 'relative' }}>
-      <div ref={containerRef} className="svg-container" style={{ width: '100%', height: h + 'px', overflow: 'auto' }}>
+    <div className="price-chart-svg" style={{ width: '100%', height: h + 'px', position: 'relative', userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }} onDragStart={onDragStart} onSelectStart={onSelectStart}>
+      <div ref={containerRef} className="svg-container" style={containerStyle} onDragStart={onDragStart} onSelectStart={onSelectStart}>
         <svg
           ref={svgRef}
           width="100%"
           height="100%"
           viewBox={`0 0 ${w} ${h}`}
           preserveAspectRatio="xMidYMid meet"
-          style={{ display: 'block', background: '#0e0d0d' }}
+          style={svgStyle}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerLeave={onPointerUp}
           onDoubleClick={onDoubleClick}
+          onDragStart={onDragStart}
+          onSelectStart={onSelectStart}
         >
           <defs>
             <style>{`
@@ -323,7 +375,8 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
           </defs>
           {svgYGrid.length > 0 ? <g>{svgYGrid}</g> : null}
           {svgEma20 ? <path d={svgEma20} fill="none" stroke={EMA20_COLOR} strokeWidth={1.5} /> : null}
-          {svgEma50 ? <path d={svgEma50} fill="none" stroke={EMA50_COLOR} strokeWidth={1.5} /> : null}
+          {svgSma50 ? <path d={svgSma50} fill="none" stroke={SMA50_COLOR} strokeWidth={1.5} /> : null}
+          {svgSma200 ? <path d={svgSma200} fill="none" stroke={SMA200_COLOR} strokeWidth={1.5} /> : null}
           {svgDcUp ? <path d={svgDcUp} fill="none" stroke={DC_COLOR} strokeWidth={1} strokeDasharray="4,4" opacity={0.7} /> : null}
           {svgDcLow ? <path d={svgDcLow} fill="none" stroke={DC_COLOR} strokeWidth={1} strokeDasharray="4,4" opacity={0.7} /> : null}
           <g>{svgCandles}</g>
@@ -336,10 +389,24 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
         </svg>
       </div>
       <div className="chart-actions" style={{ marginTop: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" onClick={() => setView(null)} disabled={isDefaultView} className="chart-reset-btn" aria-label="Resetuj widok do ostatnich 120 wiec">
+        <button type="button" onClick={() => setView(null)} disabled={isDefaultView} className="chart-reset-btn" aria-label="Resetuj widok do ostatnich 120 świec">
           Resetuj widok
         </button>
-        <span className="chart-info">{title} · widok {visibleCount} z {n} wiec · Ceny z Yahoo s orientacyjne wzgldem CFD XTB</span>
+        <div className="chart-toggles" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+            <input type="checkbox" defaultChecked /> SMA 50
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+            <input type="checkbox" defaultChecked /> SMA 200
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+            <input type="checkbox" defaultChecked /> Krzyże
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+            <input type="checkbox" defaultChecked /> Pivot (tydzień)
+          </label>
+        </div>
+        <span className="chart-info">{title} · widok {visibleCount} z {n} świec · Ceny z Yahoo są orientacyjne względem CFD XTB</span>
         <span className="chart-hint">{HINT_TEXT}</span>
       </div>
     </div>

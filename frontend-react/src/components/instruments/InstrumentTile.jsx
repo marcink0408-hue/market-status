@@ -27,6 +27,14 @@ export default function InstrumentTile({ instrument, selected, onSelect }) {
   const isReady = instrument.status === 'READY';
   const isWatch = instrument.status === 'WATCH';
 
+  const strategies = instrument.strategies || [];
+  const bestId = instrument.najlepsza;
+  const best = strategies.find((s) => s.id === bestId) || strategies[0] || null;
+  const bestStrategyName = best ? best.nazwa : (evidence ? evidence : '—');
+  const bestStrategyStatus = best ? best.status : null;
+  const bestStrategyPct = best ? (best.zgodnosc_pct ?? 0) : 0;
+  const bestStrategyMissing = best ? best.brakuje : null;
+
   return (
     <button
       type="button"
@@ -52,6 +60,36 @@ export default function InstrumentTile({ instrument, selected, onSelect }) {
             <span className="tile-label">Strategia</span>
             <span className="tile-value">{evidencePill(evidence)}</span>
           </div>
+        )}
+        {instrument.strategies && instrument.strategies.length > 0 && (
+          <>
+            <div className="tile-row tile-strategy">
+              <span className="tile-label">Strategia</span>
+              <span className="tile-value">
+                {bestStrategyName}
+                {bestStrategyStatus ? (
+                  <span className={`evidence-pill evidence-${bestStrategyStatus.toLowerCase()}`}>
+                    {bestStrategyStatus}
+                  </span>
+                ) : null}
+              </span>
+            </div>
+            <div className="tile-row tile-conformity">
+              <span className="tile-label">Zgodność</span>
+              <span className="tile-value">
+                <span className="conformity-bar">
+                  <span
+                    className="conformity-fill"
+                    style={{ width: bestStrategyPct + '%' }}
+                  />
+                </span>
+                {bestStrategyPct === 100 ? '100%' : bestStrategyPct + '%'}
+                {bestStrategyMissing && bestStrategyPct < 100 ? (
+                  <span className="conformity-missing"> · Brakuje: {bestStrategyMissing}</span>
+                ) : null}
+              </span>
+            </div>
+          </>
         )}
         {instrument.correlation_warning && instrument.correlation_warning.length > 0 && (
           <div className="tile-row tile-correlation" title="Korelacja z innymi sygnałami grupy">

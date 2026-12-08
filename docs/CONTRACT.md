@@ -48,6 +48,8 @@ Projekt: skaner End-of-Day D1 dla swing tradera XTB. `state.json` jest jedynym k
 | `reason` | string\|null | powód statusu / błędu |
 | `lot_info` | object\|null | spec instrumentu i status lotów (core/risk) |
 | `error` | string\|null | obecny tylko dla `DATA_ERROR` |
+| `strategies` | array[]\|null | ocena wszystkich zarejestrowanych strategii dla instrumentu: `{id, nazwa, status (KANDYDAT/OBSERWACJA), zgodnosc_pct, brakuje (pierwszy niespełniony warunek po polsku), gotowa (bool)}` |
+| `najlepsza` | string\|null | id strategii z najwyższą zgodnością; remis: `KANDYDAT` przed `OBSERWACJA` |
 
 ### Opcjonalne pola sygnału (strategie na żywo)
 
@@ -108,20 +110,41 @@ Gdy instrument nie ma statusu `READY`, `order_ticket` = `null`.
 
 ## chart/<XTB_SYMBOL>.json
 
-Ostatnie 300 świec D1 + wskaźniki. **Brak linii entry/SL/TP** (użytkownik ma je w xStation).
+Ostatnie do 500 świec D1 + wskaźniki liczane na pełnej historii. **Brak kanału Donchiana i EMA 20/50** (usunięte z wykresu). **Brak linii entry/SL/TP** (użytkownik ma je w xStation). Poziomy są rysowane tylko gdy mieszczą się w aktualnie widocznym zakresie osi cen.
 
 ```json
 {
   "symbol": "US500",
+  "xtb_symbol": "US500",
+  "decimals": 2,
+  "last_close": 7222.54,
+  "last_bar_date": "2026-12-07",
   "candles": [
     { "time": "2026-11-05", "o": 5400.0, "h": 5420.0, "l": 5390.0, "c": 5410.0,
-      "ema20": 5405.0, "ema50": 5380.0, "donchian_upper": 5430.0, "donchian_lower": 5370.0 },
+      "sma50": 5405.0, "sma200": 5380.0 },
     ...
-  ]
+  ],
+  "crosses": [
+    { "index": 200, "time": "2025-03-10", "typ": "złoty krzyż" },
+    { "index": 340, "time": "2025-08-20", "typ": "krzyż śmierci" }
+  ],
+  "pivots": {
+    "pp": 7331.21, "r1": 7391.63, "r2": 7428.95, "r3": 7489.37,
+    "s1": 7270.79, "s2": 7233.47, "s3": 7173.05,
+    "week_start": "2026-11-30", "week_end": "2026-12-04"
+  }
 }
 ```
 
-Każda świeca: `time` (YYYY-MM-DD), `o`, `h`, `l`, `c`, `ema20`, `ema50`, `donchian_upper`, `donchian_lower` (lub `null` przy braku danych).
+Każda świeca: `time` (YYYY-MM-DD), `o`, `h`, `l`, `c`, `sma50` (SMA 50 obliczona na pełnej historii, `null` przy braku danych), `sma200` (SMA 200, `null` przy braku danych).
+
+| Pole | Typ | Opis |
+|------|-----|------|
+| `last_close` | float | cena zamknięcia ostatniej świecy całego zbioru (stała linia "Ostatnie zamknięcie", niezależna od widoku) |
+| `crosses` | array[] | krzyże SMA 50/200: `index` (pozycja w `candles`), `time`, `typ` (`złoty krzyż` / `krzyż śmierci`) |
+| `pivots` | object\\|null | pivoty Fibonacciego z poprzedniego zamkniętego tygodnia: `pp`, `r1`, `r2`, `r3`, `s1`, `s2`, `s3`, `week_start`, `week_end` (`null` gdy brak danych) |
+
+Stałe pola wykresu (zgodność wsteczna): stare pliki bez `sma50`/`sma200`/`crosses`/`pivots` nadal działają — brakujące pola są traktowane jako brak danych.
 
 ## history/signals.json
 

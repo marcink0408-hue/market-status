@@ -27,6 +27,9 @@ from datetime import datetime, timezone
 from core.pipeline import run
 from core.state import update_state, update_history, HISTORY_FILE
 from core.config import INSTRUMENTS
+from core import indicators
+from core.strategy_registry import REGISTRY, get as registry_get
+import json as _json
 
 # Wycisz ostrzezenia yfinance/pandas (FutureWarning, Pandas4Warning) na calym skanie.
 warnings.filterwarnings("ignore", category=FutureWarning)
@@ -47,42 +50,17 @@ def _write_json(path: str, data: dict) -> None:
     os.replace(tmp, path)
 
 
-def _build_chart(symbol: str, df, signal: dict | None) -> dict | None:
+def _build_chart(symbol: str, df, decimals: int) -> dict | None:
     """Buduje dane wykresu z RAMKI Z WSKĄZNIKAMI (pobrane raz przez pipeline).
 
-    Ostatnie 300 świec + wskaźniki + linie planu. Nie pobiera danych ponownie.
+    Ostatnie 500 świec + sma50/sma200 (na pełnej historii), crosses i pivots.
+    Nie pobiera danych ponownie. Zachowuje zgodność wsteczną (stare pola
+    candle'ów pozostają).
     """
     try:
         if df is None or df.empty:
             return None
-        df = df.tail(500)
-
-        candles = []
-        for idx, row in df.iterrows():
-            candles.append({
-                "time": idx.strftime("%Y-%m-%d"),
-                "o": round(float(row["open"]), 4),
-                "h": round(float(row["high"]), 4),
-                "l": round(float(row["low"]), 4),
-                "c": round(float(row["close"]), 4),
-                "ema20": round(float(row["ema20"]), 4) if row["ema20"] == row["ema20"] else None,
-                "ema50": round(float(row["ema50"]), 4) if row["ema50"] == row["ema50"] else None,
-                "donchian_upper": (
-                    round(float(row["donchian_upper"]), 4)
-                    if row["donchian_upper"] == row["donchian_upper"]
-                    else None
-                ),
-                "donchian_lower": (
-                    round(float(row["donchian_lower"]), 4)
-                    if row["donchian_lower"] == row["donchian_lower"]
-                    else None
-                ),
-            })
-
-        return {
-            "symbol": symbol,
-            "candles": candles,
-        }
+        return indicators.build_chart_payload(df, symbol, INSTRUMENTS[symbol]["xtb_symbol"], decimals)
     except Exception:  # noqa: BLE001
         # Blad wykresu jednego symbolu nie przerywa reszty.
         return None
@@ -126,6 +104,42 @@ def main() -> int:
     last_bar_date = max(last_bar_dates).date().isoformat() if last_bar_dates else None
     fx_rates = {}  # bez sieci w cronie; frontendu brakujące kursy obsługuje (brak ryzyka w PLN)
 
+    # Strategie per instrument: zgodność %, status z mapy, najlepsza.
+    try:
+        with open(os.path.join(ROOT, "core", "strategy_map.json"), "r", encoding="utf-8") as f:
+            strategy_map = _json.load(f)
+    except (OSError, _json.JSONDecodeError):
+        strategy_map = {}
+
+    def _status_for(symbol: str, strat_id: str) -> str:
+        live = strategy_map.get(symbol, {}).get("live", [])
+        for x in live:
+            if x.get("strategy") == strat_id:
+                return x.get("status", "OBSERWACJA")
+        return "OBSERWACJA"
+
+    for instr in instruments:
+        sym = instr["symbol"]
+        df = dataframes.get(sym)
+        strat_list = []
+        if df is not None and not df.empty:
+            for strat_id, strat in REGISTRY.items():
+                res = strat.evaluate(df, {})
+                pct = float(res.get("zgodnosc_pct", 0.0) or 0.0)
+                strat_list.append({
+                    "id": strat_id,
+                    "nazwa": strat.name,
+                    "status": _status_for(sym, strat_id),
+                    "zgodnosc_pct": pct,
+                    "brakuje": res.get("brakuje"),
+                    "gotowa": bool(pct == 100.0),
+                })
+        # Najlepsza: najwyższa zgodność; remis: KANDYDAT przed OBSERWACJA.
+        rank_status = {"KANDYDAT": 0, "OBSERWACJA": 1}
+        strat_list.sort(key=lambda s: (-s["zgodnosc_pct"], rank_status.get(s["status"], 9)))
+        instr["strategies"] = strat_list
+        instr["najlepsza"] = strat_list[0]["id"] if strat_list else None
+
     # Zapisz state.json (atomowo, utf-8, ensure_ascii=False).
     state = update_state({}, instruments, last_bar_date=last_bar_date, fx_rates=fx_rates)
     # Jedno źródło prawdy dla listy okazji (baner frontendu + Telegram).
@@ -144,7 +158,7 @@ def main() -> int:
         cfg = INSTRUMENTS.get(sym)
         if cfg is None:
             continue
-        chart = _build_chart(sym, dataframes.get(sym), instr.get("signal"))
+        chart = _build_chart(sym, dataframes.get(sym), cfg["decimals"])
         if chart is not None:
             chart_path = os.path.join(CHART_DIR, f"{cfg['xtb_symbol']}.json")
             _write_json(chart_path, chart)

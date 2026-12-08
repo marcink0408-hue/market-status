@@ -88,6 +88,8 @@ def update_state(
             "reason": res.get("reason"),
             "lot_info": res.get("lot_info"),
             "order_ticket": _build_order_ticket(res, signal),
+            "strategies": res.get("strategies"),
+            "najlepsza": res.get("najlepsza"),
         }
         if res.get("error"):
             instr_out["error"] = res["error"]

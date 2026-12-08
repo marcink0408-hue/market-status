@@ -336,3 +336,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+# Weryfikacja jobu Telegram w daily.yml (commit z frazą "telegram test").

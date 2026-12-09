@@ -123,12 +123,12 @@
       "valid_bars": 1,
       "time_exit_bars": 20,
       "rr": 2.0,
-      "status": "PENDING",
+      "status": "EXPIRED",
       "result_r": null,
-      "exit_reason": null,
+      "exit_reason": "EXPIRED",
       "exit_date": null,
       "created_at": "2026-12-07T20:32:24.328124+00:00",
-      "updated_at": "2026-12-08T02:15:00.080120+00:00"
+      "updated_at": "2026-12-09T19:14:45.881213+00:00"
     },
     "eurusd+2026-12-04T00:00:00": {
       "symbol": "eurusd",
@@ -165,22 +165,67 @@
       "valid_bars": 1,
       "time_exit_bars": 20,
       "rr": 2.0,
-      "status": "PENDING",
+      "status": "OPEN",
       "result_r": null,
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-08T16:59:35.168377+00:00",
-      "updated_at": "2026-12-08T16:59:35.168377+00:00"
+      "updated_at": "2026-12-09T19:14:45.881213+00:00",
+      "entry_price": 3781.5,
+      "entry_idx": 2438,
+      "entry_date": "2026-12-09 00:00:00"
+    },
+    "uk100+2026-12-09T00:00:00": {
+      "symbol": "uk100",
+      "signal_bar_date": "2026-12-09T00:00:00",
+      "type": "BREAKOUT",
+      "direction": "LONG",
+      "order_type": "BUY_STOP",
+      "entry": 11036.545133,
+      "stop": 10872.362279,
+      "target": 11447.002269,
+      "strategy": "legacy_setups",
+      "evidence_status": "OBSERWACJA",
+      "valid_bars": 3,
+      "time_exit_bars": 20,
+      "rr": 2.5,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-09T19:14:45.881213+00:00",
+      "updated_at": "2026-12-09T19:14:45.881213+00:00"
+    },
+    "eurusd+2026-12-09T00:00:00": {
+      "symbol": "eurusd",
+      "signal_bar_date": "2026-12-09T00:00:00",
+      "type": "BREAKOUT",
+      "direction": "SHORT",
+      "order_type": "SELL_STOP",
+      "entry": 1.078474,
+      "stop": 1.088707,
+      "target": 1.052892,
+      "strategy": "legacy_setups",
+      "evidence_status": "OBSERWACJA",
+      "valid_bars": 3,
+      "time_exit_bars": 20,
+      "rr": 2.5,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-09T19:14:45.881213+00:00",
+      "updated_at": "2026-12-09T19:14:45.881213+00:00"
     }
   },
   "stats": {
-    "total": 8,
+    "total": 10,
     "pending": 7,
-    "open": 0,
+    "open": 1,
     "tp": 0,
     "sl": 0,
     "time_exit": 1,
-    "expired": 0,
+    "expired": 1,
     "tp_pct": 0.0,
     "avg_r": 0.12,
     "median_r": 0.1203,
@@ -194,6 +239,6 @@
         "t": null
       }
     },
-    "updated_at": "2026-12-08T16:59:35.168377+00:00"
+    "updated_at": "2026-12-09T19:14:45.881213+00:00"
   }
 }

@@ -6,10 +6,12 @@ import {
 import {
   getAuth,
   GoogleAuthProvider,
+  signInWithCustomToken,
   signInWithPopup,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
+import { ssoClient } from '../services/sso';
 
 // Wspólna konfiguracja Firebase Auth dla całego ekosystemu MARCIN PLATFORM.
 // Wszystkie aplikacje używają tego samego projektu Firebase do uwierzytelniania,
@@ -61,6 +63,23 @@ export function AuthProvider({ children }) {
       }
       setLoading(false);
     });
+
+    async function bootstrapSso() {
+      if (!auth || !ssoClient.configured) return;
+      try {
+        const session = await ssoClient.verify();
+        if (session?.user) {
+          const ct = await ssoClient.customToken();
+          if (ct?.customToken) {
+            await signInWithCustomToken(auth, ct.customToken);
+          }
+        }
+      } catch (err) {
+        console.warn('[Auth] Inicjalizacja sesji SSO pominięta:', err?.message || err);
+      }
+    }
+    bootstrapSso();
+
     return () => unsub();
   }, [auth]);
 
@@ -73,6 +92,7 @@ export function AuthProvider({ children }) {
 
   const signOutUser = async () => {
     if (!auth) throw new Error('Firebase Auth nie jest skonfigurowany.');
+    try { await ssoClient.logout(); } catch {}
     await signOut(auth);
   };
 

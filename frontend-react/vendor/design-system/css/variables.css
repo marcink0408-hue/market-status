@@ -172,6 +172,84 @@
   --ms-info-text: #388eff;
 }
 
+/* ── Monopoly GO – Karty motyw ─── */
+.ms-theme-monopoly {
+  --ms-bg-body: #0a0a0f;
+  --ms-bg-card: #14141c;
+  --ms-bg-card-elevated: #1d1d28;
+  --ms-bg-sidebar: #14141c;
+  --ms-bg-sidebar-hover: #1d1d28;
+  --ms-bg-sidebar-active: #2a2a3a;
+  --ms-bg-topbar: #14141c;
+  --ms-bg-topbar-hover: #1d1d28;
+  --ms-bg-input: #1d1d28;
+  --ms-bg-modal: #14141c;
+  --ms-bg-backdrop: rgba(0, 0, 0, 0.7);
+  --ms-bg-window: #14141c;
+  --ms-text-primary: #e8e8f0;
+  --ms-text-secondary: #c8c8d8;
+  --ms-text-muted: #8a8a9a;
+  --ms-text-inverse: #1a1a2e;
+  --ms-text-link: #f0c419;
+  --ms-color-primary: #f0c419;
+  --ms-color-primary-hover: #ffd93d;
+  --ms-color-primary-active: #e6c200;
+  --ms-color-accent: #ff6b00;
+  --ms-color-accent-hover: #ff8533;
+  --ms-border-color: #2a2a3a;
+  --ms-border-color-focus: var(--ms-color-accent);
+  --ms-success: #2ecc71;
+  --ms-success-text: #2ecc71;
+  --ms-warning: #f0c419;
+  --ms-warning-text: #1a1a2e;
+  --ms-error: #e62429;
+  --ms-error-text: #ff6b6b;
+  --ms-info: #88ddff;
+  --ms-info-text: #88ddff;
+  --ms-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  --ms-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.5);
+  --ms-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.6), 0 4px 6px -4px rgb(0 0 0 / 0.5);
+}
+
+/* ── Kalkulator Emerytalny motyw ─── */
+.ms-theme-kalkulator {
+  --ms-bg-body: #0b1120;
+  --ms-bg-card: #151f32;
+  --ms-bg-card-elevated: #1b2842;
+  --ms-bg-sidebar: #151f32;
+  --ms-bg-sidebar-hover: #1b2842;
+  --ms-bg-sidebar-active: #2a3954;
+  --ms-bg-topbar: #0b1120;
+  --ms-bg-topbar-hover: #151f32;
+  --ms-bg-input: #0b1120;
+  --ms-bg-modal: #151f32;
+  --ms-bg-backdrop: rgba(11, 17, 32, 0.85);
+  --ms-bg-window: #151f32;
+  --ms-text-primary: #f1f5f9;
+  --ms-text-secondary: #cbd5e1;
+  --ms-text-muted: #94a3b8;
+  --ms-text-inverse: #0b1120;
+  --ms-text-link: #3b82f6;
+  --ms-color-primary: #3b82f6;
+  --ms-color-primary-hover: #60a5fa;
+  --ms-color-primary-active: #2563eb;
+  --ms-color-accent: #10b981;
+  --ms-color-accent-hover: #34d399;
+  --ms-border-color: #2a3954;
+  --ms-border-color-focus: var(--ms-color-primary);
+  --ms-success: #10b981;
+  --ms-success-text: #34d399;
+  --ms-warning: #f59e0b;
+  --ms-warning-text: #fbbf24;
+  --ms-error: #ef4444;
+  --ms-error-text: #f87171;
+  --ms-info: #3b82f6;
+  --ms-info-text: #60a5fa;
+  --ms-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  --ms-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.5);
+  --ms-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.6), 0 4px 6px -4px rgb(0 0 0 / 0.5);
+}
+
 /* Reset i box-sizing */
 *,
 *::before,

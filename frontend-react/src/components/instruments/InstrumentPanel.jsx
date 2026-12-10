@@ -11,7 +11,7 @@ export default function InstrumentPanel({
   });
 
   return (
-    <section className="space-y-4" aria-labelledby="instruments-heading">
+    <section className="space-y-md" aria-labelledby="instruments-heading">
       <div className="section-heading">
         <span className="heading-line" aria-hidden="true" />
         <h2 id="instruments-heading">INSTRUMENTY</h2>

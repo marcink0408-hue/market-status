@@ -7,7 +7,7 @@ export default function Header({ demo }) {
       <h1 className="main-title">
         MARCIN <span>–</span> MÓJ XTB
         {demo ? (
-          <span className="text-red-400 font-normal ml-2 tracking-normal whitespace-nowrap">· TRYB DEMO</span>
+          <span className="text-error font-normal ml-2 tracking-normal whitespace-nowrap">· TRYB DEMO</span>
         ) : null}
       </h1>
     </header>

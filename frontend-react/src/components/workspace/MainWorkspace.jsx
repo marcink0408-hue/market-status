@@ -35,15 +35,15 @@ export default function MainWorkspace({
 
   if (!instrument) {
     return (
-      <section className="chart-section">
-        <div className="empty">Wybierz instrument, aby wyświetlić wykres.</div>
+      <section className="chart-card">
+        <div className="table-empty">Wybierz instrument, aby wyświetlić wykres.</div>
       </section>
     );
   }
 
   return (
-    <section className="chart-section" aria-labelledby="chart-heading">
-      <h2 id="chart-heading" className="chart-title">
+    <section className="chart-card" aria-labelledby="chart-heading">
+      <h2 id="chart-heading" className="card-title">
         Wykres — {formatSymbolName(instrument.xtb_symbol || instrument.symbol)} (D1)
       </h2>
       <PriceChart

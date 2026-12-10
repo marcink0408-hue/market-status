@@ -229,11 +229,32 @@
       "entry_idx": 2598,
       "entry_date": "2026-12-10 00:00:00",
       "exit_price": 1.07689
+    },
+    "usdjpy+2026-12-10T00:00:00": {
+      "symbol": "usdjpy",
+      "signal_bar_date": "2026-12-10T00:00:00",
+      "type": "BREAKOUT",
+      "direction": "LONG",
+      "order_type": "BUY_STOP",
+      "entry": 161.54854,
+      "stop": 160.220542,
+      "target": 164.868536,
+      "strategy": "legacy_setups",
+      "evidence_status": "OBSERWACJA",
+      "valid_bars": 3,
+      "time_exit_bars": 20,
+      "rr": 2.5,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-10T22:21:46.166499+00:00",
+      "updated_at": "2026-12-10T22:21:46.166499+00:00"
     }
   },
   "stats": {
-    "total": 10,
-    "pending": 3,
+    "total": 11,
+    "pending": 4,
     "open": 0,
     "tp": 0,
     "sl": 0,
@@ -268,6 +289,6 @@
         "t": null
       }
     },
-    "updated_at": "2026-12-10T22:02:50.258444+00:00"
+    "updated_at": "2026-12-10T22:21:46.166499+00:00"
   }
 }

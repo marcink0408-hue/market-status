@@ -9,8 +9,25 @@ import OkazjaBanners from './components/okazja/OkazjaBanners.jsx';
 import MainWorkspace from './components/workspace/MainWorkspace.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 
+function ConfigErrorScreen() {
+  const { configError } = useAuth();
+  return (
+    <div className="app-shell min-h-screen text-primary flex items-center justify-center p-lg">
+      <div className="card w-full max-w-md p-xl text-center">
+        <div className="header-mark mx-auto mb-md" aria-hidden="true">⚠</div>
+        <h1 className="text-xl font-bold mb-sm text-error">Brak konfiguracji Firebase</h1>
+        <p className="mb-xl text-muted">{configError}</p>
+        <p className="text-xs text-muted">Skonfiguruj zmienne VITE_FIREBASE_* w GitHub Secrets lub pliku .env.</p>
+      </div>
+    </div>
+  );
+}
+
 function LoginScreen() {
-  const { signInWithGoogle, loading } = useAuth();
+  const { signInWithGoogle, loading, isConfigured } = useAuth();
+
+  if (!isConfigured) return <ConfigErrorScreen />;
+
   return (
     <div className="app-shell min-h-screen text-primary flex items-center justify-center p-lg">
       <div className="card w-full max-w-md p-xl text-center">
@@ -32,7 +49,9 @@ function LoginScreen() {
 }
 
 export default function App() {
-  const { user, loading, idToken } = useAuth();
+  const { user, loading, idToken, isConfigured } = useAuth();
+
+  if (!isConfigured) return <ConfigErrorScreen />;
 
   if (loading) {
     return (

@@ -1,0 +1,273 @@
+/* ==========================================================================
+   MARCIN PLATFORM – Design System / Pierścień 3D (centralna nawigacja)
+   ==========================================================================
+   Interaktywny, przestrzenny pierścień z obracającymi się segmentami
+   reprezentującymi aplikacje. Liczba segmentów jest dynamiczna –
+   generowana z rejestru aplikacji (MARCIN_REGISTRY).
+   
+   Technologia: czysty CSS 3D transforms + Vanilla JS. Brak zależności.
+   ========================================================================== */
+
+@import "./variables.css";
+
+/* ── Kontener pierścienia ───────────────────────────────────────── */
+.ring-container {
+  position: relative;
+  width: 100%;
+  height: 24rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: var(--ms-spacing-xl) 0;
+  perspective: 60rem;
+}
+
+/* Sam pierścień – obraca się wokół osi Y */
+.ring {
+  position: relative;
+  width: 18rem;
+  height: 18rem;
+  transform-style: preserve-3d;
+  transition: transform var(--ms-transition-smooth);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Centrum pierścienia (punkt odniesienia, nie klikalny) */
+.ring-core {
+  width: 6rem;
+  height: 6rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.08), transparent 70%);
+  border: 1px solid var(--ms-border-color);
+  box-shadow: inset 0 0 1.5rem rgba(0,0,0,0.4);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ms-font-size-xs);
+  font-weight: var(--ms-font-weight-bold);
+  color: var(--ms-text-muted);
+  letter-spacing: var(--ms-letter-spacing-tight);
+  text-transform: uppercase;
+  user-select: none;
+}
+
+/* ── Segment pierścienia (ramię aplikacji) ───────────────────────── */
+.ring-segment {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18rem;
+  height: 18rem;
+  transform-style: preserve-3d;
+  transform: translateX(-50%) translateY(-50%);
+  cursor: pointer;
+  outline: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  transition: transform var(--ms-transition-base), opacity var(--ms-transition-fast);
+}
+
+/* Płytka segmentu – wychodzi na zewnątrz pierścienia */
+.ring-segment-face {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9rem;
+  height: 9rem;
+  margin-top: -4.5rem;
+  margin-left: -4.5rem;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: var(--ms-bg-card);
+  border: 1px solid var(--ms-border-color);
+  box-shadow: var(--ms-shadow-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ms-spacing-xs);
+  transform: rotateX(0deg) translateZ(9rem);
+  backface-visibility: visible;
+  transition: transform var(--ms-transition-base), border var(--ms-transition-fast),
+              box-shadow var(--ms-transition-fast), background var(--ms-transition-fast);
+  overflow: hidden;
+}
+
+.ring-segment-icon { font-size: 2.5rem; line-height: 1; }
+
+.ring-segment-title {
+  font-size: var(--ms-font-size-sm);
+  font-weight: var(--ms-font-weight-semibold);
+  color: var(--ms-text-primary);
+  text-align: center;
+  margin-top: var(--ms-spacing-xs);
+  pointer-events: none;
+}
+
+.ring-segment-accent {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid transparent;
+  pointer-events: none;
+  transition: border-color var(--ms-transition-fast), opacity var(--ms-transition-fast);
+  opacity: 0.6;
+}
+
+/* ── Stany segmentu ─────────────────────────────────────────────── */
+.ring-segment:hover .ring-segment-face {
+  border-color: var(--ms-color-accent);
+  box-shadow: var(--ms-shadow-lg), 0 0 1rem rgba(56,142,255,0.35);
+  transform: rotateX(0deg) translateZ(10rem);
+}
+
+.ring-segment:hover .ring-segment-accent {
+  opacity: 1;
+}
+
+.ring-segment.active .ring-segment-face {
+  border-color: var(--ms-color-primary);
+  box-shadow: var(--ms-shadow-lg), 0 0 1.2rem rgba(227,38,25,0.45);
+  background: var(--ms-bg-sidebar-active);
+}
+
+.ring-segment.active .ring-segment-accent {
+  border-color: var(--ms-color-primary);
+  opacity: 1;
+}
+
+/* ── Tryb rozdzielania segmentów (po wybraniu aplikacji) ────────── */
+.ring-container.split .ring-segment.active .ring-segment-face {
+  transform: rotateX(0deg) translateZ(14rem);
+  scale: 1.15;
+  z-index: 10;
+}
+
+.ring-container.split .ring-segment:not(.active) {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+/* ── Przycisk otwarcia aplikacji (wyświetlany po wyborze) ───────── */
+.ring-open-btn {
+  position: absolute;
+  bottom: -4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--ms-spacing-sm) var(--ms-spacing-lg);
+  font-size: var(--ms-font-size-sm);
+  font-weight: var(--ms-font-weight-medium);
+  border-radius: var(--ms-border-radius);
+  border: none;
+  background: var(--ms-color-primary);
+  color: var(--ms-text-inverse);
+  cursor: pointer;
+  box-shadow: var(--ms-shadow-md);
+  transition: transform var(--ms-transition-fast), opacity var(--ms-transition-fast),
+              background var(--ms-transition-fast);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ring-container.split .ring-open-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ring-open-btn:hover {
+  background: var(--ms-color-primary-hover);
+  transform: translateX(-50%) translateY(-2px);
+}
+
+/* ── Siatka kafelków – fallback bez animacji 3D (dostępność) ────── */
+.ring-fallback {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--ms-spacing-md);
+  margin: var(--ms-spacing-xl) 0;
+}
+
+.ring-fallback .app-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ms-spacing-sm);
+  padding: var(--ms-spacing-lg) var(--ms-spacing-md);
+  background: var(--ms-bg-card);
+  border: 1px solid var(--ms-border-color);
+  border-radius: var(--ms-border-radius-lg);
+  text-align: center;
+  color: var(--ms-text-primary);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border var(--ms-transition-fast), box-shadow var(--ms-transition-fast);
+}
+
+.ring-fallback .app-tile:hover {
+  border-color: var(--ms-color-primary);
+  box-shadow: var(--ms-shadow-md);
+}
+
+.ring-fallback .app-tile .icon {
+  font-size: 2.5rem;
+  line-height: 1;
+  margin-bottom: var(--ms-spacing-xs);
+}
+
+.ring-fallback .app-tile .title {
+  font-size: var(--ms-font-size-sm);
+  font-weight: var(--ms-font-weight-semibold);
+}
+
+.ring-fallback .app-tile .desc {
+  font-size: var(--ms-font-size-xs);
+  color: var(--ms-text-muted);
+}
+
+/* ── Ukrycie pierścienia gdy fallback aktywny ───────────────────── */
+.ring-container.hidden {
+  display: none;
+}
+
+.ring-fallback.hidden {
+  display: none;
+}
+
+/* ── Responsywność pierścienia ──────────────────────────────────── */
+@media (max-width: 1023px) {
+  .ring-container { height: 20rem; }
+  .ring { width: 14rem; height: 14rem; }
+  .ring-segment-face {
+    width: 7rem; height: 7rem;
+    margin-top: -3.5rem; margin-left: -3.5rem;
+    transform: rotateX(0deg) translateZ(7rem);
+  }
+  .ring-segment-icon { font-size: 2rem; }
+}
+
+@media (max-width: 639px) {
+  .ring-container { height: 16rem; }
+  .ring { width: 12rem; height: 12rem; }
+  .ring-segment-face {
+    width: 6rem; height: 6rem;
+    margin-top: -3rem; margin-left: -3rem;
+    transform: rotateX(0deg) translateZ(6rem);
+  }
+  .ring-segment-icon { font-size: 1.75rem; }
+  .ring-segment-title { font-size: var(--ms-font-size-xs); }
+}
+
+/* ── Preferuje zmniejszony ruch (dostępność) ────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .ring, .ring-segment, .ring-segment-face, .ring-open-btn {
+    transition: none !important;
+    animation: none !important;
+  }
+  .ring-container.split .ring-segment:not(.active) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

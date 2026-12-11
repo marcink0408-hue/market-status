@@ -38,6 +38,7 @@ export function useAuth() {
 }
 
 export function AuthProvider({ children }) {
+  const OWNER_EMAIL = import.meta.env.VITE_OWNER_EMAIL || 'marcink0408@gmail.com';
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(hasFirebaseConfig);
   const [idToken, setIdToken] = useState(null);
@@ -51,6 +52,13 @@ export function AuthProvider({ children }) {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       if (u) {
+        // Tylko właściciel konta może korzystać z aplikacji.
+        if (u.email !== OWNER_EMAIL) {
+          await signOut(auth);
+          setIdToken(null);
+          setLoading(false);
+          return;
+        }
         try {
           const token = await u.getIdToken();
           setIdToken(token);
@@ -67,6 +75,7 @@ export function AuthProvider({ children }) {
     async function bootstrapSso() {
       if (!auth || !ssoClient.configured) return;
       try {
+        await ssoClient.csrfToken().catch(() => {});
         const session = await ssoClient.verify();
         if (session?.user) {
           const ct = await ssoClient.customToken();
@@ -88,6 +97,11 @@ export function AuthProvider({ children }) {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     await signInWithPopup(auth, provider);
+    // Ustanów sesję SSO w backendzie (idToken) do globalnego wylogowania.
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (token) await ssoClient.loginWithIdToken(token);
+    } catch {}
   };
 
   const signOutUser = async () => {

@@ -16,9 +16,13 @@ export const ssoClient = {
     if (!BACKEND_URL) {
       throw new Error('Backend SSO nie jest skonfigurowany (VITE_SSO_BACKEND_URL).');
     }
+    const headers = { ...(opts.headers || {}) };
+    if (opts.method === 'POST' && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
     const res = await fetch(BACKEND_URL + path, {
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      headers,
       ...opts,
     });
     return res;
@@ -42,6 +46,14 @@ export const ssoClient = {
     } catch {
       return null;
     }
+  },
+
+  async csrfToken() {
+    try { await this.request('/api/session/csrf-token', { method: 'GET' }); } catch {}
+  },
+
+  async loginWithIdToken(idToken) {
+    try { await this.request('/api/session/login', { method: 'POST', body: JSON.stringify({ idToken }) }); } catch {}
   },
 
   async logout() {

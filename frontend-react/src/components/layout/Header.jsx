@@ -1,29 +1,25 @@
 import { useAuth } from '../../context/AuthContext.jsx';
+import { LogOut } from 'lucide-react';
 
 export default function Header({ demo }) {
   const { user, signOutUser } = useAuth();
 
   return (
-    <header className="main-header">
-      <div className="flex items-center gap-3">
-        <div className="header-mark" aria-hidden="true">M</div>
+    <header className="app-topbar">
+      <div className="topbar-brand">
+        <div className="brand-mark" style={{backgroundColor: 'var(--ms-color-primary)', color: '#0e0d0d'}}>M</div>
+        <div>
+          <div className="font-head font-bold text-sm text-primary">MARKET STATUS</div>
+          <div className="text-xs text-muted">Analiza rynku · Sygnały · Workspace</div>
+        </div>
       </div>
-      <h1 className="main-title">
-        MARCIN <span>–</span> MÓJ XTB
-        {demo ? (
-          <span className="text-error font-normal ml-2 tracking-normal whitespace-nowrap">· TRYB DEMO</span>
-        ) : null}
-      </h1>
-      <div className="flex items-center gap-3">
+      <div className="topbar-actions">
+        <span className="text-xs text-muted hidden sm:inline">{demo ? 'TRYB DEMO' : 'TRYB PRODUCTION'}</span>
         {user ? (
           <>
-            <span className="text-xs text-muted">{user.displayName || user.email}</span>
-            <button
-              type="button"
-              onClick={signOutUser}
-              className="btn btn-outline btn-sm"
-            >
-              Wyloguj
+            <span className="text-sm text-muted hidden sm:inline">{user.displayName || user.email}</span>
+            <button type="button" onClick={signOutUser} className="btn btn-outline btn-sm">
+              <LogOut className="w-4 h-4 mr-xs" /> Wyloguj
             </button>
           </>
         ) : null}

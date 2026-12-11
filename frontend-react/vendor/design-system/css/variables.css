@@ -123,6 +123,82 @@
   --ms-animation-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
   --ms-animation-base: 200ms cubic-bezier(0.4, 0, 0.2, 1);
   --ms-animation-smooth: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ── Komponenty – ogólne ─── */
+  --ms-component-border: var(--ms-border-color);
+  --ms-component-border-focus: var(--ms-border-color-focus);
+  --ms-component-bg: var(--ms-bg-card);
+  --ms-component-bg-hover: var(--ms-bg-sidebar-hover);
+  --ms-component-bg-active: var(--ms-bg-sidebar-active);
+  --ms-component-text: var(--ms-text-primary);
+  --ms-component-text-muted: var(--ms-text-muted);
+  --ms-component-shadow: var(--ms-shadow-sm);
+  --ms-component-shadow-hover: var(--ms-shadow-md);
+
+  /* ── Komponenty – karty ─── */
+  --ms-card-border: var(--ms-border-color);
+  --ms-card-border-hover: var(--ms-color-primary);
+  --ms-card-bg: var(--ms-bg-card);
+  --ms-card-shadow: var(--ms-shadow-card);
+  --ms-card-shadow-hover: var(--ms-shadow-md);
+
+  /* ── Komponenty – formularze ─── */
+  --ms-input-bg: var(--ms-bg-input);
+  --ms-input-border: var(--ms-border-color);
+  --ms-input-border-focus: var(--ms-border-color-focus);
+  --ms-input-text: var(--ms-text-primary);
+  --ms-input-placeholder: var(--ms-text-muted);
+  --ms-input-shadow-focus: 0 0 0 3px rgb(15 98 254 / 0.15);
+  --ms-label-text: var(--ms-text-primary);
+  --ms-label-size: var(--ms-font-size-sm);
+  --ms-helper-size: var(--ms-font-size-xs);
+  --ms-error-text: var(--ms-error);
+
+  /* ── Komponenty – przyciski ─── */
+  --ms-btn-padding-sm: var(--ms-spacing-xs) var(--ms-spacing-sm);
+  --ms-btn-padding-base: var(--ms-spacing-sm) var(--ms-spacing-md);
+  --ms-btn-padding-lg: var(--ms-spacing-md) var(--ms-spacing-lg);
+  --ms-btn-radius: var(--ms-border-radius);
+  --ms-btn-font-size-sm: var(--ms-font-size-xs);
+  --ms-btn-font-size-base: var(--ms-font-size-sm);
+  --ms-btn-font-size-lg: var(--ms-font-size-base);
+
+  /* ── Komponenty – tabele ─── */
+  --ms-table-bg: var(--ms-bg-card);
+  --ms-table-header-bg: var(--ms-bg-sidebar-hover);
+  --ms-table-header-text: var(--ms-text-muted);
+  --ms-table-border: var(--ms-border-color);
+  --ms-table-row-hover: var(--ms-bg-sidebar-hover);
+  --ms-table-row-selected: var(--ms-bg-sidebar-active);
+  --ms-table-text: var(--ms-text-primary);
+  --ms-table-text-muted: var(--ms-text-muted);
+
+  /* ── Komponenty – modale ─── */
+  --ms-modal-bg: var(--ms-bg-modal);
+  --ms-modal-border: var(--ms-border-color);
+  --ms-modal-shadow: var(--ms-shadow-lg);
+  --ms-modal-backdrop-bg: var(--ms-bg-backdrop);
+
+  /* ── Komponenty – powiadomienia (toast/alert) ─── */
+  --ms-alert-padding: var(--ms-spacing-md) var(--ms-spacing-lg);
+  --ms-alert-radius: var(--ms-border-radius);
+  --ms-alert-shadow: var(--ms-shadow-lg);
+  --ms-toast-top: var(--ms-spacing-md);
+  --ms-toast-right: var(--ms-spacing-md);
+
+  /* ── Komponenty – nawigacja ─── */
+  --ms-nav-item-padding: var(--ms-spacing-sm) var(--ms-spacing-md);
+  --ms-nav-item-radius: var(--ms-border-radius);
+  --ms-nav-item-hover-bg: var(--ms-bg-sidebar-hover);
+  --ms-nav-item-active-bg: var(--ms-bg-sidebar-active);
+  --ms-nav-item-active-text: var(--ms-color-primary);
+
+  /* ── Komponenty – avatary ─── */
+  --ms-avatar-size-sm: 2rem;
+  --ms-avatar-size-base: 2.5rem;
+  --ms-avatar-size-lg: 3rem;
+  --ms-avatar-radius: var(--ms-border-radius-lg);
+  --ms-avatar-border: var(--ms-border-color);
 }
 
 /* ── Wariant jasny (dla aplikacji o jasnym motywie, np. notatnik-mamy) ─── */

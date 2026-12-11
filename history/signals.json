@@ -203,7 +203,7 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-09T19:14:45.881213+00:00",
-      "updated_at": "2026-12-11T00:52:00.797324+00:00"
+      "updated_at": "2026-12-11T01:27:52.547204+00:00"
     },
     "eurusd+2026-12-09T00:00:00": {
       "symbol": "eurusd",
@@ -244,15 +244,16 @@
       "valid_bars": 3,
       "time_exit_bars": 20,
       "rr": 2.5,
-      "status": "OPEN",
-      "result_r": null,
-      "exit_reason": null,
-      "exit_date": null,
+      "status": "TIME_EXIT",
+      "result_r": -0.0519,
+      "exit_reason": "TIME_EXIT",
+      "exit_date": "2026-12-11 00:00:00",
       "created_at": "2026-12-10T22:21:46.166499+00:00",
-      "updated_at": "2026-12-11T00:52:00.797324+00:00",
+      "updated_at": "2026-12-11T01:27:52.547204+00:00",
       "entry_price": 161.54854,
       "entry_idx": 2599,
-      "entry_date": "2026-12-11 00:00:00"
+      "entry_date": "2026-12-11 00:00:00",
+      "exit_price": 161.546005
     },
     "gold+2026-12-10T00:00:00": {
       "symbol": "gold",
@@ -273,7 +274,7 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-10T23:34:56.055169+00:00",
-      "updated_at": "2026-12-11T00:52:00.797324+00:00"
+      "updated_at": "2026-12-11T01:27:52.547204+00:00"
     },
     "usdjpy+2026-12-11T00:00:00": {
       "symbol": "usdjpy",
@@ -294,19 +295,19 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-11T00:52:00.797324+00:00",
-      "updated_at": "2026-12-11T00:52:00.797324+00:00"
+      "updated_at": "2026-12-11T01:27:52.547204+00:00"
     }
   },
   "stats": {
     "total": 13,
     "pending": 5,
-    "open": 1,
+    "open": 0,
     "tp": 0,
     "sl": 0,
-    "time_exit": 5,
+    "time_exit": 6,
     "expired": 2,
     "tp_pct": 0.0,
-    "avg_r": 0.24,
+    "avg_r": 0.192,
     "median_r": 0.1356,
     "by_strategy": {
       "us500+legacy_setups": {
@@ -332,8 +333,16 @@
         "avgR": 0.3471,
         "SE": 0.0,
         "t": null
+      },
+      "usdjpy+legacy_setups": {
+        "symbol": "usdjpy",
+        "strategy": "legacy_setups",
+        "n": 1,
+        "avgR": -0.0519,
+        "SE": 0.0,
+        "t": null
       }
     },
-    "updated_at": "2026-12-11T00:52:00.797324+00:00"
+    "updated_at": "2026-12-11T01:27:52.547204+00:00"
   }
 }

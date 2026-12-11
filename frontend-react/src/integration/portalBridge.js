@@ -40,6 +40,7 @@ const state = {
   chartData: {},
   loadingPromises: {},
   initialized: false,
+  bridgeInitialized: false,
   lastDataLoad: null,
 };
 
@@ -516,7 +517,8 @@ async function handleRequest(req, source) {
 }
 
 export function initPortalBridge() {
-  if (typeof window === 'undefined') return;
+  if (state.bridgeInitialized || typeof window === 'undefined') return;
+  state.bridgeInitialized = true;
 
   window.addEventListener('message', async function(event) {
     if (!isTrustedSource(event)) return;

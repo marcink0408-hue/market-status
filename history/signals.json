@@ -203,7 +203,7 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-09T19:14:45.881213+00:00",
-      "updated_at": "2026-12-09T19:14:45.881213+00:00"
+      "updated_at": "2026-12-11T00:52:00.797324+00:00"
     },
     "eurusd+2026-12-09T00:00:00": {
       "symbol": "eurusd",
@@ -244,12 +244,15 @@
       "valid_bars": 3,
       "time_exit_bars": 20,
       "rr": 2.5,
-      "status": "PENDING",
+      "status": "OPEN",
       "result_r": null,
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-10T22:21:46.166499+00:00",
-      "updated_at": "2026-12-10T22:21:46.166499+00:00"
+      "updated_at": "2026-12-11T00:52:00.797324+00:00",
+      "entry_price": 161.54854,
+      "entry_idx": 2599,
+      "entry_date": "2026-12-11 00:00:00"
     },
     "gold+2026-12-10T00:00:00": {
       "symbol": "gold",
@@ -270,13 +273,34 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-10T23:34:56.055169+00:00",
-      "updated_at": "2026-12-10T23:34:56.055169+00:00"
+      "updated_at": "2026-12-11T00:52:00.797324+00:00"
+    },
+    "usdjpy+2026-12-11T00:00:00": {
+      "symbol": "usdjpy",
+      "signal_bar_date": "2026-12-11T00:00:00",
+      "type": "BREAKOUT",
+      "direction": "LONG",
+      "order_type": "BUY_STOP",
+      "entry": 161.802007,
+      "stop": 160.511948,
+      "target": 165.027156,
+      "strategy": "legacy_setups",
+      "evidence_status": "OBSERWACJA",
+      "valid_bars": 3,
+      "time_exit_bars": 20,
+      "rr": 2.5,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-11T00:52:00.797324+00:00",
+      "updated_at": "2026-12-11T00:52:00.797324+00:00"
     }
   },
   "stats": {
-    "total": 12,
+    "total": 13,
     "pending": 5,
-    "open": 0,
+    "open": 1,
     "tp": 0,
     "sl": 0,
     "time_exit": 5,
@@ -310,6 +334,6 @@
         "t": null
       }
     },
-    "updated_at": "2026-12-10T23:34:56.055169+00:00"
+    "updated_at": "2026-12-11T00:52:00.797324+00:00"
   }
 }

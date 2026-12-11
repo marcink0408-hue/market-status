@@ -250,11 +250,32 @@
       "exit_date": null,
       "created_at": "2026-12-10T22:21:46.166499+00:00",
       "updated_at": "2026-12-10T22:21:46.166499+00:00"
+    },
+    "gold+2026-12-10T00:00:00": {
+      "symbol": "gold",
+      "signal_bar_date": "2026-12-10T00:00:00",
+      "type": "NR7",
+      "direction": "SHORT",
+      "order_type": "SELL_STOP",
+      "entry": 3702.800049,
+      "stop": 3869.689637,
+      "target": 3369.020872,
+      "strategy": "S3",
+      "evidence_status": "KANDYDAT",
+      "valid_bars": 1,
+      "time_exit_bars": 20,
+      "rr": 2.0,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-10T23:34:56.055169+00:00",
+      "updated_at": "2026-12-10T23:34:56.055169+00:00"
     }
   },
   "stats": {
-    "total": 11,
-    "pending": 4,
+    "total": 12,
+    "pending": 5,
     "open": 0,
     "tp": 0,
     "sl": 0,
@@ -289,6 +310,6 @@
         "t": null
       }
     },
-    "updated_at": "2026-12-10T22:21:46.166499+00:00"
+    "updated_at": "2026-12-10T23:34:56.055169+00:00"
   }
 }

@@ -52,8 +52,8 @@ export function AuthProvider({ children }) {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       if (u) {
-        // Tylko właściciel konta może korzystać z aplikacji.
-        if (u.email !== OWNER_EMAIL) {
+        // Tylko właściciel konta z zweryfikowanym e-mailem może korzystać z aplikacji.
+        if (u.email !== OWNER_EMAIL || u.email_verified !== true) {
           await signOut(auth);
           setIdToken(null);
           setLoading(false);

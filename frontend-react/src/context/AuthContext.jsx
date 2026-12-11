@@ -72,23 +72,11 @@ export function AuthProvider({ children }) {
       setLoading(false);
     });
 
-    async function bootstrapSso() {
-      if (!auth || !ssoClient.configured) return;
-      try {
-        await ssoClient.csrfToken().catch(() => {});
-        const session = await ssoClient.verify();
-        if (session?.user) {
-          const ct = await ssoClient.customToken();
-          if (ct?.customToken) {
-            await signInWithCustomToken(auth, ct.customToken);
-          }
-        }
-      } catch (err) {
-        console.warn('[Auth] Inicjalizacja sesji SSO pominięta:', err?.message || err);
-      }
-    }
-    bootstrapSso();
-
+    // SSO działa automatycznie przez Firebase Auth IndexedDB (ten sam origin,
+    // ten sam projekt Firebase `marcin-dom`). Przy wejściu do każdej aplikacji
+    // onAuthStateChanged przywraca sesję – nie ma potrzeby wywoływania backendu
+    // ani ciasteczek cross-origin. Backend SSO jest używany wyłącznie do
+    // globalnego wylogowania (revokeRefreshTokens we wszystkich projektach).
     return () => unsub();
   }, [auth]);
 
@@ -106,7 +94,7 @@ export function AuthProvider({ children }) {
 
   const signOutUser = async () => {
     if (!auth) throw new Error('Firebase Auth nie jest skonfigurowany.');
-    try { await ssoClient.logout(); } catch {}
+    try { await ssoClient.logout(() => auth.currentUser?.getIdToken()); } catch {}
     await signOut(auth);
   };
 

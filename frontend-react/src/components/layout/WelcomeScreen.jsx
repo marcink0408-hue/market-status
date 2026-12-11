@@ -31,7 +31,7 @@ export default function WelcomeScreen({ onEnter, summary }) {
       <div className="welcome-grid" aria-hidden="true" />
       <button type="button" className="welcome-core group" onClick={onEnter} aria-label="Wejdź do panelu Market Status">
         <span className="welcome-orbit"><MarketLogo /></span>
-        <span className="mt-sm text-xs font-bold uppercase tracking-wider text-accent-hover">Market Status</span>
+        <span className="mt-sm text-xs font-bold uppercase tracking-wider text-primary">Market Status</span>
         <span className="welcome-title">WITAJ MARCIN</span>
         {summary && <p className="welcome-summary">{summary}</p>}
         <button type="button" className="btn btn-primary mt-md">Wejdź na rynek</button>

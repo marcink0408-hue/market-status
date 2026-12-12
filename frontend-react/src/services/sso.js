@@ -71,11 +71,22 @@ export const ssoClient = {
   /** Ustanawia sesję SSO w backendzie na podstawie Firebase ID tokena (po zalogowaniu przez Google). */
   async loginWithIdToken(idToken) {
     try {
-      await bearerRequest(BACKEND_URL, '/api/session/login', idToken, {
+      const res = await bearerRequest(BACKEND_URL, '/api/session/login', idToken, {
         method: 'POST',
         body: JSON.stringify({ idToken }),
       });
-    } catch {}
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        console.warn('[SSO] Backend odpowiedział błędem:', res.status, errData?.error || 'nieznany błąd');
+        return { ok: false, status: res.status, error: errData?.error || 'Błąd backendu SSO' };
+      }
+      const data = await res.json();
+      console.log('[SSO] Sesja SSO w backendzie ustanowiona pomyślnie.');
+      return { ok: true, data };
+    } catch (err) {
+      console.warn('[SSO] Błąd połączenia z backendem SSO:', err.message);
+      return { ok: false, error: err.message || 'Błąd połączenia z backendem SSO' };
+    }
   },
 
   /** Wylogowuje globalnie (wszystkie aplikacje) – wywołuje backend global-logout z Bearer idToken. */

@@ -24,7 +24,7 @@ function ConfigErrorScreen() {
 }
 
 function LoginScreen() {
-  const { signInWithGoogle, loading, isConfigured } = useAuth();
+  const { signInWithGoogle, loading, isConfigured, authError } = useAuth();
 
   if (!isConfigured) return <ConfigErrorScreen />;
 
@@ -34,6 +34,9 @@ function LoginScreen() {
         <div className="header-mark mx-auto mb-md" aria-hidden="true">M</div>
         <h1 className="text-xl font-bold mb-sm">MARCIN PLATFORM</h1>
         <p className="mb-xl text-muted">Zaloguj się przez Google, aby uzyskać dostęp do Market Status.</p>
+        {authError && (
+          <p className="mb-md text-error text-sm">{authError}</p>
+        )}
         <button
           type="button"
           onClick={signInWithGoogle}

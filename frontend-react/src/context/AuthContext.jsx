@@ -42,6 +42,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(hasFirebaseConfig);
   const [idToken, setIdToken] = useState(null);
+  const [authError, setAuthError] = useState(null);
   const [configError, setConfigError] = useState(hasFirebaseConfig ? null : 'Brak konfiguracji Firebase (zmienne środowiskowe VITE_FIREBASE_*). Skonfiguruj je w panelu GitHub Secrets lub .env.');
 
   useEffect(() => {
@@ -49,27 +50,41 @@ export function AuthProvider({ children }) {
       setLoading(false);
       return;
     }
+    console.log('[Auth] Inicjalizacja nasłuchiwania stanu uwierzytelnienia Firebase');
     const unsub = onAuthStateChanged(auth, async (u) => {
+      console.log('[Auth] onAuthStateChanged wywołane:', u ? `użytkownik: ${u.email}` : 'brak użytkownika (null)');
       setUser(u);
       if (u) {
-        // Tylko właściciel konta z zweryfikowanym e-mailem może korzystać z aplikacji.
-        if (u.email !== OWNER_EMAIL || u.email_verified !== true) {
+        // Tylko właściciel konta może korzystać z aplikacji.
+        if (u.email !== OWNER_EMAIL) {
+          console.warn('[Auth] Odmowa dostępu: e-mail nie jest właścicielem ekosystemu.');
           await signOut(auth);
           setIdToken(null);
+          setAuthError('Brak uprawnień. Aplikacja jest dostępna tylko dla właściciela ekosystemu MARCIN PLATFORM.');
+          setLoading(false);
+          return;
+        }
+        if (u.email_verified !== true) {
+          console.warn('[Auth] Odmowa dostępu: e-mail nie jest zweryfikowany.');
+          await signOut(auth);
+          setIdToken(null);
+          setAuthError('E-mail nie został zweryfikowany w koncie Google. Zweryfikuj adres e-mail i spróbuj ponownie.');
           setLoading(false);
           return;
         }
         try {
           const token = await u.getIdToken();
           setIdToken(token);
+          console.log('[Auth] Pobrano Firebase ID token (długość:', token.length, ')');
         } catch (err) {
-          console.error('[Auth] Błąd pobierania ID tokena:', err);
+          console.error('[Auth] Błąd pobierania ID tokena:', err.message);
           setIdToken(null);
         }
       } else {
         setIdToken(null);
       }
       setLoading(false);
+      setAuthError(null);
     });
 
     // SSO działa automatycznie przez Firebase Auth IndexedDB (ten sam origin,
@@ -81,15 +96,36 @@ export function AuthProvider({ children }) {
   }, [auth]);
 
   const signInWithGoogle = async () => {
-    if (!auth) throw new Error('Firebase Auth nie jest skonfigurowany.');
+    if (!auth) {
+      setAuthError('Firebase Auth nie jest skonfigurowany.');
+      return;
+    }
+    setAuthError(null);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
-    await signInWithPopup(auth, provider);
-    // Ustanów sesję SSO w backendzie (idToken) do globalnego wylogowania.
     try {
-      const token = await auth.currentUser?.getIdToken();
-      if (token) await ssoClient.loginWithIdToken(token);
-    } catch {}
+      console.log('[Auth] Rozpoczynanie logowania przez Google (signInWithPopup)');
+      const result = await signInWithPopup(auth, provider);
+      console.log('[Auth] signInWithPopup zakończone sukcesem dla:', result.user?.email);
+      // Ustanów sesję SSO w backendzie (idToken) do globalnego wylogowania.
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        if (token) {
+          console.log('[Auth] Wysyłanie ID tokena do backendu SSO');
+          await ssoClient.loginWithIdToken(token);
+          console.log('[Auth] Sesja SSO w backendzie ustanowiona');
+        } else {
+          console.warn('[Auth] Brak auth.currentUser po signInWithPopup — sesja SSO nie została ustanowiona.');
+        }
+      } catch (ssoErr) {
+        console.warn('[Auth] Błąd ustanawiania sesji SSO w backendzie:', ssoErr.message);
+        // Nie blokujemy logowania — sesja Firebase jest już aktywna.
+      }
+    } catch (err) {
+      console.error('[Auth] Błąd logowania przez Google:', err.code, err.message);
+      setAuthError('Nie udało się zalogować przez Google. Spróbuj ponownie.');
+      throw err;
+    }
   };
 
   const signOutUser = async () => {
@@ -98,7 +134,7 @@ export function AuthProvider({ children }) {
     await signOut(auth);
   };
 
-  const value = { user, loading, idToken, signInWithGoogle, signOutUser, auth, configError, isConfigured: hasFirebaseConfig };
+  const value = { user, loading, idToken, signInWithGoogle, signOutUser, auth, configError, isConfigured: hasFirebaseConfig, authError };
 
   return (
     <AuthContext.Provider value={value}>

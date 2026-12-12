@@ -62,10 +62,17 @@ jobs:
         run: |
           rm -rf frontend-react/dist
           mkdir -p frontend-react/dist/data
-          cp output/state.json frontend-react/dist/data/ 2>/dev/null || true
-          cp output/chart/*.json frontend-react/dist/data/ 2>/dev/null || true
+          cp output/state.json frontend-react/dist/data/
+          cp output/chart/*.json frontend-react/dist/data/
           mkdir -p frontend-react/dist/data/history
-          cp history/signals.json frontend-react/dist/data/history/signals.json 2>/dev/null || true
+          cp history/signals.json frontend-react/dist/data/history/signals.json
+
+      - name: Zweryfikuj obecność state.json w dist/data
+        run: |
+          if [ ! -f frontend-react/dist/data/state.json ]; then
+            echo "BŁĄD: plik frontend-react/dist/data/state.json nie został skopiowany do builda. Brak danych rynkowych do wdrożenia."
+            exit 1
+          fi
 
       - name: Zweryfikuj JSON w dist/data
         run: |

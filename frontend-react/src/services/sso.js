@@ -12,10 +12,27 @@
  *  - Komunikacja z backendem odbywa się przez nagłówek `Authorization: Bearer <idToken>`
  *    (nie przez ciasteczka HttpOnly SameSite=None).
  *
- * Zmienna środowiskowa: VITE_SSO_BACKEND_URL (np. https://sso-backend.render.com)
+ * Zmienna środowiskowa: VITE_SSO_BACKEND_URL (np. https://marcin-platform-sso.onrender.com)
  * Ustawiana w GitHub Secrets / .env. Nie przechowuje sekretów w kodzie.
  */
-const BACKEND_URL = (import.meta.env.VITE_SSO_BACKEND_URL || '').replace(/\/$/, '');
+const BACKEND_URL = (import.meta.env.VITE_SSO_BACKEND_URL || 'https://marcin-platform-sso.onrender.com').replace(/\/$/, '');
+
+let csrfToken = null;
+
+async function ensureCsrfToken(backendUrl) {
+  if (csrfToken) return csrfToken;
+  try {
+    const res = await fetch(backendUrl + '/api/session/csrf-token', {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      csrfToken = data.csrfToken || null;
+    }
+  } catch { /* ignore */ }
+  return csrfToken;
+}
 
 async function currentIdToken(getIdToken) {
   try {
@@ -34,8 +51,13 @@ async function bearerRequest(backendUrl, path, idToken, opts = {}) {
   if (opts.method === 'POST' && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
+  const isPost = (opts.method || 'GET').toUpperCase() === 'POST';
+  if (isPost) {
+    const token = await ensureCsrfToken(backendUrl);
+    if (token) headers['X-CSRF-Token'] = token;
+  }
   const res = await fetch(backendUrl + path, {
-    credentials: 'omit',
+    credentials: 'include',
     headers,
     ...opts,
   });

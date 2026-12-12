@@ -1,0 +1,49 @@
+{
+  "signals": {
+    "US500+2026-12-06": {
+      "symbol": "US500",
+      "signal_bar_date": "2026-12-06",
+      "type": "PULLBACK",
+      "direction": "SHORT",
+      "order_type": "SELL_STOP",
+      "entry": 5490.0,
+      "stop": 5510.0,
+      "target": 5440.0,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-06T20:00:00+00:00",
+      "updated_at": "2026-12-06T20:00:00+00:00"
+    },
+    "EURUSD+2026-12-01": {
+      "symbol": "EURUSD",
+      "signal_bar_date": "2026-12-01",
+      "type": "PULLBACK",
+      "direction": "LONG",
+      "order_type": "BUY_STOP",
+      "entry": 1.0850,
+      "stop": 1.0800,
+      "target": 1.0975,
+      "status": "TP",
+      "result_r": 2.5,
+      "exit_reason": "TP",
+      "exit_date": "2026-12-04",
+      "created_at": "2026-12-01T20:00:00+00:00",
+      "updated_at": "2026-12-04T20:00:00+00:00"
+    }
+  },
+  "stats": {
+    "total": 2,
+    "pending": 1,
+    "open": 0,
+    "tp": 1,
+    "sl": 0,
+    "time_exit": 0,
+    "expired": 0,
+    "tp_pct": 50.0,
+    "avg_r": 2.5,
+    "median_r": 2.5,
+    "updated_at": "2026-12-06T20:00:00+00:00"
+  }
+}

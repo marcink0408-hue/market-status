@@ -40,6 +40,14 @@ jobs:
         working-directory: frontend-react
         run: npm run build
 
+      - name: Kopiuj dane do builda (data/ zgodnie z dataDir())
+        run: |
+          rm -rf frontend-react/dist/data
+          mkdir -p frontend-react/dist/data/chart frontend-react/dist/data/history
+          cp frontend-react/public/data/state.json frontend-react/dist/data/
+          cp frontend-react/public/data/chart/*.json frontend-react/dist/data/chart/
+          cp frontend-react/public/data/history/*.json frontend-react/dist/data/history/
+
       - name: Upload artifact do GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:

@@ -110,12 +110,12 @@
       "valid_bars": 3,
       "time_exit_bars": 20,
       "rr": 2.5,
-      "status": "PENDING",
+      "status": "EXPIRED",
       "result_r": null,
-      "exit_reason": null,
+      "exit_reason": "EXPIRED",
       "exit_date": null,
       "created_at": "2026-12-07T20:32:24.328124+00:00",
-      "updated_at": "2026-12-07T22:56:03.071009+00:00"
+      "updated_at": "2026-12-11T20:38:58.238214+00:00"
     },
     "gold+2026-12-07T00:00:00": {
       "symbol": "gold",
@@ -269,12 +269,16 @@
       "valid_bars": 1,
       "time_exit_bars": 20,
       "rr": 2.0,
-      "status": "PENDING",
-      "result_r": null,
-      "exit_reason": null,
-      "exit_date": null,
+      "status": "TIME_EXIT",
+      "result_r": -0.3532,
+      "exit_reason": "TIME_EXIT",
+      "exit_date": "2026-12-11 00:00:00",
       "created_at": "2026-12-10T23:34:56.055169+00:00",
-      "updated_at": "2026-12-11T03:05:05.355724+00:00"
+      "updated_at": "2026-12-11T22:14:23.195871+00:00",
+      "entry_price": 3702.800049,
+      "entry_idx": 2439,
+      "entry_date": "2026-12-11 00:00:00",
+      "exit_price": 3753.399902
     },
     "usdjpy+2026-12-11T00:00:00": {
       "symbol": "usdjpy",
@@ -295,20 +299,41 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-11T00:52:00.797324+00:00",
-      "updated_at": "2026-12-11T03:05:05.355724+00:00"
+      "updated_at": "2026-12-11T22:14:23.195871+00:00"
+    },
+    "eurusd+2026-12-11T00:00:00": {
+      "symbol": "eurusd",
+      "signal_bar_date": "2026-12-11T00:00:00",
+      "type": "BREAKOUT",
+      "direction": "SHORT",
+      "order_type": "SELL_STOP",
+      "entry": 1.077446,
+      "stop": 1.088443,
+      "target": 1.049953,
+      "strategy": "legacy_setups",
+      "evidence_status": "OBSERWACJA",
+      "valid_bars": 3,
+      "time_exit_bars": 20,
+      "rr": 2.5,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-11T20:38:58.238214+00:00",
+      "updated_at": "2026-12-11T22:14:23.195871+00:00"
     }
   },
   "stats": {
-    "total": 13,
-    "pending": 5,
+    "total": 14,
+    "pending": 4,
     "open": 0,
     "tp": 0,
     "sl": 0,
-    "time_exit": 6,
-    "expired": 2,
+    "time_exit": 7,
+    "expired": 3,
     "tp_pct": 0.0,
-    "avg_r": 0.192,
-    "median_r": 0.1356,
+    "avg_r": 0.114,
+    "median_r": 0.1203,
     "by_strategy": {
       "us500+legacy_setups": {
         "symbol": "us500",
@@ -329,9 +354,9 @@
       "gold+S3": {
         "symbol": "gold",
         "strategy": "S3",
-        "n": 1,
-        "avgR": 0.3471,
-        "SE": 0.0,
+        "n": 2,
+        "avgR": -0.003,
+        "SE": 0.3501,
         "t": null
       },
       "usdjpy+legacy_setups": {
@@ -343,6 +368,6 @@
         "t": null
       }
     },
-    "updated_at": "2026-12-11T03:05:05.355724+00:00"
+    "updated_at": "2026-12-11T22:14:23.195871+00:00"
   }
 }

@@ -272,3 +272,81 @@ def build_chart_payload(
         "pivots": pivots,
         "pivots_weekly": pivots_weekly_in_window,
     }
+
+
+# ---------------------------------------------------------------- ICHI_ST wskaźniki
+
+
+def kijun_sen(df: pd.DataFrame, period: int = 26) -> pd.Series:
+    """Kijun-sen Ichimoku: (max High z `period` + min Low z `period`) / 2."""
+    return (df["high"].rolling(window=period).max() + df["low"].rolling(window=period).min()) / 2.0
+
+
+def chikou_span(close: pd.Series, period: int = 26) -> pd.Series:
+    """
+    Chikou Span bez opóźnienia: wartość Chikou przypisana do świecy t (Close[t]),
+    rysowana na t-26.
+    Świadomy wybór: relacja K[t] vs CH[t] używa Close[t] bezpośrednio, aby
+    uniknąć opóźnienia w logice maszyny stanów.
+    """
+    return close
+
+
+def supertrend(
+    df: pd.DataFrame, period: int = 17, multiplier: float = 4.0
+) -> pd.DataFrame:
+    """
+    SuperTrend z ATR metodą Wildera (np. atr14).
+    Zwraca DataFrame z kolumnami: st (linia SuperTrend), dir
+    (+1 = zielona/pod ceną, -1 = czerwona/nad ceną).
+    Pierwsze świece bez pełnej rozgrzewki mają NaN.
+    """
+    atr_w = atr14(df, period)
+    hl2 = (df["high"] + df["low"]) / 2.0
+    upper = hl2 + multiplier * atr_w
+    lower = hl2 - multiplier * atr_w
+
+    st = pd.Series(index=df.index, dtype=float)
+    direction = pd.Series(index=df.index, dtype=float)
+
+    prev_st = None
+    prev_dir = None
+    for i in range(len(df)):
+        if pd.isna(atr_w.iloc[i]) or pd.isna(hl2.iloc[i]):
+            prev_st = None
+            prev_dir = None
+            st.iloc[i] = float("nan")
+            direction.iloc[i] = float("nan")
+            continue
+        close = float(df["close"].iloc[i])
+        up = float(upper.iloc[i])
+        low_ = float(lower.iloc[i])
+
+        if prev_st is None or prev_dir is None:
+            if close <= up:
+                st.iloc[i] = up
+                direction.iloc[i] = -1.0
+            else:
+                st.iloc[i] = low_
+                direction.iloc[i] = 1.0
+        else:
+            if prev_dir == 1.0:
+                curr_st = max(low_, prev_st)
+                if close <= curr_st:
+                    st.iloc[i] = up
+                    direction.iloc[i] = -1.0
+                else:
+                    st.iloc[i] = curr_st
+                    direction.iloc[i] = 1.0
+            else:
+                curr_st = min(up, prev_st)
+                if close >= curr_st:
+                    st.iloc[i] = low_
+                    direction.iloc[i] = 1.0
+                else:
+                    st.iloc[i] = curr_st
+                    direction.iloc[i] = -1.0
+        prev_st = st.iloc[i]
+        prev_dir = direction.iloc[i]
+
+    return pd.DataFrame({"st": st, "dir": direction}, index=df.index)

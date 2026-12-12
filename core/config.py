@@ -8,6 +8,22 @@ lub przez core/risk.lots_for_risk na podstawie podanego przez uzytkownika ryzyka
 """
 
 # Kolejnosc instrumentow: us500, uk100, eurusd, usdjpy, gold
+# ---------------------------------------------------------------- ICHI_ST (Ichimoku Kijun + Chikou + EMA 65 + SuperTrend)
+# Jedna sekcja konfiguracyjna — można nadpisać per instrument w INSTRUMENTS["symbol"]["ichi_st"].
+ICHI_ST_CONFIG = {
+    "kijun_period": 26,
+    "ema_period": 65,
+    "st_period": 17,
+    "st_multiplier": 4.0,
+    "atr_period": 14,
+    "max_bars": 15,
+    "atr_entry_threshold": 1.5,
+    "invalidate_ema_bars": 2,
+    "valid_bars": 5,
+    "sl_atr_buffer": 0.25,
+    "rr": 2.0,
+}
+
 INSTRUMENTS = {
     "us500": {
         "yahoo": "^GSPC",
@@ -28,6 +44,7 @@ INSTRUMENTS = {
             "verified": True,
             "source": "panel xStation 2026-12-06 (wolumen 0.005 -> 0.010 skaluje depozyt, pips i spread liniowo)",
         },
+        "ichi_st": ICHI_ST_CONFIG.copy(),
     },
     "uk100": {
         "yahoo": "^FTSE",
@@ -48,6 +65,7 @@ INSTRUMENTS = {
             "verified": True,
             "source": "panel xStation 2026-12-06",
         },
+        "ichi_st": ICHI_ST_CONFIG.copy(),
     },
     "eurusd": {
         "yahoo": "EURUSD=X",
@@ -68,6 +86,7 @@ INSTRUMENTS = {
             "verified": True,
             "source": "panel xStation 2026-12-06",
         },
+        "ichi_st": ICHI_ST_CONFIG.copy(),
     },
     "usdjpy": {
         "yahoo": "USDJPY=X",
@@ -88,6 +107,7 @@ INSTRUMENTS = {
             "verified": True,
             "source": "panel xStation 2026-12-06",
         },
+        "ichi_st": ICHI_ST_CONFIG.copy(),
     },
     "gold": {
         "yahoo": "GC=F",

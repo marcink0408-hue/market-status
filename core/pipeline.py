@@ -75,6 +75,9 @@ class InstrumentResult:
     error: Optional[str] = None
     strategy: Optional[str] = None
     evidence_status: Optional[str] = None
+    ichi_state: Optional[str] = None
+    ichi_direction: Optional[str] = None
+    ichi_watch_text: Optional[str] = None
 
 
 def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) -> dict:
@@ -146,8 +149,22 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
                 strategy_name = ls.get("strategy", "legacy_setups")
                 evidence_status = ls.get("status", "OBSERWACJA")
                 candidate = live_mod.detect_live(strategy_name, df, cfg)
-                if candidate is not None:
+                if candidate is None:
+                    continue
+                # ICHI_ST zwraca dict {signal, ichi_state, ichi_direction, ichi_watch_text}.
+                if strategy_name == "ICHI_ST" and isinstance(candidate, dict):
+                    result.ichi_state = candidate.get("ichi_state")
+                    result.ichi_direction = candidate.get("ichi_direction")
+                    result.ichi_watch_text = candidate.get("ichi_watch_text")
+                    if candidate.get("ichi_watch_text"):
+                        result.watch_text = candidate.get("ichi_watch_text")
+                    if candidate.get("signal") is None:
+                        # Brak ENTRY, ale jest stan obserwacji — nie szukaj dalej.
+                        break
+                    sig = candidate["signal"]
+                else:
                     sig = candidate
+                if sig is not None:
                     used_strategy = strategy_name
                     used_status = evidence_status
                     break
@@ -156,6 +173,10 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
             if live_strategies:
                 result.strategy = live_strategies[0].get("strategy", "legacy_setups")
                 result.evidence_status = live_strategies[0].get("status", "OBSERWACJA")
+
+            # ICHI_ST w stanie obserwacji (WATCH/WARN_1/WARN_2) bez ENTRY -> status WATCH.
+            if result.ichi_state in ("WATCH", "WARN_1", "WARN_2") and result.status != "READY":
+                result.status = "WATCH"
 
             if sig is not None:
                 result.status = "READY"
@@ -181,7 +202,8 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
             else:
                 watch = setups.watch_status(df, i)
                 result.status = watch.status
-                result.watch_text = watch.text
+                if not result.watch_text:
+                    result.watch_text = watch.text
                 result.reason = watch.text
 
             # 4. risk / lot_info

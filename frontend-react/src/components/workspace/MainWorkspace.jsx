@@ -1,10 +1,13 @@
 import { useEffect, useMemo } from 'react';
-import PriceChart from '../chart/PriceChart.jsx';
+import ProChart from '../chart/ProChart.jsx';
+import IchTable from '../ichi/IchTable.jsx';
+import IchDetail from '../ichi/IchDetail.jsx';
 import { formatSymbolName } from '../../config.js';
 
 export default function MainWorkspace({
   instruments,
   activeSymbol,
+  onSelect,
   charts,
   chartLoading,
   chartError,
@@ -32,6 +35,7 @@ export default function MainWorkspace({
   }, [instrument, charts, cl, ce, loadChart]);
 
   const signal = instrument && instrument.status === 'READY' ? instrument.signal : null;
+  const ichi = instrument?.ichi || null;
 
   if (!instrument) {
     return (
@@ -43,16 +47,14 @@ export default function MainWorkspace({
 
   return (
     <section className="chart-section" aria-labelledby="chart-heading">
+      <IchTable instruments={instruments} onSelect={onSelect} activeSymbol={activeSymbol} />
+      <div className="ichi-detail-wrap">
+        <IchDetail instrument={instrument} />
+      </div>
       <h2 id="chart-heading" className="chart-title">
         Wykres — {formatSymbolName(instrument.xtb_symbol || instrument.symbol)} (D1)
       </h2>
-      <PriceChart
-        chart={chartData}
-        signal={signal}
-        symbol={instrument.symbol}
-        loading={isLoading && !chartData}
-        error={err}
-      />
+      <ProChart instrument={instrument} ichi={ichi} chart={chartData} signal={signal} />
     </section>
   );
 }

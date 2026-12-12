@@ -78,6 +78,7 @@ class InstrumentResult:
     ichi_state: Optional[str] = None
     ichi_direction: Optional[str] = None
     ichi_watch_text: Optional[str] = None
+    ichi: Optional[dict] = None
 
 
 def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) -> dict:
@@ -140,33 +141,37 @@ def run(symbols: Optional[list[str]] = None, fx_rates: Optional[dict] = None) ->
 
             result.regime = setups._regime(df, i)
 
-            # 3. live strategies (na ostatniej zamkniętej świecy)
+            # 3. live strategies (na ostatniej zamkniętej świecy).
+            # ICHI_ST zawsze przetwarzany (zapisuje result.ichi), nawet gdy inna strategia
+            # już zwróciła sygnał — ichi jest niezależny od głównego sygnału.
             live_strategies = _live_strategies_for_symbol(strategy_map, symbol)
             sig = None
             used_strategy = None
             used_status = None
+            ichi_processed = False
             for ls in live_strategies:
                 strategy_name = ls.get("strategy", "legacy_setups")
                 evidence_status = ls.get("status", "OBSERWACJA")
                 candidate = live_mod.detect_live(strategy_name, df, cfg)
                 if candidate is None:
                     continue
-                # ICHI_ST zwraca dict {signal, ichi_state, ichi_direction, ichi_watch_text}.
+                # ICHI_ST: zawsze zapisuj obiekt ichi, nie przerywaj pętli na samym ichi.
                 if strategy_name == "ICHI_ST" and isinstance(candidate, dict):
-                    result.ichi_state = candidate.get("ichi_state")
-                    result.ichi_direction = candidate.get("ichi_direction")
-                    result.ichi_watch_text = candidate.get("ichi_watch_text")
-                    if candidate.get("ichi_watch_text"):
-                        result.watch_text = candidate.get("ichi_watch_text")
-                    if candidate.get("signal") is None:
-                        # Brak ENTRY, ale jest stan obserwacji — nie szukaj dalej.
-                        break
-                    sig = candidate["signal"]
-                else:
+                    result.ichi = candidate.get("ichi")
+                    if candidate.get("ichi", {}).get("watch_text"):
+                        result.watch_text = candidate.get("ichi", {}).get("watch_text")
+                    ichi_processed = True
+                    if candidate.get("signal") is not None and sig is None:
+                        sig = candidate["signal"]
+                        used_strategy = strategy_name
+                        used_status = evidence_status
+                    continue
+                # Inne strategie: pierwszy sygnał wygrywa.
+                if sig is None:
                     sig = candidate
-                if sig is not None:
                     used_strategy = strategy_name
                     used_status = evidence_status
+                if sig is not None and ichi_processed:
                     break
 
             # Zawsze ustaw strategy/evidence_status z mapy (nawet bez sygnału)

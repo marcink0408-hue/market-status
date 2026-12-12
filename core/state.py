@@ -83,6 +83,7 @@ def update_state(
             "strategy": res.get("strategy"),
             "evidence_status": res.get("evidence_status"),
             "signal": signal,
+            "ichi": res.get("ichi"),
             "correlation_warning": res.get("correlation_warning"),
             "watch_text": res.get("watch_text"),
             "reason": res.get("reason"),

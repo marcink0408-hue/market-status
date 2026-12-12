@@ -20,6 +20,34 @@ function evidencePill(status) {
   return null;
 }
 
+function IchiMini({ instrument }) {
+  const ichi = instrument?.ichi || {};
+  const direction = ichi.direction || 'NONE';
+  const stage = Number(ichi.stage) || 0;
+  const invalidated = Boolean(ichi.invalidated);
+  const waitPullback = Boolean(ichi.wait_pullback);
+  const dirColor = direction === 'LONG' ? '#45e18c' : direction === 'SHORT' ? '#ff5147' : '#aaa4a4';
+  const dirLabel = direction === 'LONG' ? 'KUPNO' : direction === 'SHORT' ? 'SPRZEDAŻ' : 'BRAK';
+  const lit = invalidated || waitPullback ? [] : Array.from({ length: stage }, (_, i) => i + 1);
+  return (
+    <div className="tile-row tile-ichi">
+      <span className="tile-label">ICHI</span>
+      <span className="tile-value tile-ichi-direction" style={{ color: dirColor, fontWeight: 900 }}>
+        {dirLabel} · {stage}/4
+      </span>
+      <div className="tile-ichi-lights">
+        {[1, 2, 3, 4].map((s) => (
+          <span
+            key={s}
+            className={`tile-ichi-light ${lit.includes(s) ? 'tile-ichi-light--lit' : ''} ${invalidated ? 'tile-ichi-light--invalidated' : ''} ${waitPullback ? 'tile-ichi-light--wait' : ''}`}
+            style={{ '--light-color': dirColor }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function InstrumentTile({ instrument, selected, onSelect }) {
   const name = formatSymbolName(instrument.symbol);
   const signal = instrument.signal || {};
@@ -55,6 +83,7 @@ export default function InstrumentTile({ instrument, selected, onSelect }) {
           <span className="tile-label">Status</span>
           <StatusIndicator status={instrument.status} />
         </div>
+        <IchiMini instrument={instrument} />
         {evidence && (
           <div className="tile-row tile-strategy">
             <span className="tile-label">Strategia</span>

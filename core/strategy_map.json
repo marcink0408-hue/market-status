@@ -82,6 +82,10 @@
       {
         "strategy": "S4",
         "status": "OBSERWACJA"
+      },
+      {
+        "strategy": "ICHI_ST",
+        "status": "OBSERWACJA"
       }
     ]
   }

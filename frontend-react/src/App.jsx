@@ -109,6 +109,7 @@ export default function App() {
         <MainWorkspace
           instruments={instruments}
           activeSymbol={activeSymbol || defaultSymbol}
+          onSelect={(instrument) => setActiveSymbol(instrument.symbol)}
           charts={charts}
           chartLoading={chartLoading}
           chartError={chartError}

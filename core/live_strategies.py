@@ -211,6 +211,15 @@ def _detect_s3(df: pd.DataFrame, cfg: dict) -> dict | None:
 # ---------------------------------------------------------------- ICHI_ST (Ichimoku Kijun + Chikou + EMA 65 + SuperTrend)
 
 
+def _stage_name(state: str) -> str:
+    return {"NEUTRAL": "NEUTRAL", "WATCH": "OBSERWACJA", "WARN_1": "OSTRZEŻENIE 1",
+            "WARN_2": "OSTRZEŻENIE 2", "ENTRY": "WEJŚCIE"}.get(state, "NEUTRAL")
+
+
+def _stage_no(state: str) -> int:
+    return {"NEUTRAL": 0, "WATCH": 1, "WARN_1": 2, "WARN_2": 3, "ENTRY": 4}.get(state, 0)
+
+
 def _ichi_watch_text(direction: str, state: str) -> str | None:
     if direction == "LONG":
         return {"WATCH": "Obserwacja LONG", "WARN_1": "1. ostrzeżenie LONG", "WARN_2": "2. ostrzeżenie LONG"}.get(state)
@@ -268,6 +277,7 @@ def _detect_ichi_st(df: pd.DataFrame, cfg: dict) -> dict | None:
     atr_threshold = float(ic.get("atr_entry_threshold", 1.5))
     invalidate_ema_bars = int(ic.get("invalidate_ema_bars", 2))
     sl_atr_buffer = float(ic.get("sl_atr_buffer", 0.25))
+    rr = float(ic.get("rr", 2.0))
 
     n = len(df)
     need = max(kijun_period, ema_period, st_period, 14) + 1
@@ -290,6 +300,11 @@ def _detect_ichi_st(df: pd.DataFrame, cfg: dict) -> dict | None:
     entry_given = False
     prev_st_dir = None
     result_signal = None
+    last_invalidated = False
+    entry_price = None
+    entry_stop = None
+    entry_valid_until = None
+    entry_reason = None
 
     for i in range(n):
         c = float(close.iloc[i])
@@ -396,6 +411,7 @@ def _detect_ichi_st(df: pd.DataFrame, cfg: dict) -> dict | None:
                     invalidated = True
 
         if invalidated:
+            last_invalidated = True
             state = "NEUTRAL"
             direction = None
             bars_since_watch = 0
@@ -406,11 +422,113 @@ def _detect_ichi_st(df: pd.DataFrame, cfg: dict) -> dict | None:
 
         prev_st_dir = st_dir
 
+    # --- serie wskaźników na pełnej historii (do wykresu) ---
+    kijun_series = [None if pd.isna(v) else round(float(v), 4) for v in kijun]
+    ema65_series = [None if pd.isna(v) else round(float(v), 4) for v in ema65]
+    st_series = [None if pd.isna(v) else round(float(v), 4) for v in st_df["st"]]
+    st_dir_series = [None if pd.isna(v) else int(v) for v in st_df["dir"]]
+    chikou_series = [None if pd.isna(v) else round(float(v), 4) for v in ch]
+    times = [str(ts.date()) for ts in df.index]
+
+    wait_pullback = False
+    last_i = n - 1
+    c_last = float(close.iloc[last_i])
+    k_last = float(kijun.iloc[last_i]) if pd.notna(kijun.iloc[last_i]) else None
+    atr_last = float(atr14.iloc[last_i]) if pd.notna(atr14.iloc[last_i]) else None
+    if k_last is not None and atr_last is not None and atr_last > 0:
+        wait_pullback = abs(c_last - k_last) > 1.5 * atr_last
+
+    stage = _stage_no(state)
+    stage_name = _stage_name(state)
+    direction_out = direction if direction else "NONE"
+
+    conditions = []
+    if state != "NEUTRAL":
+        k_v = float(kijun.iloc[last_i]) if pd.notna(kijun.iloc[last_i]) else None
+        e_v = float(ema65.iloc[last_i]) if pd.notna(ema65.iloc[last_i]) else None
+        st_v = float(st_df["st"].iloc[last_i]) if pd.notna(st_df["st"].iloc[last_i]) else None
+        st_d = float(st_df["dir"].iloc[last_i]) if pd.notna(st_df["dir"].iloc[last_i]) else None
+        ch_v = float(ch.iloc[last_i]) if pd.notna(ch.iloc[last_i]) else None
+        if direction_out == "LONG":
+            if state == "WATCH":
+                conditions = [
+                    {"stage": 1, "label": "Cena nad Kijun, pod EMA 65, SuperTrend czerwony", "met": bool(c_last > k_v and c_last < e_v and st_d == -1)},
+                    {"stage": 1, "label": "Cena w strefie obserwacji (nie wybita)", "met": True},
+                ]
+            elif state == "WARN_1":
+                conditions = [
+                    {"stage": 1, "label": "Cena nad Kijun, pod EMA 65, SuperTrend czerwony", "met": bool(c_last > k_v and c_last < e_v and st_d == -1)},
+                    {"stage": 2, "label": "Kijun nad Chikou (K > CH)", "met": bool(k_v > ch_v)},
+                    {"stage": 2, "label": "Pierwsze ostrzeżenie spełnione", "met": bool(warn1)},
+                ]
+            elif state == "WARN_2":
+                conditions = [
+                    {"stage": 1, "label": "Cena nad Kijun, pod EMA 65, SuperTrend czerwony", "met": bool(c_last > k_v and c_last < e_v and st_d == -1)},
+                    {"stage": 2, "label": "Kijun nad Chikou (K > CH)", "met": bool(k_v > ch_v)},
+                    {"stage": 3, "label": "Przejście SuperTrend na zielony i EMA nad linią ST", "met": bool((prev_st_dir is not None and prev_st_dir != 1.0 and st_d == 1.0) and e_v > st_v)},
+                    {"stage": 3, "label": "Drugie ostrzeżenie spełnione", "met": bool(warn2)},
+                ]
+            elif state == "ENTRY":
+                conditions = [
+                    {"stage": 4, "label": "Wszystkie ostrzeżenia spełnione, Kijun nad EMA i ST, cena nad Kijun", "met": bool(warn1 and warn2 and k_v > e_v and k_v > st_v and c_last > k_v)},
+                    {"stage": 4, "label": "Wejście na Kijun lub korekcie (late entry)", "met": bool(entry_given)},
+                ]
+        else:
+            if state == "WATCH":
+                conditions = [
+                    {"stage": 1, "label": "Cena pod Kijun, nad EMA 65, SuperTrend zielony", "met": bool(c_last < k_v and c_last > e_v and st_d == 1)},
+                    {"stage": 1, "label": "Cena w strefie obserwacji (nie wybita)", "met": True},
+                ]
+            elif state == "WARN_1":
+                conditions = [
+                    {"stage": 1, "label": "Cena pod Kijun, nad EMA 65, SuperTrend zielony", "met": bool(c_last < k_v and c_last > e_v and st_d == 1)},
+                    {"stage": 2, "label": "Kijun pod Chikou (K < CH)", "met": bool(k_v < ch_v)},
+                    {"stage": 2, "label": "Pierwsze ostrzeżenie spełnione", "met": bool(warn1)},
+                ]
+            elif state == "WARN_2":
+                conditions = [
+                    {"stage": 1, "label": "Cena pod Kijun, nad EMA 65, SuperTrend zielony", "met": bool(c_last < k_v and c_last > e_v and st_d == 1)},
+                    {"stage": 2, "label": "Kijun pod Chikou (K < CH)", "met": bool(k_v < ch_v)},
+                    {"stage": 3, "label": "Przejście SuperTrend na czerwony i EMA pod linią ST", "met": bool((prev_st_dir is not None and prev_st_dir != -1.0 and st_d == -1.0) and e_v < st_v)},
+                    {"stage": 3, "label": "Drugie ostrzeżenie spełnione", "met": bool(warn2)},
+                ]
+            elif state == "ENTRY":
+                conditions = [
+                    {"stage": 4, "label": "Wszystkie ostrzeżenia spełnione, Kijun pod EMA i ST, cena pod Kijun", "met": bool(warn1 and warn2 and k_v < e_v and k_v < st_v and c_last < k_v)},
+                    {"stage": 4, "label": "Wejście na Kijun lub korekcie (late entry)", "met": bool(entry_given)},
+                ]
+
+    order = None
+    if state == "ENTRY" and entry_price is not None and entry_stop is not None and atr_last is not None and atr_last > 0:
+        target = entry_price + rr * abs(entry_price - entry_stop) if direction_out == "LONG" else entry_price - rr * abs(entry_price - entry_stop)
+        order = {
+            "entry": round(entry_price, 4),
+            "sl": round(entry_stop, 4),
+            "tp": round(target, 4),
+            "valid_until": entry_valid_until.isoformat() if entry_valid_until else None,
+            "reason": entry_reason,
+        }
+
     return {
         "signal": result_signal,
-        "ichi_state": state,
-        "ichi_direction": direction,
-        "ichi_watch_text": _ichi_watch_text(direction, state) if direction else None,
+        "ichi": {
+            "direction": direction_out,
+            "stage": stage,
+            "stage_name": stage_name,
+            "invalidated": bool(last_invalidated),
+            "bars_in_cycle": int(bars_since_watch),
+            "conditions": conditions,
+            "wait_pullback": bool(wait_pullback),
+            "order": order,
+            "series": {
+                "times": times,
+                "kijun": kijun_series,
+                "ema65": ema65_series,
+                "supertrend": st_series,
+                "supertrend_dir": st_dir_series,
+                "chikou": chikou_series,
+            },
+        },
     }
 
 

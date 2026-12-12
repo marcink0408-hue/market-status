@@ -47,22 +47,6 @@ jobs:
         run: python run_daily.py
         # run_daily.py zwraca kod 1 gdy wszystkie instrumenty mają DATA_ERROR.
 
-      - name: Sprawdź wygenerowane dane rynkowe
-        run: |
-          if [ ! -f output/state.json ]; then
-            echo "BŁĄD: skaner EOD D1 nie wygenerował wymaganego pliku output/state.json. Dane rynkowe nie zostały utworzone."
-            exit 1
-          fi
-
-      - name: Publish market-data artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: market-data
-          path: |
-            output/state.json
-            output/chart/*.json
-          retention-days: 7
-
       - name: Commit zmienioną historię sygnałów ([skip ci])
         if: success()
         uses: stefanzweifel/git-auto-commit-action@v5

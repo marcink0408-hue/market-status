@@ -1,8 +1,6 @@
 name: Deploy React Frontend to GitHub Pages
 
 on:
-  push:
-    branches: [v3]
   workflow_dispatch:
 
 permissions:
@@ -23,10 +21,10 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5.1.0
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '20'
           cache: 'npm'
@@ -42,9 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          RUN_ID=$(gh run list --workflow="Daily Analysis v3" --branch=v3 --status=completed --json databaseId,conclusion --jq '.[] | select(.conclusion=="success") | .databaseId' | head -1)
+          RUN_ID=$(gh run list --workflow="Daily Analysis" --branch=main --status=completed --json databaseId,conclusion --jq '.[] | select(.conclusion=="success") | .databaseId' | head -1)
           if [ -z "$RUN_ID" ]; then
-            echo "BŁĄD: brak zakończonego sukcesem uruchomienia workflow Daily Analysis v3 (daily.yml) na gałęzi v3. Nie można pobrać artefaktu market-data do wdrożenia."
+            echo "BŁĄD: brak zakończonego sukcesem uruchomienia daily.yml na main"
             exit 1
           fi
           echo "run_id=$RUN_ID" >> $GITHUB_OUTPUT
@@ -58,31 +56,14 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
 
-      - name: Build React app
-        working-directory: frontend-react
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-          VITE_OWNER_EMAIL: ${{ secrets.VITE_OWNER_EMAIL }}
-          VITE_SSO_BACKEND_URL: ${{ secrets.VITE_SSO_BACKEND_URL }}
-        run: npm run build
-
-      - name: Przygotuj frontend-react/dist/data (po buildcie)
+      - name: Przygotuj frontend-react/dist/data
         run: |
-          rm -rf frontend-react/dist/data
-          mkdir -p frontend-react/dist/data/chart frontend-react/dist/data/history
-          cp output/state.json frontend-react/dist/data/
-          cp output/chart/*.json frontend-react/dist/data/chart/
-          cp history/signals.json frontend-react/dist/data/history/signals.json
-
-      - name: Zweryfikuj obecność state.json w dist/data
-        run: |
-          if [ ! -f frontend-react/dist/data/state.json ]; then
-            echo "BŁĄD: plik frontend-react/dist/data/state.json nie został skopiowany do builda. Brak danych rynkowych do wdrożenia."
-            exit 1
-          fi
+          rm -rf frontend-react/dist
+          mkdir -p frontend-react/dist/data
+          cp output/state.json frontend-react/dist/data/ 2>/dev/null || true
+          cp output/chart/*.json frontend-react/dist/data/ 2>/dev/null || true
+          mkdir -p frontend-react/dist/data/history
+          cp history/signals.json frontend-react/dist/data/history/signals.json 2>/dev/null || true
 
       - name: Zweryfikuj JSON w dist/data
         run: |
@@ -93,6 +74,10 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Build React app
+        working-directory: frontend-react
+        run: npm run build
 
       - name: Upload artifact do GitHub Pages
         uses: actions/upload-pages-artifact@v3

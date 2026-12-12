@@ -412,7 +412,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
 
   if (!chart || !chart.candles || chart.candles.length === 0) {
     return (
-      <div className="card table-empty" style={containerStyle}>
+      <div className="chart-panel chart-empty" style={containerStyle}>
         <p>Brak danych wykresu.</p>
         <p className="chart-error-detail">Brak świec D1 do wyświetlenia.</p>
       </div>
@@ -420,9 +420,9 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
   }
 
   return (
-    <div className="chart-card" style={{ width: '100%', height: h + 'px', position: 'relative', userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }} onDragStart={onDragStart} onSelectStart={onSelectStart}>
+    <div className="price-chart-svg" style={{ width: '100%', height: h + 'px', position: 'relative', userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }} onDragStart={onDragStart} onSelectStart={onSelectStart}>
       <div className="chart-actions" style={{ marginBottom: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" onClick={() => setView(null)} disabled={isDefaultView} className="btn btn-outline btn-sm" aria-label="Resetuj widok do ostatnich 120 świec">
+        <button type="button" onClick={() => setView(null)} disabled={isDefaultView} className="chart-reset-btn" aria-label="Resetuj widok do ostatnich 120 świec">
           Resetuj widok
         </button>
         <div className="chart-toggles" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -440,7 +440,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol }) {
           </label>
         </div>
       </div>
-      <div ref={containerRef} style={containerStyle} onDragStart={onDragStart} onSelectStart={onSelectStart}>
+      <div ref={containerRef} className="svg-container" style={containerStyle} onDragStart={onDragStart} onSelectStart={onSelectStart}>
         <svg
           ref={svgRef}
           width="100%"

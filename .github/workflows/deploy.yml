@@ -1,6 +1,8 @@
 name: Deploy React Frontend to GitHub Pages
 
 on:
+  push:
+    branches: [v3]
   workflow_dispatch:
 
 permissions:
@@ -21,10 +23,10 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     steps:
       - name: Checkout
-        uses: actions/checkout@v5.1.0
+        uses: actions/checkout@v4
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>MARCIN PLATFORM – Market Status</title>
+  <script type="text/javascript">
+    // GitHub Pages SPA routing fallback – zachowuje oryginalną ścieżkę w hashu
+    (function() {
+      var parts = window.location.pathname.split('/');
+      var repo = parts[1]; // np. market-status
+      var originalPath = window.location.pathname + window.location.search;
+      window.location.replace('/' + repo + '/index.html#' + originalPath);
+    })();
+  </script>
+</head>
+<body></body>
+</html>

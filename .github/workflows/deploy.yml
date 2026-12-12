@@ -58,13 +58,23 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
 
-      - name: Przygotuj frontend-react/dist/data
+      - name: Build React app
+        working-directory: frontend-react
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_OWNER_EMAIL: ${{ secrets.VITE_OWNER_EMAIL }}
+          VITE_SSO_BACKEND_URL: ${{ secrets.VITE_SSO_BACKEND_URL }}
+        run: npm run build
+
+      - name: Przygotuj frontend-react/dist/data (po buildcie)
         run: |
-          rm -rf frontend-react/dist
-          mkdir -p frontend-react/dist/data
+          rm -rf frontend-react/dist/data
+          mkdir -p frontend-react/dist/data/chart frontend-react/dist/data/history
           cp output/state.json frontend-react/dist/data/
-          cp output/chart/*.json frontend-react/dist/data/
-          mkdir -p frontend-react/dist/data/history
+          cp output/chart/*.json frontend-react/dist/data/chart/
           cp history/signals.json frontend-react/dist/data/history/signals.json
 
       - name: Zweryfikuj obecność state.json w dist/data
@@ -83,17 +93,6 @@ jobs:
               exit 1
             fi
           done
-
-      - name: Build React app
-        working-directory: frontend-react
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-          VITE_OWNER_EMAIL: ${{ secrets.VITE_OWNER_EMAIL }}
-          VITE_SSO_BACKEND_URL: ${{ secrets.VITE_SSO_BACKEND_URL }}
-        run: npm run build
 
       - name: Upload artifact do GitHub Pages
         uses: actions/upload-pages-artifact@v3

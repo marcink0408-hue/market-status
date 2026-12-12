@@ -42,9 +42,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          RUN_ID=$(gh run list --workflow="Daily Analysis" --branch=main --status=completed --json databaseId,conclusion --jq '.[] | select(.conclusion=="success") | .databaseId' | head -1)
+          RUN_ID=$(gh run list --workflow="Daily Analysis v3" --branch=v3 --status=completed --json databaseId,conclusion --jq '.[] | select(.conclusion=="success") | .databaseId' | head -1)
           if [ -z "$RUN_ID" ]; then
-            echo "BŁĄD: brak zakończonego sukcesem uruchomienia daily.yml na main"
+            echo "BŁĄD: brak zakończonego sukcesem uruchomienia workflow Daily Analysis v3 (daily.yml) na gałęzi v3. Nie można pobrać artefaktu market-data do wdrożenia."
             exit 1
           fi
           echo "run_id=$RUN_ID" >> $GITHUB_OUTPUT

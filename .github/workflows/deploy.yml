@@ -1,6 +1,9 @@
 name: Deploy React Frontend to GitHub Pages
 
 on:
+  push:
+    branches:
+      - v3
   workflow_dispatch:
 
 permissions:
@@ -16,12 +19,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    if: >
-      github.event_name != 'workflow_run' ||
-      github.event.workflow_run.conclusion == 'success'
     steps:
-      - name: Checkout
+      - name: Checkout v3
         uses: actions/checkout@v5.1.0
+        with:
+          ref: v3
 
       - name: Set up Node
         uses: actions/setup-node@v5
@@ -33,47 +35,6 @@ jobs:
       - name: Install dependencies
         working-directory: frontend-react
         run: npm ci
-
-      - name: Znajdź najnowsze udane uruchomienie daily.yml (push / dispatch)
-        if: github.event_name != 'workflow_run'
-        id: find_run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          RUN_ID=$(gh run list --workflow="Daily Analysis" --branch=v3 --status=completed --json databaseId,conclusion --jq '.[] | select(.conclusion=="success") | .databaseId' | head -1)
-          if [ -z "$RUN_ID" ]; then
-            echo "BŁĄD: brak zakończonego sukcesem uruchomienia daily.yml na main"
-            exit 1
-          fi
-          echo "run_id=$RUN_ID" >> $GITHUB_OUTPUT
-
-      - name: Pobierz artefakt market-data (output/ z daily)
-        uses: actions/download-artifact@v4
-        with:
-          name: market-data
-          path: output/
-          run-id: ${{ steps.find_run.outputs.run_id || github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-
-      - name: Przygotuj frontend-react/dist/data
-        run: |
-          rm -rf frontend-react/dist
-          mkdir -p frontend-react/dist/data
-          cp output/state.json frontend-react/dist/data/ 2>/dev/null || true
-          cp output/chart/*.json frontend-react/dist/data/ 2>/dev/null || true
-          mkdir -p frontend-react/dist/data/history
-          cp history/signals.json frontend-react/dist/data/history/signals.json 2>/dev/null || true
-
-      - name: Zweryfikuj JSON w dist/data
-        run: |
-          for f in frontend-react/dist/data/state.json frontend-react/dist/data/chart/*.json; do
-            [ -f "$f" ] || continue
-            if ! python3 -c "import json; json.load(open('$f'))" 2>/dev/null; then
-              echo "BŁĄD: nieprawidłowy JSON w $f"
-              exit 1
-            fi
-          done
 
       - name: Build React app
         working-directory: frontend-react

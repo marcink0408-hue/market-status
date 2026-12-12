@@ -39,15 +39,16 @@
       "valid_bars": 3,
       "time_exit_bars": 20,
       "rr": 2.5,
-      "status": "OPEN",
-      "result_r": null,
-      "exit_reason": null,
-      "exit_date": null,
+      "status": "TIME_EXIT",
+      "result_r": 0.2156,
+      "exit_reason": "TIME_EXIT",
+      "exit_date": "2026-12-11 00:00:00",
       "created_at": "2026-12-07T00:37:03.829515+00:00",
-      "updated_at": "2026-12-12T12:07:20.164146+00:00",
+      "updated_at": "2026-12-12T13:41:45.288693+00:00",
       "entry_price": 1.078504,
       "entry_idx": 2598,
-      "entry_date": "2026-12-10 00:00:00"
+      "entry_date": "2026-12-10 00:00:00",
+      "exit_price": 1.076195
     },
     "gold+2026-12-06T00:00:00": {
       "symbol": "gold",
@@ -84,15 +85,16 @@
       "valid_bars": 3,
       "time_exit_bars": 20,
       "rr": 2.5,
-      "status": "OPEN",
-      "result_r": null,
-      "exit_reason": null,
-      "exit_date": null,
+      "status": "TIME_EXIT",
+      "result_r": 0.4188,
+      "exit_reason": "TIME_EXIT",
+      "exit_date": "2026-12-11 00:00:00",
       "created_at": "2026-12-07T20:32:24.328124+00:00",
-      "updated_at": "2026-12-12T12:07:20.164146+00:00",
+      "updated_at": "2026-12-12T13:41:45.288693+00:00",
       "entry_price": 7187.853087,
       "entry_idx": 2511,
-      "entry_date": "2026-12-09 00:00:00"
+      "entry_date": "2026-12-09 00:00:00",
+      "exit_price": 7066.169922
     },
     "uk100+2026-12-07T00:00:00": {
       "symbol": "uk100",
@@ -176,30 +178,38 @@
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-12T12:07:20.164146+00:00",
-      "updated_at": "2026-12-12T12:07:20.164146+00:00"
+      "updated_at": "2026-12-12T13:41:45.288693+00:00"
     }
   },
   "stats": {
     "total": 8,
     "pending": 2,
-    "open": 2,
+    "open": 0,
     "tp": 0,
     "sl": 0,
-    "time_exit": 1,
+    "time_exit": 3,
     "expired": 3,
     "tp_pct": 0.0,
-    "avg_r": 0.12,
-    "median_r": 0.1203,
+    "avg_r": 0.252,
+    "median_r": 0.2156,
     "by_strategy": {
       "us500+legacy_setups": {
         "symbol": "us500",
         "strategy": "legacy_setups",
+        "n": 2,
+        "avgR": 0.2696,
+        "SE": 0.1492,
+        "t": null
+      },
+      "eurusd+legacy_setups": {
+        "symbol": "eurusd",
+        "strategy": "legacy_setups",
         "n": 1,
-        "avgR": 0.1203,
+        "avgR": 0.2156,
         "SE": 0.0,
         "t": null
       }
     },
-    "updated_at": "2026-12-12T12:07:20.164146+00:00"
+    "updated_at": "2026-12-12T13:41:45.288693+00:00"
   }
 }

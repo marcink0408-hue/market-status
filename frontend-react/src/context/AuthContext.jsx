@@ -56,7 +56,11 @@ export function AuthProvider({ children }) {
       setUser(u);
       if (u) {
         // Tylko właściciel konta może korzystać z aplikacji.
-        if (u.email !== OWNER_EMAIL) {
+        // emailVerified to właściwość obiektu Firebase User (Web SDK, camelCase).
+        // email_verified (snake_case) to nazwa claimu w Firebase ID tokenie (używana w backendzie).
+        const normalizedEmail = String(u.email || '').trim().toLowerCase();
+        const normalizedOwner = String(OWNER_EMAIL || '').trim().toLowerCase();
+        if (normalizedEmail !== normalizedOwner) {
           console.warn('[Auth] Odmowa dostępu: e-mail nie jest właścicielem ekosystemu.');
           await signOut(auth);
           setIdToken(null);
@@ -64,7 +68,7 @@ export function AuthProvider({ children }) {
           setLoading(false);
           return;
         }
-        if (u.email_verified !== true) {
+        if (u.emailVerified !== true) {
           console.warn('[Auth] Odmowa dostępu: e-mail nie jest zweryfikowany.');
           await signOut(auth);
           setIdToken(null);

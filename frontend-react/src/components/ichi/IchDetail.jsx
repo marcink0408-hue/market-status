@@ -28,7 +28,7 @@ export default function IchDetail({ instrument }) {
           <span className="ichi-detail-tag tag-invalidated">UNIEWAŻNIONE</span>
         )}
         {waitPullback && !invalidated && (
-          <span className="ichi-detail-tag tag-wait">CZEKAJ NA KOREKTĚ</span>
+          <span className="ichi-detail-tag tag-wait">CZEKAJ NA KOREKTĘ</span>
         )}
         {stage === 4 && !invalidated && (
           <span className="ichi-detail-tag tag-entry">WEJŚCIE</span>

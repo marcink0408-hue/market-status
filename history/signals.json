@@ -173,18 +173,42 @@
       "valid_bars": 3,
       "time_exit_bars": 20,
       "rr": 2.5,
-      "status": "PENDING",
+      "status": "OPEN",
       "result_r": null,
       "exit_reason": null,
       "exit_date": null,
       "created_at": "2026-12-12T12:07:20.164146+00:00",
-      "updated_at": "2026-12-12T17:28:45.334213+00:00"
+      "updated_at": "2026-12-14T23:05:36.808207+00:00",
+      "entry_price": 161.80315,
+      "entry_idx": 2598,
+      "entry_date": "2026-12-14 00:00:00"
+    },
+    "uk100+2026-12-14T00:00:00": {
+      "symbol": "uk100",
+      "signal_bar_date": "2026-12-14T00:00:00",
+      "type": "INSIDE_BAR",
+      "direction": "LONG",
+      "order_type": "BUY_STOP",
+      "entry": 10888.722432,
+      "stop": 10642.955526,
+      "target": 11503.139696,
+      "strategy": "legacy_setups",
+      "evidence_status": "OBSERWACJA",
+      "valid_bars": 3,
+      "time_exit_bars": 20,
+      "rr": 2.5,
+      "status": "PENDING",
+      "result_r": null,
+      "exit_reason": null,
+      "exit_date": null,
+      "created_at": "2026-12-14T23:05:36.808207+00:00",
+      "updated_at": "2026-12-14T23:05:36.808207+00:00"
     }
   },
   "stats": {
-    "total": 8,
+    "total": 9,
     "pending": 2,
-    "open": 0,
+    "open": 1,
     "tp": 0,
     "sl": 0,
     "time_exit": 3,
@@ -210,6 +234,6 @@
         "t": null
       }
     },
-    "updated_at": "2026-12-12T17:28:45.334213+00:00"
+    "updated_at": "2026-12-14T23:05:36.808207+00:00"
   }
 }

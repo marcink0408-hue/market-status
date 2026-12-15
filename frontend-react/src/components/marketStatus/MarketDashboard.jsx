@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { usePublication } from '../../hooks/usePublication.js';
 import { DATA_SOURCE } from '../../types/contract.js';
 import { freshnessPl, runStatusPl } from '../../utils/marketStatusPl.js';
-import { formatIsoShort } from '../../utils/format.js';
+import { formatPrice, formatIsoShort } from '../../utils/format.js';
 import { formatSymbolName } from '../../config.js';
 
 export default function MarketDashboard({ onSelect }) {

@@ -1,0 +1,129 @@
+name: Deploy Clean Market Status to GitHub Pages
+
+on:
+  push:
+    branches:
+      - market-status-clean
+    paths:
+      - '.github/scripts/**'
+      - '.github/workflows/deploy-clean.yml'
+      - 'src/market_status/**'
+      - 'frontend-react/**'
+      - 'requirements.txt'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+  schedule:
+    # 05:30 UTC, poniedziałek–piątek (po zamknięciu D1 poprzedniego dnia)
+    - cron: '30 5 * * 1-5'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: deploy-clean
+  cancel-in-progress: false
+
+jobs:
+  analyze-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout market-status-clean
+        uses: actions/checkout@v5.1.0
+        with:
+          ref: market-status-clean
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.3.0
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Wersja Pythona
+        run: python --version
+
+      - name: Uruchom pipeline analityczny (Market Engine → SafePublisher → state.json)
+        run: python .github/scripts/run_rebuild_pipeline.py
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend-react/package.json
+
+      - name: Wersja Node
+        run: node --version && npm --version
+
+      - name: Zainstaluj zależności frontend
+        working-directory: frontend-react
+        run: npm ci
+
+      - name: Build React app (produkcja, base=/market-status/)
+        working-directory: frontend-react
+        run: npm run build
+
+      - name: Przygotuj dane do buildu (state.json, wykresy, research_summary)
+        run: |
+          mkdir -p frontend-react/dist/data
+
+          # Kontrakt publikacji (state.json) — wymagany
+          if [ ! -f output/state.json ]; then
+            echo "BŁĄD: output/state.json nie istnieje po pipeline'cie" >&2
+            exit 1
+          fi
+          cp output/state.json frontend-react/dist/data/state.json
+
+          # Wykresy OHLC (opcjonalne — kopiuj tylko jeśli istnieją)
+          if compgen -G "output/chart/*.json" > /dev/null 2>&1; then
+            mkdir -p frontend-react/dist/data/chart
+            cp output/chart/*.json frontend-react/dist/data/chart/
+            echo "Skopiowano wykresy: $(ls output/chart/*.json | wc -l) plików"
+          else
+            echo "UWAGA: brak plików wykresów w output/chart/ — frontend pokaże komunikat o braku danych wykresowych"
+          fi
+
+          # Podsumowanie RESEARCH (opcjonalne)
+          if [ -f output/research_summary.json ]; then
+            cp output/research_summary.json frontend-react/dist/data/research_summary.json
+            echo "Skopiowano research_summary.json"
+          else
+            echo "UWAGA: brak output/research_summary.json — sekcja Research pokaże brak raportu"
+          fi
+
+      - name: Zweryfikuj artefakt przed publikacją
+        run: |
+          if [ ! -f frontend-react/dist/index.html ]; then
+            echo "BŁĄD: brak index.html w buildzie" >&2
+            exit 1
+          fi
+          if [ ! -f frontend-react/dist/data/state.json ]; then
+            echo "BŁĄD: brak state.json w dist/data/" >&2
+            exit 1
+          fi
+          python3 -c "import json; json.load(open('frontend-react/dist/data/state.json'))" || { echo "BŁĄD: state.json nie jest poprawnym JSON" >&2; exit 1; }
+          echo "Pliki w dist/data/:"
+          find frontend-react/dist/data -type f | sort
+
+      - name: Upload artifact do GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend-react/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: analyze-and-build
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

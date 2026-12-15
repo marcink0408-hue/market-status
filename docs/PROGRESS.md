@@ -118,3 +118,6 @@
   - Utworzono `docs/DEPLOY_REBUILD.md` — dokumentacja wdrożenia nowej aplikacji (przepływ, kontrakt danych, rozdzielenie systemów, uprawnienia, diagnostyka, kroki w ustawieniach GitHub).
   - Zweryfikowano lokalnie: python pipeline (state.json wygenerowany, publikacja OK), npm run build (ścieżki `/market-status/` poprawne), YAML workflow (składnia poprawna).
   - Cztery chronione pliki lokalne (OkazjaBanner.jsx, OkazjaBanners.jsx, OrderModal.jsx, OrderTicket.jsx) nienaruszone, nie追żone do Git.
+
+
+- 2026-12-15: Nowa gałąź `market-status-clean` — czysta wersja Market Status z pojedynczą strategią ICHI + EMA65 + SUPERTREND. Usunięto 3 pozostałe strategie (trend_pullback_ema, breakout_donchian, pattern_inside_bar) oraz ich testy (`tests/test_strategies.py`); `tests/test_signals.py` zaktualizowane na `ichi_supertrend`. Usunięto ekran startowy z routingu frontendu (`App.jsx` od razu panel); `WelcomeScreen.jsx` zachowany jako izolowany, nieimportowany komponent. Zaktualizowano `InstrumentDetail.jsx` (etykiety tylko ICHI). Dodano `.github/workflows/deploy-clean.yml` (pipeline na gałęzi market-status-clean, osobna grupa concurrency, nie nadpisuje publikacji main/v3/rebuild). Dokumentacja: nowy `docs/CLEAN_VERSION.md`.

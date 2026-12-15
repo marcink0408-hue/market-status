@@ -31,7 +31,7 @@ def _naive_utc(ts):
 
 def _result(direction=Direction.LONG, conformity=100.0, is_ready=True):
     return StrategyResult(
-        strategy_id="trend_pullback_ema", strategy_name="Trend Pullback EMA",
+        strategy_id="ichi_supertrend", strategy_name="ICHI SuperTrend",
         version="1.0.0", symbol="us500", direction=direction,
         conformity_pct=conformity, evidence_status="OBSERWACJA",
         is_ready=is_ready,
@@ -52,9 +52,9 @@ def _smgr(tmp_path, moment=None):
 
 def test_create_candidate_and_idempotency(tmp_path):
     sm = _smgr(tmp_path)
-    r1 = sm.process_strategy_result("us500", "trend_pullback_ema", "1.0.0",
+    r1 = sm.process_strategy_result("us500", "ichi_supertrend", "1.0.0",
                                     "CONTINUATION", _result())
-    r2 = sm.process_strategy_result("us500", "trend_pullback_ema", "1.0.0",
+    r2 = sm.process_strategy_result("us500", "ichi_supertrend", "1.0.0",
                                     "CONTINUATION", _result())
     assert r1.created is True
     assert r2.created is False  # duplikat nie tworzy nowego sygnału
@@ -66,11 +66,11 @@ def test_create_candidate_and_idempotency(tmp_path):
 
 def test_no_signal_does_not_create_active(tmp_path):
     sm = _smgr(tmp_path)
-    res = sm.process_strategy_result("usdjpy", "trend_pullback_ema", "1.0.0",
+    res = sm.process_strategy_result("usdjpy", "ichi_supertrend", "1.0.0",
                                      "CONTINUATION",
                                      StrategyResult(
-                                         strategy_id="trend_pullback_ema",
-                                         strategy_name="TPE", version="1.0.0",
+                                         strategy_id="ichi_supertrend",
+                                         strategy_name="ICHI", version="1.0.0",
                                          symbol="usdjpy", direction=Direction.NONE,
                                          conformity_pct=0.0, evidence_status="OBSERWACJA",
                                          is_ready=False,
@@ -104,7 +104,7 @@ def test_all_lifecycle_statuses_valid():
 def test_expiry_five_days_not_reset_on_update(tmp_path):
     moment = _naive_utc(datetime(2026, 12, 1, 10, 0, 0))
     sm = _smgr(tmp_path, moment)
-    res = sm.process_strategy_result("us500", "trend_pullback_ema", "1.0.0",
+    res = sm.process_strategy_result("us500", "ichi_supertrend", "1.0.0",
                                      "CONTINUATION", _result())
     act = sm.activate_signal(res.signal_id)
     assert act.activated is True
@@ -115,7 +115,7 @@ def test_expiry_five_days_not_reset_on_update(tmp_path):
     # aktualizacja sygnału (nowa analiza) NIE resetuje valid_until
     later = moment + timedelta(days=2)
     sm._clock = FixedClock(later)
-    sm.process_strategy_result("us500", "trend_pullback_ema", "1.0.0",
+    sm.process_strategy_result("us500", "ichi_supertrend", "1.0.0",
                                "CONTINUATION", _result())
     sig = sm.get_signal(res.signal_id)
     assert sig.valid_until == moment + timedelta(days=5)  # nie zmienione
@@ -131,7 +131,7 @@ def test_expiry_five_days_not_reset_on_update(tmp_path):
 def test_not_expired_before_day_five(tmp_path):
     moment = _naive_utc(datetime(2026, 12, 1, 10, 0, 0))
     sm = _smgr(tmp_path, moment)
-    res = sm.process_strategy_result("us500", "trend_pullback_ema", "1.0.0",
+    res = sm.process_strategy_result("us500", "ichi_supertrend", "1.0.0",
                                      "CONTINUATION", _result())
     sm.activate_signal(res.signal_id)
     day4 = moment + timedelta(days=4)
@@ -177,7 +177,7 @@ def test_detection_entry_sl_tp_and_ambiguous():
 def test_monitor_candle_transitions(tmp_path):
     moment = _naive_utc(datetime(2026, 12, 1, 10, 0, 0))
     sm = _smgr(tmp_path, moment)
-    res = sm.process_strategy_result("us500", "trend_pullback_ema", "1.0.0",
+    res = sm.process_strategy_result("us500", "ichi_supertrend", "1.0.0",
                                      "CONTINUATION", _result())
     sm.activate_signal(res.signal_id)
     # najpierw Entry (ACTIVE -> ENTRY_REACHED), potem SL (-> STOP_LOSS_REACHED -> CLOSED)
@@ -212,4 +212,5 @@ def test_corrupted_signals_file_graceful(tmp_path):
         direction=Direction.LONG,
     ))
     assert len(repo.list_signals()) == 1
+
 

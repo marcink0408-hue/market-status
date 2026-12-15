@@ -1,11 +1,9 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useMarketData, isDemo } from './hooks/useMarketData.js';
 import { usePublication } from './hooks/usePublication.js';
-import { welcomeSummary } from './utils/welcome.js';
 import { MAX_DATA_AGE_DAYS } from './config.js';
 import { computeOpportunities } from './utils/opportunities.js';
 import Header from './components/layout/Header.jsx';
-import WelcomeScreen from './components/layout/WelcomeScreen.jsx';
 import OkazjaBanners from './components/okazja/OkazjaBanners.jsx';
 import MarketDashboard from './components/marketStatus/MarketDashboard.jsx';
 import InstrumentDetail from './components/marketStatus/InstrumentDetail.jsx';
@@ -40,12 +38,9 @@ export default function App() {
   const readyInstruments = instruments.filter((i) => i.status === 'READY');
   const opportunities = computeOpportunities(instruments);
 
-  const [welcome, setWelcome] = useState(true);
   const [view, setView] = useState('dashboard');
   const [activeSymbol, setActiveSymbol] = useState(null);
   const [viewHistory, setViewHistory] = useState([]);
-
-  const welcomeLine = welcomeSummary(instruments, lastBarDate);
 
   const goToView = (nextView, symbol = null) => {
     setViewHistory((prev) => [...prev, view]);
@@ -78,11 +73,6 @@ export default function App() {
     return [...ready].sort((a, b) => rank(a) - rank(b))[0]?.symbol || null;
   }, [instruments]);
 
-  useEffect(() => {
-    const pending = readyInstruments.find((i) => i.signal);
-    if (pending && welcome) setWelcome(false);
-  }, [readyInstruments, welcome]);
-
   if (isLoading) {
     return (
       <div className="app-shell min-h-screen text-text flex items-center justify-center p-6">
@@ -109,10 +99,6 @@ export default function App() {
         </div>
       </div>
     );
-  }
-
-  if (welcome && !readyInstruments.some((i) => i.signal)) {
-    return <WelcomeScreen onEnter={() => setWelcome(false)} summary={welcomeLine} />;
   }
 
   const isInstrumentView = view === 'instrument' && activeSymbol;

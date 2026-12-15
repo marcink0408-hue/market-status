@@ -6,9 +6,6 @@ import { formatPrice, formatIsoShort } from '../../utils/format.js';
 import { instrumentStatusPl } from '../../utils/marketStatusPl.js';
 
 const STRATEGY_LABELS = {
-  trend_pullback_ema: 'Trend Pullback EMA',
-  breakout_donchian: 'Breakout Donchian',
-  pattern_inside_bar: 'Pattern Inside Bar',
   ichi_supertrend: 'ICHI SuperTrend',
 };
 

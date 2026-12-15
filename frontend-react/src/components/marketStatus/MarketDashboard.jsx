@@ -109,7 +109,6 @@ export default function MarketDashboard({ onSelect }) {
         {instruments.map((inst) => {
           const warning = instrumentWarnings.get(inst.symbol);
           const signal = inst.signal || {};
-          const mtf = inst.multi_timeframe || {};
           const strategies = inst.strategies || [];
           const bestSignal = strategies.find((s) => s.is_ready) || strategies.find((s) => s.conformity_pct >= 60) || null;
           const directionLabel = signal.direction || inst.regime || 'NONE';

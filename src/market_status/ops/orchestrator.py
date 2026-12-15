@@ -845,9 +845,55 @@ class RunOrchestrator:
                 tf: v.get("level", "") for tf, v in fresh.items()
             }
 
+        # Liczba instrumentów z danymi niewiarygodnymi (engine_status OK,
+        # ale data_reliable == false) — rozdzielona od data_error_instruments
+        # (które liczy tylko DATA_ERROR z silnika).
+        unreliable_instruments = sum(
+            1 for inst in instruments if not inst.data_reliable
+        )
+
         last_bar_date: Optional[str] = (
             newest_bar_time.date().isoformat() if newest_bar_time else None
         )
+
+        # Próbuj wczytać research_summary.json jeśli istnieje (generowane
+        # osobno przez pipeline CLEAN — nie jest częścią EngineRunReport).
+        research_pub: List[dict] = []
+        try:
+            research_path = os.path.join(
+                self.config.output_dir, "research_summary.json"
+            )
+            if os.path.exists(research_path):
+                with open(research_path, "r", encoding="utf-8") as f:
+                    research_raw = json.load(f)
+                if isinstance(research_raw, dict):
+                    research_pub = [
+                        {
+                            "schema_version": research_raw.get("schema_version"),
+                            "generated_at": research_raw.get("generated_at"),
+                            "engine_version": research_raw.get("engine_version"),
+                            "run_id": research_raw.get("run_id"),
+                            "report_id": research_raw.get("report_id"),
+                            "status": research_raw.get("status"),
+                            "evidence_quality": research_raw.get("evidence_quality"),
+                            "strategy_ids": research_raw.get("strategy_ids", []),
+                            "sample_size": research_raw.get("sample_size", {}),
+                            "period": research_raw.get("period", {}),
+                            "walk_forward": research_raw.get("walk_forward", False),
+                            "metrics": research_raw.get("metrics", {}),
+                            "data_limitations": research_raw.get(
+                                "data_limitations", []
+                            ),
+                            "methodological_warnings": research_raw.get(
+                                "methodological_warnings", []
+                            ),
+                            "strategies": research_raw.get("strategies", []),
+                        }
+                    ]
+        except Exception:
+            # Brak pliku research_summary.json lub błąd odczytu — research
+            # pozostaje pusty, frontend pokaże czytelny komunikat.
+            research_pub = []
 
         return PublicationContract(
             run_id=run_id,
@@ -870,6 +916,7 @@ class RunOrchestrator:
                 "total_instruments": report.total_instruments,
                 "successful_instruments": report.successful_instruments,
                 "data_error_instruments": report.data_error_instruments,
+                "unreliable_instruments": unreliable_instruments,
                 "signals_ready": report.signals_ready,
                 "signal_summary": signal_diag or {},
                 "config": self.config.configuration_report(),
@@ -877,7 +924,7 @@ class RunOrchestrator:
             warnings=list(warnings),
             data_freshness=data_freshness_contract,
             last_bar_date=last_bar_date,
-            research=[],
+            research=research_pub,
         )
 
     @staticmethod

@@ -4,6 +4,19 @@ import {
   freshnessPl, runStatusPl, formatRunId,
 } from '../../utils/marketStatusPl.js';
 
+/* Renderuje wartość diagnostyczną — obiekty jako czytelny tekst, primitives jak dotąd. */
+function renderDiagnosticValue(v) {
+  if (v === null || v === undefined) return '—';
+  if (typeof v === 'object') {
+    try {
+      return JSON.stringify(v, null, 2);
+    } catch {
+      return String(v);
+    }
+  }
+  return String(v);
+}
+
 export default function MonitoringPanel({ contract, onBack }) {
   const dataStatus = (contract && contract.data_status) || '—';
   const runStatus = (contract && contract.run_status) || '—';
@@ -16,6 +29,13 @@ export default function MonitoringPanel({ contract, onBack }) {
 
   const runLab = runStatusPl(runStatus);
   const dataLab = freshnessPl(dataStatus);
+
+  // Licznik instrumentów z danymi niewiarygodnymi (osobno od data_error_instruments)
+  const unreliableCount = diagnostics.unreliable_instruments != null
+    ? diagnostics.unreliable_instruments
+    : (contract && contract.instruments
+        ? contract.instruments.filter((i) => i.data_reliable === false).length
+        : 0);
 
   return (
     <section className="ms-monitoring">
@@ -65,12 +85,22 @@ export default function MonitoringPanel({ contract, onBack }) {
           {Object.entries(diagnostics).map(([k, v]) => (
             <div key={k} className="diag-item">
               <span className="diag-key">{k}</span>
-              <span className="diag-val">{String(v)}</span>
+              <span className="diag-val">{renderDiagnosticValue(v)}</span>
             </div>
           ))}
           {Object.keys(diagnostics).length === 0 && <span className="muted">Brak dodatkowej diagnostyki.</span>}
         </div>
       </div>
+
+      {unreliableCount > 0 && (
+        <div className="mon-warnings mon-warnings-unreliable">
+          <h3>⚠ Dane niewiarygodne</h3>
+          <p>
+            {unreliableCount} instrument(ów) ma dane oznaczone jako niewiarygodne (UNRELIABLE).
+            Sygnały dla tych instrumentów nie są publikowane jako READY.
+          </p>
+        </div>
+      )}
 
       <div className="mon-fresh-table">
         <h3>Świeżość danych per instrument i interwał</h3>

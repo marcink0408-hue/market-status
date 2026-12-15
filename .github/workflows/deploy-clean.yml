@@ -129,42 +129,46 @@ jobs:
           python3 -c "import json; json.load(open('frontend-react/dist/data/state.json'))" || { echo "BŁĄD: state.json nie jest poprawnym JSON" >&2; exit 1; }
 
           # Sprawdź czy wykresy mają ten sam run_id co state.json
-          python3 -c "
-            import json, glob, os, sys
-            with open('frontend-react/dist/data/state.json') as f:
-                state = json.load(f)
-            run_id = state.get('run_id')
-            generated_at = state.get('generated_at')
-            print(f'state.json run_id={run_id} generated_at={generated_at}')
+          python3 <<'PY'
+          import json
+          import glob
+          import os
+          import sys
 
-            chart_files = sorted(glob.glob('frontend-react/dist/data/chart/*.json'))
-            if not chart_files:
-                print('UWAGA: brak plików wykresów w dist/data/chart/')
-                sys.exit(0)
+          with open('frontend-react/dist/data/state.json') as f:
+              state = json.load(f)
+          run_id = state.get('run_id')
+          generated_at = state.get('generated_at')
+          print(f'state.json run_id={run_id} generated_at={generated_at}')
 
-            errors = []
-            for cf in chart_files:
-                with open(cf) as f:
-                    ch = json.load(f)
-                ch_run_id = ch.get('run_id')
-                ch_gen_at = ch.get('generated_at')
-                n_candles = len(ch.get('candles', []))
-                print(f'{os.path.basename(cf)}: run_id={ch_run_id} generated_at={ch_gen_at} candles={n_candles}')
-                if ch_run_id != run_id:
-                    errors.append(f'{os.path.basename(cf)}: run_id mismatch ({ch_run_id} != {run_id})')
-                if ch_gen_at != generated_at:
-                    errors.append(f'{os.path.basename(cf)}: generated_at mismatch ({ch_gen_at} != {generated_at})')
-                if n_candles == 0:
-                    errors.append(f'{os.path.basename(cf)}: brak świec OHLC')
+          chart_files = sorted(glob.glob('frontend-react/dist/data/chart/*.json'))
+          if not chart_files:
+              print('UWAGA: brak plików wykresów w dist/data/chart/')
+              sys.exit(0)
 
-            if errors:
-                print('BŁĄD: niespójne dane między state.json a wykresami:')
-                for e in errors:
-                    print(f'  - {e}')
-                sys.exit(1)
+          errors = []
+          for cf in chart_files:
+              with open(cf) as f:
+                  ch = json.load(f)
+              ch_run_id = ch.get('run_id')
+              ch_gen_at = ch.get('generated_at')
+              n_candles = len(ch.get('candles', []))
+              print(f'{os.path.basename(cf)}: run_id={ch_run_id} generated_at={ch_gen_at} candles={n_candles}')
+              if ch_run_id != run_id:
+                  errors.append(f'{os.path.basename(cf)}: run_id mismatch ({ch_run_id} != {run_id})')
+              if ch_gen_at != generated_at:
+                  errors.append(f'{os.path.basename(cf)}: generated_at mismatch ({ch_gen_at} != {generated_at})')
+              if n_candles == 0:
+                  errors.append(f'{os.path.basename(cf)}: brak świec OHLC')
 
-            print('Wszystkie wykresy mają spójny run_id i generated_at ze state.json.')
-          "
+          if errors:
+              print('BŁĄD: niespójne dane między state.json a wykresami:')
+              for e in errors:
+                  print(f'  - {e}')
+              sys.exit(1)
+
+          print('Wszystkie wykresy mają spójny run_id i generated_at ze state.json.')
+          PY
           echo "Pliki w dist/data/:"
           find frontend-react/dist/data -type f | sort
 

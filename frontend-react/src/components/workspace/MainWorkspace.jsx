@@ -60,6 +60,7 @@ export default function MainWorkspace({
         symbol={instrument.symbol}
         loading={isLoading && !chartData}
         error={err}
+        dataReliable={instrument ? instrument.data_reliable : true}
       />
     </section>
   );

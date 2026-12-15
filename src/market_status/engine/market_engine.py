@@ -356,16 +356,13 @@ class MarketEngine:
             if analysis.error:
                 errors.append(f"{symbol}: {analysis.error}")
 
-            # Liczebniki sygnałów z wyników strategii
-            for sr in analysis.strategy_results:
-                if sr.is_ready:
-                    signals_ready += 1
-                elif sr.conformity_pct >= 60.0:
-                    signals_watch += 1
-                else:
-                    signals_no_setup += 1
-
         finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        # Liczebniki sygnałów z repozytorium (źródło prawdy dla diagnostics)
+        all_signals = self.signal_manager.list_signals()
+        signals_ready = sum(1 for s in all_signals if s.readiness == 'READY')
+        signals_watch = sum(1 for s in all_signals if s.readiness == 'WATCH')
+        signals_no_setup = sum(1 for s in all_signals if s.readiness == 'NO_SETUP')
 
         # Wygaśnięcie sygnałów niezależnie od nowej analizy (reguła 5 dni).
         # Działa nawet gdy nie pojawiły się nowe świece.

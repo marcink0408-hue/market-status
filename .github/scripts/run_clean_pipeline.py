@@ -64,11 +64,19 @@ def _generate_charts(output_dir: str = "output") -> list[str]:
         last = candles[-1]
         xtb_symbol = instrument.xtb_symbol.upper()
         decimals = instrument.decimals
+        last_update = last.timestamp.isoformat() + "Z"
         payload = {
+            "instrument_id": symbol,
+            "instrument_name": instrument.display_name,
             "xtb_symbol": xtb_symbol,
+            "interval": "D1",
             "decimals": decimals,
             "last_bar_date": last.timestamp.strftime("%Y-%m-%d"),
+            "last_update": last_update,
             "last_close": last.close,
+            "data_reliable": True,
+            "data_complete": True,
+            "error": None,
             "candles": [
                 {
                     "time": c.timestamp.strftime("%Y-%m-%d"),

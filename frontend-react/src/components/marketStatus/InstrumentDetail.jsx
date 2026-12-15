@@ -169,7 +169,7 @@ export default function InstrumentDetail({ activeSymbol, onBack }) {
                 <p className="muted">{chartErr}</p>
               </div>
             ) : (
-              <PriceChart chart={chart} signal={signal} loading={isLoadingChart} error={chartErr} symbol={inst.symbol} strategies={strategies} />
+              <PriceChart chart={chart} signal={signal} loading={isLoadingChart} error={chartErr} symbol={inst.symbol} dataReliable={inst.data_reliable} />
             )}
           </div>
         </div>

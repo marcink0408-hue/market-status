@@ -108,3 +108,13 @@
   - Ocena strategii S4 (C): naprawiono przyczynę n_D = 0 — `evaluate_strategy._load_df` używało cache pod tickrem Yahoo (^GSPC, tylko 10 lat) zamiast pełnej historii pod nazwą instrumentu (us500 od 1928); teraz wczytuje z cache instrument-nazwy z fallbackem na Yahoo. Dodano kontrolę: gdy w okresie są świece a transakcji 0 → wypisuje BŁĄD z liczbą świec i kończy kodem 1. Dodano testy `tests/test_s4_evaluation.py` (>=20 transakcji D/V/H na instrument; spójność live vs backtest na ostatnich 300 świecach). Uruchomiono `scripts/evaluate_strategy.py S4` raz; zaktualizowano `core/strategy_map.json` i `docs/STRATEGY_EVAL_S4.md` (wszystkie instrumenty OBSERWACJA, opis przyczyny i naprawy w raporcie).
   - Katalog (D): dopisano tabelę "Strategie w silniku" (instrument x strategie z `live` w strategy_map.json) do `docs/CATALOG.md`.
   - Weryfikacja i wdrożenie (E): lokalnie pytest (86 passed), npm test (43 passed), npm run build OK, telegram_message.py --dry-run OK. Wszystko skommitowane i wypchnięte na v3.
+
+- 2026-12-15: Wdrożenie nowej aplikacji Market Status na GitHub Pages z gałęzi `rebuild` (zadanie wdrożeniowe):
+  - Utworzono `.github/workflows/deploy-rebuild.yml` — nowy workflow publikujący aplikację z architektury `src/market_status/` na adres `https://marcink0408-hue.github.io/market-status/`.
+  - Workflow: checkout wyłącznie `rebuild`, Python 3.12 + requirements.txt, pipeline `YahooFinanceProvider` → `RunOrchestrator` → `SafePublisher` (skrypt `.github/scripts/run_rebuild_pipeline.py`), Node 20 + npm ci + npm run build (base `/market-status/`), kopia `output/state.json` (+ opcjonalne `output/chart/*.json`, `output/research_summary.json`) do `frontend-react/dist/data/`, `actions/upload-pages-artifact@v3` + `actions/deploy-pages@v4`.
+  - Uprawnienia: `contents: read`, `pages: write`, `id-token: write`. Grupa concurrency: `deploy-rebuild`. Brak `|| true`, brak masking błędów.
+  - Triggery: `push` na `rebuild` (ścieżki istotne), `workflow_dispatch`, `schedule` (05:30 UTC, pon–pt).
+  - Stary workflow `daily.yml` (v3) pozostaje nietknięty. Brak odwołań do `run_ops.py` starej architektury ani do `main`/`v3`.
+  - Utworzono `docs/DEPLOY_REBUILD.md` — dokumentacja wdrożenia nowej aplikacji (przepływ, kontrakt danych, rozdzielenie systemów, uprawnienia, diagnostyka, kroki w ustawieniach GitHub).
+  - Zweryfikowano lokalnie: python pipeline (state.json wygenerowany, publikacja OK), npm run build (ścieżki `/market-status/` poprawne), YAML workflow (składnia poprawna).
+  - Cztery chronione pliki lokalne (OkazjaBanner.jsx, OkazjaBanners.jsx, OrderModal.jsx, OrderTicket.jsx) nienaruszone, nie追żone do Git.

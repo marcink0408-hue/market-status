@@ -9,13 +9,23 @@ on:
       - '.github/workflows/deploy-clean.yml'
       - 'src/market_status/**'
       - 'frontend-react/**'
+      - 'core/**'
+      - 'scripts/**'
+      - 'run_daily.py'
+      - 'run_ops.py'
       - 'requirements.txt'
       - 'package.json'
       - 'package-lock.json'
+      - 'pyproject.toml'
+      - 'setup.py'
+      - 'setup.cfg'
+      - 'vite.config.*'
+      - 'tailwind.config.*'
+      - 'postcss.config.*'
+      - 'history/**'
+      - 'data/**'
+      - 'research/**'
   workflow_dispatch:
-  schedule:
-    # 05:30 UTC, poniedziałek–piątek (po zamknięciu D1 poprzedniego dnia)
-    - cron: '30 5 * * 1-5'
 
 permissions:
   contents: read

@@ -1,17 +1,15 @@
 import { useState } from 'react';
 import { usePublication } from '../../hooks/usePublication.js';
-import { DATA_SOURCE, RUN_STATUS } from '../../types/contract.js';
-import { freshnessPl, runStatusPl, runStatusPl as rsPl } from '../../utils/marketStatusPl.js';
+import { DATA_SOURCE } from '../../types/contract.js';
+import { freshnessPl, runStatusPl } from '../../utils/marketStatusPl.js';
 import { formatIsoShort } from '../../utils/format.js';
-import InstrumentRow from './InstrumentRow.jsx';
+import { formatSymbolName } from '../../config.js';
 
-export default function MarketDashboard() {
+export default function MarketDashboard({ onSelect }) {
   const {
     contract, error, fetchError, source, lastGood, isLoading, hasData,
     isLastGoodFallback, refresh,
   } = usePublication();
-
-  const [activeSymbol, setActiveSymbol] = useState(null);
 
   if (isLoading) {
     return (
@@ -21,7 +19,6 @@ export default function MarketDashboard() {
     );
   }
 
-  // Brak danych i brak last_good → błąd pobierania.
   if (!hasData && !contract) {
     return (
       <section className="ms-dashboard ms-error">
@@ -39,7 +36,6 @@ export default function MarketDashboard() {
     ? { run_status: contract.run_status, data_status: contract.data_status, run_id: contract.run_id, generated_at: contract.generated_at }
     : null;
 
-  // Ostrzeżenia per instrument (świeżość, błąd).
   const instrumentWarnings = new Map();
   for (const inst of instruments) {
     const w = [];
@@ -54,7 +50,6 @@ export default function MarketDashboard() {
 
   return (
     <section className="ms-dashboard">
-      {/* Nagłówek + status przebiegu + świeżość */}
       <div className="ms-header">
         <h1 className="ms-title">Panel sytuacji rynkowej</h1>
         <div className="ms-run-status">
@@ -73,7 +68,6 @@ export default function MarketDashboard() {
         </div>
       </div>
 
-      {/* Komunikat o fallbacku na ostatni poprawny stan */}
       {isLastGoodFallback && lastGood && (
         <div className="ms-alert ms-alert-lastgood">
           <strong>Uwaga: prezentowany jest ostatni poprawny stan, a nie najnowsza analiza.</strong>
@@ -81,7 +75,6 @@ export default function MarketDashboard() {
         </div>
       )}
 
-      {/* Ostrzeżenia globalne z kontraktu */}
       {contract && contract.warnings && contract.warnings.length > 0 && (
         <div className="ms-alert ms-alert-warning">
           {contract.warnings.map((w, i) => (
@@ -90,14 +83,12 @@ export default function MarketDashboard() {
         </div>
       )}
 
-      {/* Błąd kontraktu (np. nieznana wersja schematu) — ale dane z last_good są pokazywane */}
       {error && !fetchError && (
         <div className="ms-alert ms-alert-contract">
           ⚠ {error}
         </div>
       )}
 
-      {/* Błąd pobierania sieci (dane mogą być z last_good) */}
       {fetchError && (
         <div className="ms-alert ms-alert-fetch">
           ⚠ Nie udało się pobrać najnowszych danych: {fetchError}. {isLastGoodFallback ? 'Pokażono ostatni poprawny stan.' : ''}
@@ -105,7 +96,7 @@ export default function MarketDashboard() {
       )}
 
       <div className="ms-toolbar">
-        <button type="button" onClick={refresh} className="btn-refresh">
+        <button type="button" onClick={refresh} className="btn-grafik btn-grafik-glowny">
           ↻ Odśwież
         </button>
         <span className="source-tag" title={source}>
@@ -116,14 +107,53 @@ export default function MarketDashboard() {
       <div className="ms-grid-label">Instrumenty ({instruments.length})</div>
       <div className="ms-grid" role="grid" aria-label="Sytuacja rynkowa per instrument">
         {instruments.map((inst) => {
-          const instWithWarning = { ...inst, warning: instrumentWarnings.get(inst.symbol) };
-          const selected = String(activeSymbol).toLowerCase() === String(inst.symbol).toLowerCase();
+          const warning = instrumentWarnings.get(inst.symbol);
+          const signal = inst.signal || {};
+          const mtf = inst.multi_timeframe || {};
+          const strategies = inst.strategies || [];
+          const bestSignal = strategies.find((s) => s.is_ready) || strategies.find((s) => s.conformity_pct >= 60) || null;
+          const directionLabel = signal.direction || inst.regime || 'NONE';
+          const dirClass = directionLabel === 'LONG' ? 'long' : directionLabel === 'SHORT' ? 'short' : 'none';
+          const isOpportunity = inst.status === 'READY' && signal.entry != null;
+
           return (
-            <InstrumentRow
+            <button
               key={inst.symbol}
-              instrument={{ ...instWithWarning, selected }}
-              onSelect={(i) => setActiveSymbol(i.symbol)}
-            />
+              type="button"
+              className={`instrument-card-grafik ${isOpportunity ? 'selected' : ''}`}
+              onClick={() => onSelect?.(inst.symbol)}
+            >
+              <div className="card-symbol">{formatSymbolName(inst.symbol)}</div>
+              <div className="card-name">{inst.group || '—'}</div>
+              <div className="card-price">
+                {inst.price != null ? formatPrice(inst.symbol, inst.price) : '—'}
+              </div>
+              <div className={`card-direction ${dirClass}`}>
+                {directionLabel === 'LONG' ? 'LONG' : directionLabel === 'SHORT' ? 'SHORT' : '—'}
+              </div>
+              {isOpportunity && (
+                <div className="status-pill-grafik ready">OKAZJA</div>
+              )}
+              {!isOpportunity && signal.direction && (
+                <div className="status-pill-grafik watch">ANALIZA</div>
+              )}
+              {!signal.direction && (
+                <div className="status-pill-grafik none">BRAK SETUPU</div>
+              )}
+              {warning && (
+                <div className="status-pill-grafik error" title={warning}>{warning}</div>
+              )}
+              <div className="strategy-chip">
+                {bestSignal ? (
+                  <>
+                    <span style={{ fontSize: '0.6rem', color: '#888' }}>STRATEGIA:</span>
+                    <span>{bestSignal.strategy_id}</span>
+                  </>
+                ) : (
+                  <span>Brak setupu</span>
+                )}
+              </div>
+            </button>
           );
         })}
         {instruments.length === 0 && (

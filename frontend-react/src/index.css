@@ -3,20 +3,48 @@
 @tailwind utilities;
 
 :root {
-  --bg-dark: #0e0d0d;
-  --bg-surface: #181414;
-  --brand-red: #e32619;
-  --brand-red-hover: #ff3324;
-  --brand-dark-red: #4a0e0c;
-  --text-main: #ffffff;
-  --text-muted: #b8b2b2;
-  --glow-red: 0 0 40px rgba(227, 38, 25, 0.35);
+  /* GRAFIK Red Plasma theme — kolory z SPEC pkt 5 */
+  --c-tlo: #050203;
+  --c-tlo2: #0a0406;
+  --c-panele: #12060a;
+  --c-panele2: #1a0a0f;
+  --c-ciemna: #5c0a16;
+  --c-czerwien: #7a0a1c;
+  --c-czerwien-gl: #b3122a;
+  --c-czerwien-jask: #d8132f;
+  --c-neon: #ff1f3d;
+  --c-neon-cien: rgba(255, 31, 61, 0.45);
+  --c-srebro: #f4f6fb;
+  --c-srebro2: #e9ecf5;
+  --c-srebro3: #c9cde0;
+  --c-srebro4: #9ea4bd;
+  --c-srebro5: #6c7290;
+  --c-srebro6: #3a3f55;
+  --chrom: linear-gradient(180deg, #fff, #c9cfe6, #6b7190);
+  --fazka: 10px;
+  --fazka-mala: 4px;
+  --fazka-duza: 16px;
+  --cien-neon: 0 0 14px var(--c-neon-cien);
+  --cien-neon-mocny: 0 0 24px var(--c-neon-cien);
+  --t-przejscie: 0.25s;
+  --t-przycisk: 0.18s;
+
+  --bg-dark: var(--c-tlo);
+  --bg-surface: var(--c-panele);
+  --brand-red: var(--c-neon);
+  --brand-red-hover: var(--c-czerwien-jask);
+  --brand-dark-red: var(--c-czerwien);
+  --text-main: var(--c-srebro);
+  --text-muted: var(--c-srebro4);
+  --glow-red: var(--cien-neon-mocny);
   --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.75);
   --shadow-text: 0 4px 16px rgba(0, 0, 0, 0.8);
   --bg-gradient:
-    radial-gradient(circle at 15% 20%, rgba(160, 24, 18, 0.35) 0%, transparent 45%),
-    radial-gradient(circle at 85% 80%, rgba(130, 18, 14, 0.30) 0%, transparent 50%),
-    linear-gradient(135deg, #161111 0%, #0a0909 100%);
+    radial-gradient(circle at 0 0, rgba(255,31,61,0.15) 0%, transparent 35%),
+    radial-gradient(circle at 100% 0, rgba(255,31,61,0.10) 0%, transparent 30%),
+    radial-gradient(circle at 0 100%, rgba(255,31,61,0.12) 0%, transparent 30%),
+    radial-gradient(circle at 100% 100%, rgba(255,31,61,0.08) 0%, transparent 25%),
+    linear-gradient(135deg, var(--c-tlo) 0%, var(--c-tlo2) 100%);
 }
 
 @layer base {
@@ -141,9 +169,263 @@
   .levels-grid { gap: .5rem; }
   .welcome-side { display: none; }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+/* ==========================================================================
+   GRAFIK — Przyciski Red Plasma
+   ========================================================================== */
+.btn-grafik {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1.5rem;
+  font-family: "Orbitron", "Exo 2", system-ui, sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-size: 0.85rem;
+  color: var(--c-srebro);
+  background: linear-gradient(180deg, var(--c-panele2), var(--c-panele));
+  border: 1px solid var(--c-srebro4);
+  box-shadow: var(--cien-neon);
+  clip-path: polygon(
+    var(--fazka-mala) 0%, 100% 0%, 100% calc(100% - var(--fazka-mala)),
+    calc(100% - var(--fazka-mala)) 100%, var(--fazka-mala) 100%, 0% var(--fazka-mala)
+  );
+  cursor: pointer;
+  transition: transform var(--t-przycisk) ease, box-shadow var(--t-przycisk) ease, filter var(--t-przycisk) ease;
 }
+.btn-grafik:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--cien-neon-mocny);
+  filter: brightness(1.15);
+}
+.btn-grafik:active { transform: translateY(0); box-shadow: var(--cien-neon); }
+.btn-grafik:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--c-neon); }
+.btn-grafik-glowny {
+  background: linear-gradient(180deg, var(--c-czerwien-gl), var(--c-czerwien));
+  border-color: var(--c-czerwien);
+  color: var(--c-srebro);
+}
+.btn-grafik-glowny:hover {
+  box-shadow: var(--cien-neon-mocny);
+  filter: brightness(1.2);
+}
+.btn-grafik-ghost {
+  background: transparent;
+  border-color: var(--c-srebro6);
+  color: var(--c-srebro5);
+}
+.btn-grafik-ghost:hover {
+  color: var(--c-srebro);
+  border-color: var(--c-srebro3);
+}
+
+/* ==========================================================================
+   GRAFIK — Karta instrumentu (duży, klikalny element)
+   ========================================================================== */
+.instrument-card-grafik {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 180px;
+  border: 1px solid var(--c-czerwien);
+  border-radius: var(--fazka);
+  background: linear-gradient(135deg, var(--c-panele), var(--c-tlo2));
+  box-shadow: var(--cien-neon);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.instrument-card-grafik::before {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 0, rgba(255,31,61,0.10), transparent 55%);
+  content: "";
+  pointer-events: none;
+}
+.instrument-card-grafik:hover {
+  transform: translateY(-4px);
+  border-color: var(--c-neon);
+  box-shadow: var(--cien-neon-mocny), 0 0 24px rgba(255,31,61,0.22);
+}
+.instrument-card-grafik.selected {
+  border-color: var(--c-czerwien-jask);
+  box-shadow: var(--shadow-card), var(--glow-red);
+}
+.instrument-card-grafik .card-symbol {
+  font-family: "Orbitron", system-ui, sans-serif;
+  font-weight: 900;
+  font-size: 1.5rem;
+  letter-spacing: 0.08em;
+  color: var(--c-srebro);
+}
+.instrument-card-grafik .card-name {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--c-srebro4);
+}
+.instrument-card-grafik .card-price {
+  font-family: "Orbitron", system-ui, sans-serif;
+  font-weight: 900;
+  font-size: 1.25rem;
+  color: var(--c-srebro2);
+}
+.instrument-card-grafik .card-direction {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 2px 8px;
+  border: 1px solid;
+  border-radius: var(--fazka-mala);
+}
+.instrument-card-grafik .card-direction.long {
+  color: #45e18c;
+  border-color: #45e18c;
+}
+.instrument-card-grafik .card-direction.short {
+  color: var(--c-neon);
+  border-color: var(--c-neon);
+}
+.instrument-card-grafik .card-direction.none {
+  color: var(--c-srebro5);
+  border-color: var(--c-srebro6);
+}
+
+/* ==========================================================================
+   GRAFIK — Status pill
+   ========================================================================== */
+.status-pill-grafik {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.65rem;
+  font-family: "Orbitron", system-ui, sans-serif;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  background: var(--c-czerwien);
+  color: var(--c-srebro);
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--c-neon);
+  box-shadow: var(--cien-neon);
+  clip-path: polygon(
+    var(--fazka-mala) 0%, 100% 0%, 100% calc(100% - var(--fazka-mala)),
+    calc(100% - var(--fazka-mala)) 100%, var(--fazka-mala) 100%, 0% var(--fazka-mala)
+  );
+}
+.status-pill-grafik.ready { background: var(--c-panele); border-color: #45e18c; color: #45e18c; }
+.status-pill-grafik.watch { background: var(--c-panele); border-color: var(--c-srebro3); color: var(--c-srebro3); }
+.status-pill-grafik.none { background: var(--c-panele); border-color: var(--c-srebro6); color: var(--c-srebro5); }
+.status-pill-grafik.error { background: var(--c-ciemna); border-color: var(--c-neon); color: var(--c-neon); }
+
+/* ==========================================================================
+   GRAFIK — Oś postępu ICHI (etapy setupu)
+   ========================================================================== */
+.ichi-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.ichi-stage {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem;
+  background: var(--c-panele);
+  border: 1px solid var(--c-srebro6);
+  border-radius: var(--fazka-mala);
+  font-family: "Orbitron", system-ui, sans-serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  transition: all 0.2s ease;
+}
+.ichi-stage .stage-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--c-srebro6);
+  border-radius: 50%;
+  font-size: 0.75rem;
+  color: var(--c-srebro5);
+  flex-shrink: 0;
+}
+.ichi-stage .stage-label {
+  color: var(--c-srebro3);
+  flex: 1;
+  min-width: 0;
+}
+.ichi-stage .stage-label span {
+  color: var(--c-srebro5);
+  font-size: 0.65rem;
+}
+.ichi-stage.completed {
+  border-color: #45e18c;
+  box-shadow: 0 0 14px rgba(69, 225, 140, 0.15);
+}
+.ichi-stage.completed .stage-number {
+  background: #45e18c;
+  border-color: #45e18c;
+  color: var(--c-tlo);
+}
+.ichi-stage.completed .stage-label {
+  color: #45e18c;
+}
+.ichi-stage.active {
+  border-color: var(--c-neon);
+  box-shadow: var(--cien-neon);
+}
+.ichi-stage.active .stage-number {
+  background: var(--c-neon);
+  border-color: var(--c-neon);
+  color: var(--c-tlo);
+}
+.ichi-stage.active .stage-label {
+  color: var(--c-neon);
+}
+.ichi-stage.blocked {
+  border-color: var(--c-czerwien);
+  color: var(--c-czerwien-jask);
+}
+.ichi-stage.blocked .stage-number {
+  border-color: var(--c-czerwien);
+  color: var(--c-czerwien-jask);
+}
+
+/* ==========================================================================
+   GRAFIK — Chip strategii
+   ========================================================================== */
+.strategy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  font-family: "Orbitron", system-ui, sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  background: var(--c-panele2);
+  border: 1px solid var(--c-czerwien);
+  color: var(--c-srebro);
+  clip-path: polygon(
+    var(--fazka-mala) 0%, 100% 0%, 100% calc(100% - var(--fazka-mala)),
+    calc(100% - var(--fazka-mala)) 100%, var(--fazka-mala) 100%, 0% var(--fazka-mala)
+  );
+}
+.strategy-chip.ready { border-color: #45e18c; color: #45e18c; box-shadow: 0 0 14px rgba(69,225,140,0.15); }
+.strategy-chip.watch { border-color: var(--c-srebro3); color: var(--c-srebro3); }
+.strategy-chip.none { border-color: var(--c-srebro6); color: var(--c-srebro5); }
+.strategy-chip.active { border-color: var(--c-neon); color: var(--c-neon); box-shadow: var(--cien-neon); }
 /* ---------- Banery ---------- */
 .demo-banner {
   display: flex; align-items: center; justify-content: center;

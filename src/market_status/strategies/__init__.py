@@ -8,9 +8,11 @@ Zarejestrowane strategie (rejestrowane automatycznie w globalnym rejestrze):
 - trend_pullback_ema  — kontynuacja trendu po korekcie (CONTINUATION)
 - breakout_donchian   — wybicie z konsolidacji kanału Donchiana (BREAKOUT)
 - pattern_inside_bar  — wybicie z formacji inside bar (PATTERN)
+- ichi_supertrend     — Ichimoku + SuperTrend + EMA 65 (TREND)
 """
 
 from .breakout_donchian import BreakoutDonchianStrategy
+from .ichi_supertrend import IchiSuperTrendStrategy
 from .pattern_inside_bar import PatternInsideBarStrategy
 from .trend_pullback_ema import TrendPullbackEMAStrategy
 from .registry import registry
@@ -22,6 +24,7 @@ for _strategy in (
     TrendPullbackEMAStrategy(),
     BreakoutDonchianStrategy(),
     PatternInsideBarStrategy(),
+    IchiSuperTrendStrategy(),
 ):
     try:
         registry.register(_strategy)
@@ -31,6 +34,7 @@ for _strategy in (
 
 __all__ = [
     "BreakoutDonchianStrategy",
+    "IchiSuperTrendStrategy",
     "PatternInsideBarStrategy",
     "TrendPullbackEMAStrategy",
     "registry",

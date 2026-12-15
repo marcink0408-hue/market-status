@@ -24,7 +24,9 @@ from ..contracts import (
     IndicatorSpec,
     Timeframe,
 )
-from .calculations import atr14, ema, get_indicator_value, rsi, sma
+from .calculations import (
+    atr14, ema, get_indicator_value, ichimoku_last, rsi, sma, supertrend_last
+)
 from ..market.levels import donchian_channel
 
 
@@ -361,6 +363,77 @@ class VolumeCalculator(_BaseCalculator):
         )
 
 
+class Ema65Calculator(_BaseCalculator):
+    """EMA 65 — używana przez strategię ICHI SuperTrend."""
+
+    def calculate(self, df: pd.DataFrame, timeframe: str) -> IndicatorCalculation:
+        if not self._check_history(df):
+            return IndicatorCalculation(
+                name=self._spec.name, timeframe=timeframe, params={},
+                is_valid=False, insufficient_history=True,
+                error=f"Niewystarczająca historia (wymagane {self._spec.required_bars} świec)",
+            )
+        period = int(self._spec.params.get("period", 65))
+        column = self._spec.params.get("column", "close")
+        series = ema(df, period, column)
+        val = float(series.iloc[-1]) if len(series) and pd.notna(series.iloc[-1]) else None
+        return IndicatorCalculation(
+            name=self._spec.name, timeframe=timeframe, params={},
+            value=val, is_valid=val is not None,
+        )
+
+
+class IchimokuCalculator(_BaseCalculator):
+    """Ichimoku Kinko Hyo — zwraca mapę wartości dla wszystkich linii."""
+
+    def calculate(self, df: pd.DataFrame, timeframe: str) -> IndicatorCalculation:
+        if not self._check_history(df):
+            return IndicatorCalculation(
+                name=self._spec.name, timeframe=timeframe, params={},
+                is_valid=False, insufficient_history=True,
+                error=f"Niewystarczająca historia (wymagane {self._spec.required_bars} świec)",
+            )
+        params = self._spec.params
+        last = ichimoku_last(
+            df,
+            tenkan_period=int(params.get("tenkan_period", 9)),
+            kijun_period=int(params.get("kijun_period", 26)),
+            senkou_b_period=int(params.get("senkou_b_period", 52)),
+            senkou_shift=int(params.get("senkou_shift", 26)),
+            chikou_shift=int(params.get("chikou_shift", 26)),
+        )
+        return IndicatorCalculation(
+            name=self._spec.name, timeframe=timeframe, params={},
+            values=last, is_valid=all(
+                v is not None for k, v in last.items()
+                if k not in ("chikou",)
+            ),
+        )
+
+
+class SuperTrendCalculator(_BaseCalculator):
+    """SuperTrend — zwraca wartość wskaźnika, kierunek i pasy."""
+
+    def calculate(self, df: pd.DataFrame, timeframe: str) -> IndicatorCalculation:
+        if not self._check_history(df):
+            return IndicatorCalculation(
+                name=self._spec.name, timeframe=timeframe, params={},
+                is_valid=False, insufficient_history=True,
+                error=f"Niewystarczająca historia (wymagane {self._spec.required_bars} świec)",
+            )
+        params = self._spec.params
+        last = supertrend_last(
+            df,
+            atr_period=int(params.get("atr_period", 17)),
+            multiplier=float(params.get("multiplier", 4.0)),
+        )
+        return IndicatorCalculation(
+            name=self._spec.name, timeframe=timeframe, params={},
+            value=last["supertrend"],
+            values=last, is_valid=last["supertrend"] is not None,
+        )
+
+
 def default_indicator_engine() -> IndicatorEngine:
     """Silnik z wbudowanymi wskaźnikami najważniejszych rodzin."""
     engine = IndicatorEngine()
@@ -383,6 +456,11 @@ def default_indicator_engine() -> IndicatorEngine:
         name="SMA200", family=IndicatorFamily.MOVING_AVERAGE,
         params={"period": 200, "column": "close"}, required_bars=200,
         required_timeframes=[Timeframe.D1],
+    )))
+    engine.register(Ema65Calculator(IndicatorSpec(
+        name="EMA65", family=IndicatorFamily.MOVING_AVERAGE,
+        params={"period": 65, "column": "close"}, required_bars=65,
+        required_timeframes=[Timeframe.D1, Timeframe.H4],
     )))
     engine.register(RsiCalculator(IndicatorSpec(
         name="RSI14", family=IndicatorFamily.RSI,
@@ -423,5 +501,18 @@ def default_indicator_engine() -> IndicatorEngine:
         name="VOLUME", family=IndicatorFamily.VOLUME,
         params={"period": 20}, required_bars=20,
         required_timeframes=[Timeframe.D1],
+    )))
+    engine.register(IchimokuCalculator(IndicatorSpec(
+        name="ichimoku", family=IndicatorFamily.MOVING_AVERAGE,
+        params={
+            "tenkan_period": 9, "kijun_period": 26,
+            "senkou_b_period": 52, "senkou_shift": 26, "chikou_shift": 26,
+        },
+        required_bars=52, required_timeframes=[Timeframe.D1, Timeframe.H4],
+    )))
+    engine.register(SuperTrendCalculator(IndicatorSpec(
+        name="supertrend", family=IndicatorFamily.ATR,
+        params={"atr_period": 17, "multiplier": 4.0},
+        required_bars=17, required_timeframes=[Timeframe.D1, Timeframe.H4, Timeframe.H1],
     )))
     return engine

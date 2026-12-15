@@ -86,7 +86,7 @@ class Hypothesis(_Base):
     falsification_criterion: str = Field(..., description="Jaki wynik będzie przeczył hipotezie")
     required_data: List[str] = Field(default_factory=list, description="Wymagane źródła i zakres danych")
     limitations: List[str] = Field(default_factory=list, description="Ograniczenia interpretacji")
-    area: str = Field(..., description="Obszar badawczy (np. trend, wybicie, ATR, zmienność, struktura D1/H4)")
+    area: str = Field(..., description="Obszar badawczy (np. trend, wybicie, ATR, zmienność, struktura D1/W1/MN1)")
     status: str = Field(HypothesisStatus.REGISTERED, description="REGISTERED / TESTED / REJECTED / INCONCLUSIVE")
     created_at: datetime = Field(default_factory=_utc_now, description="Data utworzenia hipotezy")
     tags: List[str] = Field(default_factory=list, description="Tagi ułatwiające wyszukiwanie i grupowanie")

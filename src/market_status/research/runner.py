@@ -32,6 +32,7 @@ from typing import Optional, List, Dict, Any, Tuple
 import pandas as pd
 
 from ..strategies.interface import Strategy
+from ..strategies import registry as default_strategy_registry
 from ..strategies.registry import StrategyRegistry
 from ..backtesting.engine import BacktestEngine, BacktestTrade
 from ..backtesting.context import HistoricalDataContext
@@ -67,7 +68,7 @@ class ExperimentRunner:
         cost_r_per_trade: float = 0.05,
         costs_available: bool = False,
     ):
-        self.strategy_registry = strategy_registry or StrategyRegistry()
+        self.strategy_registry = strategy_registry or default_strategy_registry
         self.research_registry = research_registry or ResearchRegistry()
         self.backtest_engine = backtest_engine or BacktestEngine(cost_r=cost_r_per_trade)
         self.calculator = PerformanceCalculator(
@@ -240,7 +241,10 @@ class ExperimentRunner:
             errors.append(f"{instrument}: brak danych w zakresie {start} - {end}")
             return {"trades": [], "n_trades": 0, "metrics": None, "errors": errors, "n_tests": 0}
 
-        missing = strategy.check_requirements(["D1"], ["ema20", "ema50", "sma50", "sma200", "atr14", "rsi2"])
+        missing = strategy.check_requirements(
+            strategy.required_timeframes,
+            strategy.required_indicators,
+        )
         if missing:
             errors.append(f"{instrument}: brakujące wymagania strategii ({', '.join(missing)})")
             return {"trades": [], "n_trades": 0, "metrics": None, "errors": errors, "n_tests": 0}
@@ -285,8 +289,8 @@ class ExperimentRunner:
                 market_structure=market_structure,
                 indicators=indicator_results,
                 candles_d1=candles,
-                candles_h4=[],
-                candles_h1=[],
+                candles_w1=[],
+                candles_mn1=[],
             )
             try:
                 result = strategy.evaluate(inputs)
@@ -463,8 +467,8 @@ class ExperimentRunner:
                 market_structure=market_structure,
                 indicators=indicator_results,
                 candles_d1=candles,
-                candles_h4=[],
-                candles_h1=[],
+                candles_w1=[],
+                candles_mn1=[],
             )
             try:
                 result = strategy.evaluate(inputs)

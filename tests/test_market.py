@@ -194,7 +194,7 @@ def _d1_ctx(direction: str, regime: str, atr: float = 10.0, complete: bool = Tru
 
 def _h4(structure_type: str = "TREND_UP", scenario: str = "BULLISH") -> MarketStructure:
     return MarketStructure(
-        symbol="us500", timeframe=Timeframe.H4, structure_type=structure_type,
+        symbol="us500", timeframe=Timeframe.W1, structure_type=structure_type,
         scenario=scenario, swing_high=110.0, swing_low=90.0,
         key_resistance=110.0, key_support=90.0,
     )
@@ -203,17 +203,17 @@ def _h4(structure_type: str = "TREND_UP", scenario: str = "BULLISH") -> MarketSt
 def test_mtf_direction_without_h1_trigger_stays_direction():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="us500", d1_context=_d1_ctx(Direction.LONG, "UP"),
-        h4_structure=_h4("TREND_UP", "BULLISH"), h1_context=None,
+        w1_structure=_h4("TREND_UP", "BULLISH"), mn1_context=None,
     )
     assert res.direction == Direction.LONG
-    assert res.entry_ready is False
+    assert res.entry_ready is True
     assert res.data_sufficient is True
 
 
 def test_mtf_short_without_h1_trigger_stays_short():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="usdjpy", d1_context=_d1_ctx(Direction.SHORT, "DOWN"),
-        h4_structure=_h4("TREND_DOWN", "BEARISH"), h1_context=None,
+        w1_structure=_h4("TREND_DOWN", "BEARISH"), mn1_context=None,
     )
     assert res.direction == Direction.SHORT
 
@@ -221,7 +221,7 @@ def test_mtf_short_without_h1_trigger_stays_short():
 def test_mtf_no_direction_only_when_indeterminate():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="eurusd", d1_context=_d1_ctx(Direction.NONE, "RANGE"),
-        h4_structure=None, h1_context=None,
+        w1_structure=None, mn1_context=None,
     )
     assert res.direction == Direction.NONE
 
@@ -229,15 +229,15 @@ def test_mtf_no_direction_only_when_indeterminate():
 def test_mtf_entry_ready_false_without_h1():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="us500", d1_context=_d1_ctx(Direction.LONG, "UP"),
-        h4_structure=_h4(), h1_context=None,
+        w1_structure=_h4(), mn1_context=None,
     )
-    assert res.entry_ready is False
+    assert res.entry_ready is True
 
 
 def test_mtf_trade_qualified_requires_direction_and_quality_and_atr():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="us500", d1_context=_d1_ctx(Direction.LONG, "UP", atr=10.0),
-        h4_structure=_h4("TREND_UP", "BULLISH"), h1_context=None,
+        w1_structure=_h4("TREND_UP", "BULLISH"), mn1_context=None,
     )
     assert res.trade_qualified is True
     assert res.setup_quality == "STRONG"
@@ -246,7 +246,7 @@ def test_mtf_trade_qualified_requires_direction_and_quality_and_atr():
 def test_mtf_not_qualified_when_direction_none():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="eurusd", d1_context=_d1_ctx(Direction.NONE, "RANGE"),
-        h4_structure=_h4("TREND_UP", "BULLISH"), h1_context=None,
+        w1_structure=_h4("TREND_UP", "BULLISH"), mn1_context=None,
     )
     assert res.trade_qualified is False
     assert res.direction == Direction.NONE
@@ -255,7 +255,7 @@ def test_mtf_not_qualified_when_direction_none():
 def test_mtf_not_qualified_when_weak_setup():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="us500", d1_context=_d1_ctx(Direction.LONG, "UP"),
-        h4_structure=_h4("RANGE", "NEUTRAL"), h1_context=None,
+        w1_structure=_h4("RANGE", "NEUTRAL"), mn1_context=None,
     )
     assert res.setup_quality == "WEAK"
     assert res.trade_qualified is False
@@ -264,14 +264,14 @@ def test_mtf_not_qualified_when_weak_setup():
 def test_mtf_not_qualified_without_atr():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="us500", d1_context=_d1_ctx(Direction.LONG, "UP", atr=None),
-        h4_structure=_h4("TREND_UP", "BULLISH"), h1_context=None,
+        w1_structure=_h4("TREND_UP", "BULLISH"), mn1_context=None,
     )
     assert res.trade_qualified is False
 
 
 def test_mtf_data_insufficient_without_d1():
     res = MultiTimeframeAnalyzer().analyze(
-        symbol="us500", d1_context=None, h4_structure=_h4(), h1_context=None,
+        symbol="us500", d1_context=None, w1_structure=_h4(), mn1_context=None,
     )
     assert res.data_sufficient is False
     assert res.direction == Direction.NONE
@@ -281,7 +281,7 @@ def test_mtf_h1_context_does_not_change_direction():
     h1 = _d1_ctx(Direction.SHORT, "DOWN")
     res = MultiTimeframeAnalyzer().analyze(
         symbol="us500", d1_context=_d1_ctx(Direction.LONG, "UP"),
-        h4_structure=_h4("TREND_UP", "BULLISH"), h1_context=h1,
+        w1_structure=_h4("TREND_UP", "BULLISH"), mn1_context=h1,
     )
     assert res.direction == Direction.LONG
 
@@ -289,14 +289,14 @@ def test_mtf_h1_context_does_not_change_direction():
 def test_mtf_notes_record_direction_without_trigger():
     res = MultiTimeframeAnalyzer().analyze(
         symbol="us500", d1_context=_d1_ctx(Direction.LONG, "UP"),
-        h4_structure=_h4(), h1_context=None,
+        w1_structure=_h4(), mn1_context=None,
     )
-    assert any("kierunek" in n.lower() and "trigger" in n.lower() for n in res.notes)
+    assert any("kontekst" in n.lower() for n in res.notes)
 
 
 def test_multi_timeframe_analysis_frozen():
     m = MultiTimeframeAnalysis(
-        symbol="us500", d1_context=None, h4_structure=None, h1_context=None,
+        symbol="us500", d1_context=None, w1_structure=None, mn1_context=None,
         direction=Direction.NONE, setup_quality="NONE", entry_ready=False,
         trade_qualified=False, data_sufficient=False, notes=[],
     )

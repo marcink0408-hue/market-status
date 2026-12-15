@@ -1,6 +1,6 @@
-"""Struktura rynku (H4) — scenariusz i poziomy kluczowe.
+"""Struktura rynku (W1) — scenariusz i poziomy kluczowe.
 
-Buduje MarketStructure na podstawie danych H4: swing high/low, poziomy
+Buduje MarketStructure na podstawie danych W1: swing high/low, poziomy
 wsparcia/oporu, pivoty Fibonacciego, detekcja NR7.
 """
 
@@ -15,10 +15,10 @@ from ..contracts import MarketStructure, Timeframe
 
 def build_market_structure(
     symbol: str,
-    df_h4: pd.DataFrame,
+    df_w1: pd.DataFrame,
     pivot_levels: Optional[dict[str, float]] = None,
 ) -> MarketStructure:
-    """Buduje MarketStructure z ramki danych H4 i opcjonalnych pivotów.
+    """Buduje MarketStructure z ramki danych W1 i opcjonalnych pivotów.
 
     pivot_levels może zawierać klucze: PP, R1, R2, S1, S2.
     """
@@ -32,19 +32,19 @@ def build_market_structure(
     error: Optional[str] = None
 
     try:
-        if df_h4 is None or df_h4.empty:
-            error = "Brak danych H4 do budowy struktury"
+        if df_w1 is None or df_w1.empty:
+            error = "Brak danych W1 do budowy struktury"
         else:
-            i = len(df_h4) - 1
+            i = len(df_w1) - 1
 
             # Swing high/low — najwyższy high i najniższy low z ostatnich 20 świec
-            window = df_h4.iloc[max(0, i - 19): i + 1]
+            window = df_w1.iloc[max(0, i - 19): i + 1]
             swing_high = float(window["high"].max())
             swing_low = float(window["low"].min())
 
-            last_close = float(df_h4["close"].iloc[i])
-            last_high = float(df_h4["high"].iloc[i])
-            last_low = float(df_h4["low"].iloc[i])
+            last_close = float(df_w1["close"].iloc[i])
+            last_high = float(df_w1["high"].iloc[i])
+            last_low = float(df_w1["low"].iloc[i])
 
             # Typ struktury na podstawie położenia ceny względem swingów
             range_hl = swing_high - swing_low
@@ -65,8 +65,8 @@ def build_market_structure(
             key_support = swing_low
 
             # Detekcja NR7 — najnowsza świeca ma najmniejszy zakres z 7 ostatnich
-            if len(df_h4) >= 7:
-                recent = df_h4.iloc[i - 6: i + 1]
+            if len(df_w1) >= 7:
+                recent = df_w1.iloc[i - 6: i + 1]
                 ranges = recent["high"] - recent["low"]
                 current_range = float(last_high - last_low)
                 nr7_detected = bool(current_range <= float(ranges.min()) + 1e-12)
@@ -85,7 +85,7 @@ def build_market_structure(
 
     return MarketStructure(
         symbol=symbol,
-        timeframe=Timeframe.H4,
+        timeframe=Timeframe.W1,
         structure_type=structure_type,
         swing_high=swing_high,
         swing_low=swing_low,

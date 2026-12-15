@@ -71,8 +71,8 @@ class ValidationResult:
 def _expected_interval_minutes(timeframe: str) -> int:
     mapping = {
         Timeframe.D1: 24 * 60,
-        Timeframe.H4: 4 * 60,
-        Timeframe.H1: 60,
+        Timeframe.W1: 7 * 24 * 60,
+        Timeframe.MN1: 30 * 24 * 60,
     }
     return mapping.get(timeframe, 24 * 60)
 

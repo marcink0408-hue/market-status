@@ -29,7 +29,7 @@ def _naive_utc(ts: datetime) -> datetime:
 
 
 def _candles(n: int = 300, last: datetime | None = None) -> list[Candle]:
-    base = _naive_utc(last or datetime(2026, 12, 4, 10, 0, 0))
+    base = _naive_utc(last or datetime(2026, 12, 14, 10, 0, 0))
     out = []
     close = 100.0
     for i in range(n):
@@ -59,14 +59,14 @@ class _MockProvider(DataProvider):
             err, code = self.errors[key]
             return FetchResult([], "mock", _naive_utc(datetime(2026, 12, 8)), error=err, error_code=code)
         return FetchResult(self.candles_by_tf.get(key, []), "mock", _naive_utc(datetime(2026, 12, 8)))
-    def supports_timeframe(self, timeframe): return timeframe in ("D1", "H4", "H1")
+    def supports_timeframe(self, timeframe): return timeframe in ("D1", "W1", "MN1")
     def health_check(self): return True, None
 
 
 def _build_candles_by_tf(symbols: dict) -> dict:
     out = {}
     for symbol, n in symbols.items():
-        base = _naive_utc(datetime(2026, 12, 4, 10, 0, 0))
+        base = _naive_utc(datetime(2026, 12, 14, 10, 0, 0))
         close = 100.0
         d1 = []
         for i in range(n):
@@ -78,8 +78,8 @@ def _build_candles_by_tf(symbols: dict) -> dict:
                 volume=1000.0, source="mock", quality=DataQualityLevel.OK,
             ))
         out[(symbol, Timeframe.D1)] = d1
-        out[(symbol, Timeframe.H4)] = d1[: max(1, n // 4)]
-        out[(symbol, Timeframe.H1)] = d1[: max(1, n // 4)]
+        out[(symbol, Timeframe.W1)] = d1[: max(1, n // 4)]
+        out[(symbol, Timeframe.MN1)] = d1[: max(1, n // 4)]
     return out
 
 
@@ -95,7 +95,7 @@ def test_engine_analyze_all_ok():
     by_sym = {a.symbol: a for a in report.analyses}
     assert "us500" in by_sym and "gold" in by_sym
     # strategie uruchomione
-    assert len(by_sym["us500"].execution_results) == 3
+    assert len(by_sym["us500"].execution_results) == 1
     assert all(er.execution_status == StrategyExecutionStatus.SUCCESS for er in by_sym["us500"].execution_results)
 
 

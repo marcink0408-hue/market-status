@@ -202,8 +202,8 @@ class SignalManager:
         tq_reason: Optional[str] = None
         timeframes: List[str] = []
         d1_ctx: Optional[Dict[str, Any]] = None
-        h4_st: Optional[Dict[str, Any]] = None
-        h1_cond: Optional[Dict[str, Any]] = None
+        w1_st: Optional[Dict[str, Any]] = None
+        mn1_cond: Optional[Dict[str, Any]] = None
 
         if mtf is not None:
             setup_quality = mtf.setup_quality or "NONE"
@@ -211,7 +211,7 @@ class SignalManager:
             trade_qualified = bool(mtf.trade_qualified)
             tq_reason = None if trade_qualified else "Kierunek i/lub konfiguracja niewystarczające do kwalifikacji"
             timeframes = list(dict.fromkeys(
-                [tf for tf in [Timeframe.D1, Timeframe.H4, Timeframe.H1]]
+                [tf for tf in [Timeframe.D1, Timeframe.W1, Timeframe.MN1]]
             ))
             if mtf.d1_context is not None:
                 d1_ctx = {
@@ -220,17 +220,17 @@ class SignalManager:
                     "regime": mtf.d1_context.regime,
                     "last_close": mtf.d1_context.last_close,
                 }
-            if mtf.h4_structure is not None:
-                h4_st = {
-                    "structure_type": mtf.h4_structure.structure_type,
-                    "key_support": mtf.h4_structure.key_support,
-                    "key_resistance": mtf.h4_structure.key_resistance,
-                    "scenario": mtf.h4_structure.scenario,
+            if mtf.w1_structure is not None:
+                w1_st = {
+                    "structure_type": mtf.w1_structure.structure_type,
+                    "key_support": mtf.w1_structure.key_support,
+                    "key_resistance": mtf.w1_structure.key_resistance,
+                    "scenario": mtf.w1_structure.scenario,
                 }
-            if mtf.h1_context is not None:
-                h1_cond = {
-                    "trend_direction": mtf.h1_context.trend_direction,
-                    "last_close": mtf.h1_context.last_close,
+            if mtf.mn1_context is not None:
+                mn1_cond = {
+                    "trend_direction": mtf.mn1_context.trend_direction,
+                    "last_close": mtf.mn1_context.last_close,
                 }
 
         entry = None
@@ -289,8 +289,8 @@ class SignalManager:
             trade_qualification_reason=tq_reason,
             timeframes=timeframes,
             d1_context=d1_ctx,
-            h4_structure=h4_st,
-            h1_conditions=h1_cond,
+            w1_structure=w1_st,
+            mn1_conditions=mn1_cond,
             entry=entry,
             stop_loss=stop_loss,
             take_profit=take_profit,
@@ -387,7 +387,7 @@ class SignalManager:
                               else ("WATCH" if existing.direction != Direction.NONE else "NO_SETUP"))
         existing.trade_qualified = bool(mtf.trade_qualified) if mtf else existing.trade_qualified
         existing.timeframes = list(dict.fromkeys(
-            [tf for tf in [Timeframe.D1, Timeframe.H4, Timeframe.H1]]
+            [tf for tf in [Timeframe.D1, Timeframe.W1, Timeframe.MN1]]
         )) if mtf else existing.timeframes
         existing.source_results = updated_source
         existing.updated_at = now

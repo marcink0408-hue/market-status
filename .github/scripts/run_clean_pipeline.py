@@ -1,0 +1,264 @@
+"""Uruchamia pipeline analityczny Market Status (clean architecture).
+
+Wire-up: YahooFinanceProvider → RunOrchestrator → SafePublisher → state.json,
+a następnie badania RESEARCH (ichi_supertrend, interwały D1/W1/MN1).
+
+Wyjście: JSON podsumowania do stdout; kod wyjścia 0 przy sukcesie/częściowym sukcesie,
+1 przy błędzie krytycznym lub braku publikacji.
+
+Nowa wersja jest niezależna od starego pipeline'u (run_rebuild_pipeline.py).
+Uruchamia wyłącznie architekturę z gałęzi market-status-clean:
+- jedna strategia: ichi_supertrend
+- interwały: D1, W1, MN1
+- dostawca: Yahoo Finance
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import os
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src.market_status.data.provider import YahooFinanceProvider
+from src.market_status.data.registry import DEFAULT_REGISTRY
+from src.market_status.ops.orchestrator import RunOrchestrator
+from src.market_status.ops.cli import SUCCESS_STATUSES
+
+
+def main() -> int:
+    provider = YahooFinanceProvider()
+    orchestrator = RunOrchestrator(provider=provider)
+    result = orchestrator.run(force=True)
+
+    summary = {
+        "run_id": result.run_id,
+        "status": result.status,
+        "started_at": result.started_at,
+        "finished_at": result.finished_at,
+        "errors": result.errors,
+        "alerts": result.alerts,
+        "publication": {
+            "ok": result.publication_result.ok if result.publication_result else None,
+            "path": result.publication_result.path if result.publication_result else None,
+            "published_at": (
+                result.publication_result.published_at
+                if result.publication_result
+                else None
+            ),
+            "previous_state_preserved": (
+                result.publication_result.previous_state_preserved
+                if result.publication_result
+                else None
+            ),
+        },
+    }
+    print(json.dumps(summary, indent=2, ensure_ascii=False, default=str))
+
+    pipeline_ok = result.status in SUCCESS_STATUSES
+    if result.publication_result and not result.publication_result.ok:
+        pipeline_ok = False
+
+    if not pipeline_ok:
+        print(
+            f"BŁĄD: pipeline zakończył się statusem {result.status}",
+            file=sys.stderr,
+        )
+        return 1
+
+
+def _publish_charts(output_dir: str = "output") -> list[str]:
+    registry = DEFAULT_REGISTRY
+    charts_dir = os.path.join(output_dir, "chart")
+    os.makedirs(charts_dir, exist_ok=True)
+    published: list[str] = []
+    for src in glob.glob(os.path.join(output_dir, "*_chart.json")):
+        base = os.path.basename(src)
+        symbol = base.replace("_chart.json", "").lower()
+        instrument = registry.get(symbol)
+        xtb = instrument.xtb_symbol.upper() if instrument else symbol.upper()
+        dst = os.path.join(charts_dir, f"{xtb}.json")
+        shutil.copy2(src, dst)
+        published.append(dst)
+        print(f"      Wykres opublikowany: {dst}")
+    if not published:
+        print("      UWAGA: brak plików output/*_chart.json — wykresy niedostępne")
+    return published
+
+
+def _run_research(output_dir: str = "output") -> bool:
+    import pandas as pd
+    import yfinance as yf
+
+    from src.market_status.strategies import registry as strategy_registry
+    from src.market_status.research.runner import ExperimentRunner
+    from src.market_status.research.contracts_research import (
+        Experiment,
+        ExperimentConfig,
+        ExperimentStatus,
+        EvidenceQualityClass,
+        ValidationMethod,
+        _utc_now,
+    )
+    from src.market_status.research.registry import ResearchRegistry
+
+    instruments = [s for s in DEFAULT_REGISTRY.list_symbols()]
+    end = datetime.now(timezone.utc).replace(tzinfo=None)
+    start = datetime(end.year - 5, end.month, end.day)
+
+    data: dict = {}
+    for symbol in instruments:
+        inst = DEFAULT_REGISTRY.get(symbol)
+        provider_symbol = inst.provider_symbol if inst else symbol.upper()
+        try:
+            df = yf.download(
+                provider_symbol,
+                interval="1d",
+                start=start.strftime("%Y-%m-%d"),
+                end=end.strftime("%Y-%m-%d"),
+                auto_adjust=False,
+                progress=False,
+            )
+        except Exception as exc:
+            print(f"      Research: błąd pobierania {symbol}: {exc}")
+            continue
+        if df is None or df.empty:
+            print(f"      Research: brak danych D1 dla {symbol}")
+            continue
+        df = df.rename(columns=str.lower)
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = df.columns.get_level_values(0)
+        keep = [c for c in ("open", "high", "low", "close", "volume") if c in df.columns]
+        df = df[keep].copy()
+        df.index = pd.to_datetime(df.index).tz_localize(None)
+        data[symbol] = df
+
+    if not data:
+        summary = {
+            "schema_version": "1.0.0",
+            "generated_at": _utc_now().isoformat(),
+            "available": False,
+            "error": "Brak danych D1 z Yahoo Finance — badania RESEARCH nie mogły zostać przeprowadzone.",
+            "evidence_class": EvidenceQualityClass.INSUFFICIENT_DATA,
+        }
+        summary_path = os.path.join(output_dir, "research_summary.json")
+        with open(summary_path, "w", encoding="utf-8") as f:
+            json.dump(summary, f, indent=2, ensure_ascii=False, default=str)
+        print(f"      Research summary: {summary_path}")
+        return True
+
+    strategies = strategy_registry.get_active()
+    if not strategies:
+        print("      Research: brak aktywnych strategii w rejestrze — pominięto badania.")
+        return True
+
+    runner = ExperimentRunner()
+    research_registry = ResearchRegistry()
+    results = []
+    all_strategies_ok = True
+
+    for strategy in strategies:
+        config = ExperimentConfig(
+            strategy_id=strategy.strategy_id,
+            strategy_version=strategy.version,
+            params_version="1.0.0",
+            methodology_version="1.0.0",
+            instruments=list(data.keys()),
+            timeframes=["D1", "W1", "MN1"],
+            data_start=start,
+            data_end=end,
+            validation_method=ValidationMethod.OUT_OF_SAMPLE,
+            validation_config={
+                "train_start": start.isoformat(),
+                "train_end": datetime(end.year - 1, end.month, end.day).isoformat(),
+                "validation_start": datetime(end.year - 1, end.month, end.day).isoformat(),
+                "validation_end": datetime(end.year - 2, end.month, end.day).isoformat(),
+                "holdout_start": datetime(end.year - 2, end.month, end.day).isoformat(),
+                "holdout_end": end.isoformat(),
+            },
+        )
+        experiment = Experiment(
+            name=f"Research {strategy.strategy_id}",
+            description=f"Badanie strategii {strategy.strategy_id} na danych D1/W1/MN1 (Yahoo Finance).",
+            config=config,
+            status=ExperimentStatus.RUNNING,
+        )
+        try:
+            result = runner.run_experiment(experiment, data)
+            experiment = experiment.model_copy(
+                update={
+                    "status": ExperimentStatus.COMPLETED,
+                    "result": result,
+                }
+            )
+            research_registry.complete_experiment(experiment.experiment_id, result)
+        except Exception as exc:
+            experiment = experiment.model_copy(
+                update={"status": ExperimentStatus.FAILED}
+            )
+            experiment = experiment.model_copy(
+                update={
+                    "notes": list(experiment.notes or [])
+                    + [f"BŁĄD TECHNICZNY: {exc}"]
+                }
+            )
+            research_registry.fail_experiment(
+                experiment.experiment_id, f"Błąd techniczny: {exc}"
+            )
+            result = None
+            print(f"      Research: błąd strategii {strategy.strategy_id}: {exc}")
+            all_strategies_ok = False
+
+        results.append({
+            "strategy_id": strategy.strategy_id,
+            "strategy_name": strategy.strategy_name,
+            "version": strategy.version,
+            "status": experiment.status,
+            "evidence_class": (
+                result.evidence_quality.evidence_class
+                if result and result.evidence_quality
+                else None
+            ),
+            "performance": (
+                result.performance_metrics.model_dump(mode="json")
+                if result and result.performance_metrics
+                else None
+            ),
+            "validation": (
+                result.validation.model_dump(mode="json")
+                if result and result.validation
+                else None
+            ),
+            "multiple_testing": (
+                result.multiple_testing.model_dump(mode="json")
+                if result and result.multiple_testing
+                else None
+            ),
+            "per_instrument": (result.per_instrument if result else {}),
+            "warnings": (result.warnings if result else []),
+        })
+
+    summary = {
+        "schema_version": "1.0.0",
+        "generated_at": _utc_now().isoformat(),
+        "available": True,
+        "instruments": list(data.keys()),
+        "period": {"start": start.isoformat(), "end": end.isoformat()},
+        "strategies": results,
+        "all_strategies_ok": all_strategies_ok,
+    }
+
+    summary_path = os.path.join(output_dir, "research_summary.json")
+    with open(summary_path, "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2, ensure_ascii=False, default=str)
+    print(f"      Research summary: {summary_path}")
+    return all_strategies_ok
+
+
+if __name__ == "__main__":
+    sys.exit(main())

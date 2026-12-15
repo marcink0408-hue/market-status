@@ -193,7 +193,7 @@ def test_orchestrator_full_success(tmp_path):
         provider_type = "fake"
 
         def fetch_candles(self, instrument_id, timeframe, start=None, end=None, limit=None):
-            base = _utc(datetime(2026, 12, 4, 10, 0, 0))
+            base = _utc(datetime(2026, 12, 14, 10, 0, 0))
             candles = []
             close = 100.0
             for i in range(300):

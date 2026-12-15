@@ -440,7 +440,7 @@ def default_indicator_engine() -> IndicatorEngine:
     engine.register(EmaCalculator(IndicatorSpec(
         name="EMA20", family=IndicatorFamily.MOVING_AVERAGE,
         params={"period": 20, "column": "close"}, required_bars=20,
-        required_timeframes=[Timeframe.D1, Timeframe.H4, Timeframe.H1],
+        required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
     )))
     engine.register(EmaCalculator(IndicatorSpec(
         name="EMA50", family=IndicatorFamily.MOVING_AVERAGE,
@@ -460,7 +460,7 @@ def default_indicator_engine() -> IndicatorEngine:
     engine.register(Ema65Calculator(IndicatorSpec(
         name="EMA65", family=IndicatorFamily.MOVING_AVERAGE,
         params={"period": 65, "column": "close"}, required_bars=65,
-        required_timeframes=[Timeframe.D1, Timeframe.H4],
+        required_timeframes=[Timeframe.D1, Timeframe.W1],
     )))
     engine.register(RsiCalculator(IndicatorSpec(
         name="RSI14", family=IndicatorFamily.RSI,
@@ -475,7 +475,7 @@ def default_indicator_engine() -> IndicatorEngine:
     engine.register(AtrCalculator(IndicatorSpec(
         name="ATR14", family=IndicatorFamily.ATR,
         params={"period": 14}, required_bars=14,
-        required_timeframes=[Timeframe.D1, Timeframe.H4, Timeframe.H1],
+        required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
     )))
     engine.register(MacdCalculator(IndicatorSpec(
         name="MACD", family=IndicatorFamily.MACD,
@@ -490,12 +490,12 @@ def default_indicator_engine() -> IndicatorEngine:
     engine.register(DonchianChannelCalculator(IndicatorSpec(
         name="donchian_upper", family=IndicatorFamily.BOLLINGER_BANDS,
         params={"period": 20, "shift": 1, "which": "upper"},
-        required_bars=20, required_timeframes=[Timeframe.D1, Timeframe.H4, Timeframe.H1],
+        required_bars=20, required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
     )))
     engine.register(DonchianChannelCalculator(IndicatorSpec(
         name="donchian_lower", family=IndicatorFamily.BOLLINGER_BANDS,
         params={"period": 20, "shift": 1, "which": "lower"},
-        required_bars=20, required_timeframes=[Timeframe.D1, Timeframe.H4, Timeframe.H1],
+        required_bars=20, required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
     )))
     engine.register(VolumeCalculator(IndicatorSpec(
         name="VOLUME", family=IndicatorFamily.VOLUME,
@@ -508,11 +508,11 @@ def default_indicator_engine() -> IndicatorEngine:
             "tenkan_period": 9, "kijun_period": 26,
             "senkou_b_period": 52, "senkou_shift": 26, "chikou_shift": 26,
         },
-        required_bars=52, required_timeframes=[Timeframe.D1, Timeframe.H4],
+        required_bars=52, required_timeframes=[Timeframe.D1, Timeframe.W1],
     )))
     engine.register(SuperTrendCalculator(IndicatorSpec(
         name="supertrend", family=IndicatorFamily.ATR,
         params={"atr_period": 17, "multiplier": 4.0},
-        required_bars=17, required_timeframes=[Timeframe.D1, Timeframe.H4, Timeframe.H1],
+        required_bars=17, required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
     )))
     return engine

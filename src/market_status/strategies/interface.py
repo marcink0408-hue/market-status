@@ -82,7 +82,7 @@ class Strategy(ABC):
     @property
     @abstractmethod
     def required_timeframes(self) -> list[str]:
-        """Wymagane interwały danych (np. ['D1', 'H4'])."""
+        """Wymagane interwały danych (np. ['D1', 'W1', 'MN1'])."""
         ...
 
     @property

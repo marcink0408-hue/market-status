@@ -115,6 +115,6 @@ class HistoricalDataContext:
             market_structure=market_structure,
             indicators=indicator_results,
             candles_d1=candles,
-            candles_h4=[],
-            candles_h1=[],
+            candles_w1=[],
+            candles_mn1=[],
         )

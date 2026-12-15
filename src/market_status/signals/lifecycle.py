@@ -2,8 +2,8 @@
 
 Rozdzielone są pojęcia:
 - kierunek rynku (LONG / SHORT / NONE) — wyznaczany przez D1,
-- jakość konfiguracji (NONE / WEAK / MODERATE / STRONG) — ocena setupu H4,
-- gotowość wejścia (READY / WATCH / NO_SETUP) — trigger H1,
+- jakość konfiguracji (NONE / WEAK / MODERATE / STRONG) — ocena setupu W1,
+- gotowość wejścia (READY / WATCH / NO_SETUP) — warunki wejścia D1/W1,
 - kwalifikacja transakcji (kierunek + konfiguracja + ryzyko),
 - status lifecycle (CANDIDATE -> ACTIVE -> ... -> CLOSED / EXPIRED / ...).
 

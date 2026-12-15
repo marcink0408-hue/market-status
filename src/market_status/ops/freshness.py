@@ -113,8 +113,8 @@ class FreshnessEvaluator:
     def _max_age_for_timeframe(self, timeframe: str) -> float:
         mapping = {
             Timeframe.D1: float(self.config.max_data_age_days_d1),
-            Timeframe.H4: float(self.config.max_data_age_days_h4),
-            Timeframe.H1: float(self.config.max_data_age_days_h1),
+            Timeframe.W1: float(self.config.max_data_age_days_w1),
+            Timeframe.MN1: float(self.config.max_data_age_days_mn1),
         }
         return mapping.get(timeframe, float(self.config.max_data_age_days_d1))
 

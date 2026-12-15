@@ -1,14 +1,14 @@
-"""Analiza wielointerwałowa D1 / H4 / H1.
+"""Analiza wielointerwałowa D1 / W1 / MN1.
 
-Łączy kontekst D1 (kierunek rynku), strukturę H4 (scenariusz, poziomy)
-i opcjonalne dane H1 (warunki aktywacji). Cztery wymiary są rozdzielone:
+Łączy kontekst D1 (kierunek rynku), strukturę W1 (scenariusz, poziomy)
+i kontekst MN1 (długoterminowy kierunek). Trzy wymiary są rozdzielone:
 
-1. kierunek rynku — wyznaczany z D1, niezależny od triggera H1;
-2. jakość konfiguracji — ocena setupu na H4;
-3. gotowość do wejścia — trigger/warunki wejścia (H1);
+1. kierunek rynku — wyznaczany z D1, niezależny od W1/MN1;
+2. jakość konfiguracji — ocena setupu na W1;
+3. kontekst długoterminowy — MN1 jako potwierdzenie kierunku;
 4. kwalifikacja transakcji — kierunek + konfiguracja + ryzyko.
 
-Brak triggera H1 nie oznacza automatycznie braku kierunku rynku.
+Brak danych W1/MN1 nie oznacza automatycznie braku kierunku rynku.
 Polityka decyzyjna (DecisionPolicy) jest konfigurowalna i może zostać
 zastąpiona w kolejnych krokach bez przebudowy silnika.
 """
@@ -29,7 +29,7 @@ from ..contracts import (
 
 
 class MultiTimeframeAnalyzer:
-    """Analityk wielointerwałowy — koordynuje D1, H4, H1 w jedną analizę.
+    """Analityk wielointerwałowy — koordynuje D1, W1, MN1 w jedną analizę.
 
     Obliczenia (kontekst, struktura) wykonują moduły MARKET; ten analyzer
     tylko łączy wyniki i stosuje politykę decyzyjną.
@@ -46,8 +46,8 @@ class MultiTimeframeAnalyzer:
         self,
         symbol: str,
         d1_context: Optional[MarketContext] = None,
-        h4_structure: Optional[MarketStructure] = None,
-        h1_context: Optional[MarketContext] = None,
+        w1_structure: Optional[MarketStructure] = None,
+        mn1_context: Optional[MarketContext] = None,
         data_quality_per_timeframe: Optional[dict[str, DataQuality]] = None,
     ) -> MultiTimeframeAnalysis:
         data_quality_per_timeframe = data_quality_per_timeframe or {}
@@ -59,8 +59,8 @@ class MultiTimeframeAnalyzer:
         if d1_context is not None and d1_context.data_quality is not None:
             d1_complete = d1_context.data_quality.is_complete
 
-        h4_ok = h4_structure is not None and getattr(h4_structure, "error", None) is None
-        h1_ok = h1_context is not None and h1_context.error is None
+        w1_ok = w1_structure is not None and getattr(w1_structure, "error", None) is None
+        mn1_ok = mn1_context is not None and mn1_context.error is None
 
         required_ok = d1_ok and d1_complete
         data_sufficient = bool(required_ok)
@@ -74,31 +74,36 @@ class MultiTimeframeAnalyzer:
         elif d1_ok:
             notes.append("Brak wiarygodnego kierunku rynku na D1 (regime RANGE / brak danych).")
 
-        # --------------------- 3. jakość konfiguracji (H4) ------------------
-        setup_quality = self._setup_quality(h4_structure, notes)
-        if h4_structure is not None and getattr(h4_structure, "error", None):
-            notes.append(f"Błąd struktury H4: {h4_structure.error}")
-        if not h4_ok:
-            notes.append("Brak danych H4 — ocena konfiguracji ograniczona.")
+        # --------------------- 3. jakość konfiguracji (W1) ------------------
+        setup_quality = self._setup_quality(w1_structure, notes)
+        if w1_structure is not None and getattr(w1_structure, "error", None):
+            notes.append(f"Błąd struktury W1: {w1_structure.error}")
+        if not w1_ok:
+            notes.append("Brak danych W1 — ocena konfiguracji ograniczona.")
 
-        # --------------------- 4. gotowość do wejścia (H1) ------------------
-        entry_ready = self._entry_ready(h1_context, direction, notes)
-        if direction != Direction.NONE and not entry_ready and self.policy.allow_direction_without_trigger:
-            notes.append("Kierunek wyznaczony (D1), ale brak triggera wejścia (H1) — kierunek ≠ gotowość.")
+        # --------------------- 4. kontekst długoterminowy (MN1) -------------
+        mn1_direction = Direction.NONE
+        if mn1_ok and mn1_context.trend_direction in (Direction.LONG, Direction.SHORT):
+            mn1_direction = mn1_context.trend_direction
+        elif mn1_ok:
+            notes.append("Brak wiarygodnego kierunku długoterminowego na MN1.")
+
+        # Ocena zgodności trendów MN1/W1/D1
+        trend_alignment = self._assess_trend_alignment(direction, mn1_direction, notes)
 
         # --------------------- 5. kwalifikacja transakcji -------------------
         trade_qualified = self._trade_qualified(
-            direction, setup_quality, d1_context, h4_structure, notes
+            direction, setup_quality, d1_context, w1_structure, notes
         )
 
         return MultiTimeframeAnalysis(
             symbol=symbol,
             d1_context=d1_context,
-            h4_structure=h4_structure,
-            h1_context=h1_context,
+            w1_structure=w1_structure,
+            mn1_context=mn1_context,
             direction=direction,
             setup_quality=setup_quality,
-            entry_ready=entry_ready,
+            entry_ready=trade_qualified,
             trade_qualified=trade_qualified,
             data_sufficient=data_sufficient,
             notes=notes,
@@ -110,7 +115,7 @@ class MultiTimeframeAnalyzer:
 
     @staticmethod
     def _setup_quality(structure: Optional[MarketStructure], notes: list[str]) -> str:
-        """Jakość konfiguracji na podstawie struktury H4."""
+        """Jakość konfiguracji na podstawie struktury W1."""
         if structure is None:
             return "NONE"
         if getattr(structure, "error", None):
@@ -127,27 +132,34 @@ class MultiTimeframeAnalyzer:
         return "NONE"
 
     @staticmethod
-    def _entry_ready(h1: Optional[MarketContext], direction: str, notes: list[str]) -> bool:
-        """Gotowość do wejścia — warunki aktywacji na H1.
+    def _assess_trend_alignment(
+        d1_direction: str, mn1_direction: str, notes: list[str]
+    ) -> str:
+        """Ocenia zgodność trendu D1 z kontekstem MN1.
 
-        W tej wersji reguły triggera H1 jeszcze nie są wdrożone, więc
-        brak danych H1 oznacza entry_ready = False, co nie wpływa na kierunek.
+        Zwraca: 'ALIGNED', 'CONFLICT', 'NEUTRAL'.
+        Nie blokuje automatycznie sygnału D1 przy konflikcie — tylko oznaczają
+        go jako słabszego / niepotwierdzonego.
         """
-        if h1 is None:
-            notes.append("Brak danych H1 — trigger wejścia nie wyznaczony.")
-            return False
-        if h1.error:
-            notes.append(f"Błąd danych H1: {h1.error}")
-            return False
-        # Placeholder na przyszłe reguły triggera H1 (przyczynowe, na zamknięciu świecy).
-        return False
+        if d1_direction == Direction.NONE:
+            return "NEUTRAL"
+        if mn1_direction == Direction.NONE:
+            notes.append("Brak kierunku długoterminowego (MN1) — sygnał D1 bez kontekstu MN1.")
+            return "NEUTRAL"
+        if d1_direction == mn1_direction:
+            return "ALIGNED"
+        notes.append(
+            f"Konflikt trendów: D1={d1_direction}, MN1={mn1_direction} — "
+            "sygnał D1 oznaczony jako niepotwierdzony długoterminowo."
+        )
+        return "CONFLICT"
 
     def _trade_qualified(
         self,
         direction: str,
         setup_quality: str,
         d1: Optional[MarketContext],
-        h4: Optional[MarketStructure],
+        w1: Optional[MarketStructure],
         notes: list[str],
     ) -> bool:
         """Kwalifikacja transakcji: kierunek + konfiguracja + dane do ryzyka."""
@@ -171,8 +183,8 @@ class MultiTimeframeAnalyzer:
 def analyze_multi_timeframe(
     symbol: str,
     d1_context=None,
-    h4_structure=None,
-    h1_context=None,
+    w1_structure=None,
+    mn1_context=None,
     data_quality_per_timeframe=None,
     policy=None,
 ) -> MultiTimeframeAnalysis:
@@ -180,7 +192,7 @@ def analyze_multi_timeframe(
     return MultiTimeframeAnalyzer(policy=policy).analyze(
         symbol=symbol,
         d1_context=d1_context,
-        h4_structure=h4_structure,
-        h1_context=h1_context,
+        w1_structure=w1_structure,
+        mn1_context=mn1_context,
         data_quality_per_timeframe=data_quality_per_timeframe,
     )

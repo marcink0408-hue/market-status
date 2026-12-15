@@ -28,8 +28,8 @@ ENV_MAX_RETRIES = "MARKET_STATUS_MAX_RETRIES"
 ENV_RETRY_BACKOFF_SECONDS = "MARKET_STATUS_RETRY_BACKOFF_SECONDS"
 
 ENV_MAX_DATA_AGE_D1 = "MARKET_STATUS_MAX_DATA_AGE_DAYS_D1"
-ENV_MAX_DATA_AGE_H4 = "MARKET_STATUS_MAX_DATA_AGE_DAYS_H4"
-ENV_MAX_DATA_AGE_H1 = "MARKET_STATUS_MAX_DATA_AGE_DAYS_H1"
+ENV_MAX_DATA_AGE_W1 = "MARKET_STATUS_MAX_DATA_AGE_DAYS_W1"
+ENV_MAX_DATA_AGE_MN1 = "MARKET_STATUS_MAX_DATA_AGE_DAYS_MN1"
 ENV_PROVIDER_DELAY_MINUTES = "MARKET_STATUS_PROVIDER_DELAY_MINUTES"
 
 ENV_TELEGRAM_BOT_TOKEN = "TELEGRAM_BOT_TOKEN"
@@ -55,8 +55,8 @@ DEFAULT_MAX_RETRIES = 3
 DEFAULT_RETRY_BACKOFF_SECONDS = 10
 
 DEFAULT_MAX_DATA_AGE_DAYS_D1 = 4
-DEFAULT_MAX_DATA_AGE_DAYS_H4 = 1
-DEFAULT_MAX_DATA_AGE_DAYS_H1 = 0.25    # 6 godziny
+DEFAULT_MAX_DATA_AGE_DAYS_W1 = 2
+DEFAULT_MAX_DATA_AGE_DAYS_MN1 = 1
 DEFAULT_PROVIDER_DELAY_MINUTES = 60
 
 DEFAULT_RUN_HISTORY_RETENTION = 100    # liczba przechowywanych raportów przebiegów
@@ -127,8 +127,8 @@ class OpsConfig:
 
     # Świeżość danych (per interwał, nie jedna sztywna granica)
     max_data_age_days_d1: int = DEFAULT_MAX_DATA_AGE_DAYS_D1
-    max_data_age_days_h4: int = DEFAULT_MAX_DATA_AGE_DAYS_H4
-    max_data_age_days_h1: float = DEFAULT_MAX_DATA_AGE_DAYS_H1
+    max_data_age_days_w1: int = DEFAULT_MAX_DATA_AGE_DAYS_W1
+    max_data_age_days_mn1: int = DEFAULT_MAX_DATA_AGE_DAYS_MN1
     provider_delay_minutes: int = DEFAULT_PROVIDER_DELAY_MINUTES
 
     # Telegram — opcjonalny kanał powiadomień (brak nie blokuje systemu)
@@ -171,8 +171,8 @@ class OpsConfig:
             "retry_backoff_seconds": self.retry_backoff_seconds,
             "max_data_age_days": {
                 "D1": self.max_data_age_days_d1,
-                "H4": self.max_data_age_days_h4,
-                "H1": self.max_data_age_days_h1,
+                "W1": self.max_data_age_days_w1,
+                "MN1": self.max_data_age_days_mn1,
             },
             "provider_delay_minutes": self.provider_delay_minutes,
             "telegram_configured": bool(self.telegram_bot_token and self.telegram_chat_id),
@@ -209,8 +209,8 @@ def load_config() -> OpsConfig:
         max_retries=_env_int(ENV_MAX_RETRIES, DEFAULT_MAX_RETRIES),
         retry_backoff_seconds=_env_int(ENV_RETRY_BACKOFF_SECONDS, DEFAULT_RETRY_BACKOFF_SECONDS),
         max_data_age_days_d1=_env_int(ENV_MAX_DATA_AGE_D1, DEFAULT_MAX_DATA_AGE_DAYS_D1),
-        max_data_age_days_h4=_env_int(ENV_MAX_DATA_AGE_H4, DEFAULT_MAX_DATA_AGE_DAYS_H4),
-        max_data_age_days_h1=_env_float(ENV_MAX_DATA_AGE_H1, DEFAULT_MAX_DATA_AGE_DAYS_H1),
+        max_data_age_days_w1=_env_int(ENV_MAX_DATA_AGE_W1, DEFAULT_MAX_DATA_AGE_DAYS_W1),
+        max_data_age_days_mn1=_env_int(ENV_MAX_DATA_AGE_MN1, DEFAULT_MAX_DATA_AGE_DAYS_MN1),
         provider_delay_minutes=_env_int(ENV_PROVIDER_DELAY_MINUTES, DEFAULT_PROVIDER_DELAY_MINUTES),
         telegram_bot_token=_env_str(ENV_TELEGRAM_BOT_TOKEN),
         telegram_chat_id=_env_str(ENV_TELEGRAM_CHAT_ID),

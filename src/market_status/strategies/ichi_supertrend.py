@@ -84,7 +84,7 @@ class IchiSuperTrendStrategy(Strategy):
 
     @property
     def required_timeframes(self) -> list[str]:
-        return [Timeframe.D1, Timeframe.H4]
+        return [Timeframe.D1, Timeframe.W1, Timeframe.MN1]
 
     @property
     def required_indicators(self) -> list[str]:
@@ -92,7 +92,7 @@ class IchiSuperTrendStrategy(Strategy):
 
     @property
     def required_data(self) -> list[str]:
-        return ["ohlc_d1", "ohlc_h4"]
+        return ["ohlc_d1", "ohlc_w1", "ohlc_mn1"]
 
     @property
     def params(self) -> dict:
@@ -159,7 +159,8 @@ class IchiSuperTrendStrategy(Strategy):
         structure = inputs.market_structure
         indicators = inputs.indicators
         candles_d1 = inputs.candles_d1
-        candles_h4 = inputs.candles_h4
+        candles_w1 = inputs.candles_w1
+        candles_mn1 = inputs.candles_mn1
 
         p = self.params
         direction = Direction.NONE
@@ -195,6 +196,49 @@ class IchiSuperTrendStrategy(Strategy):
 
         # Cena bieżąca
         last_close = ctx.last_close
+
+        # ---- Kontekst wielointerwałowy: W1 (potwierdzenie) i MN1 (długoterminowy) ----
+        ichi_w1: Optional[dict] = None
+        st_w1: Optional[dict] = None
+        ichi_mn1: Optional[dict] = None
+        st_mn1: Optional[dict] = None
+        for ind in indicators:
+            if ind.name == "ichimoku" and ind.timeframe == Timeframe.W1 and ind.values:
+                ichi_w1 = ind.values if isinstance(ind.values, dict) else None
+            if ind.name == "supertrend" and ind.timeframe == Timeframe.W1 and ind.values:
+                st_w1 = ind.values if isinstance(ind.values, dict) else None
+            if ind.name == "ichimoku" and ind.timeframe == Timeframe.MN1 and ind.values:
+                ichi_mn1 = ind.values if isinstance(ind.values, dict) else None
+            if ind.name == "supertrend" and ind.timeframe == Timeframe.MN1 and ind.values:
+                st_mn1 = ind.values if isinstance(ind.values, dict) else None
+
+        # Kierunek długoterminowy z MN1 (chmura Ichimoku + SuperTrend)
+        mn1_direction = Direction.NONE
+        if ichi_mn1 and st_mn1:
+            mn1_senkou_a = ichi_mn1.get("senkou_span_a")
+            mn1_senkou_b = ichi_mn1.get("senkou_span_b")
+            mn1_st_dir = st_mn1.get("direction")
+            if mn1_senkou_a is not None and mn1_senkou_b is not None and mn1_st_dir is not None:
+                if mn1_senkou_a > mn1_senkou_b and mn1_st_dir == 1:
+                    mn1_direction = Direction.LONG
+                elif mn1_senkou_a < mn1_senkou_b and mn1_st_dir == -1:
+                    mn1_direction = Direction.SHORT
+
+        # Kierunek średnioterminowy z W1 (potwierdzenie)
+        w1_direction = Direction.NONE
+        if ichi_w1 and st_w1:
+            w1_senkou_a = ichi_w1.get("senkou_span_a")
+            w1_senkou_b = ichi_w1.get("senkou_span_b")
+            w1_st_dir = st_w1.get("direction")
+            if w1_senkou_a is not None and w1_senkou_b is not None and w1_st_dir is not None:
+                if w1_senkou_a > w1_senkou_b and w1_st_dir == 1:
+                    w1_direction = Direction.LONG
+                elif w1_senkou_a < w1_senkou_b and w1_st_dir == -1:
+                    w1_direction = Direction.SHORT
+
+        # Ocena zgodności trendów (MN1 → W1 → D1)
+        mn1_aligned = mn1_direction == Direction.NONE or mn1_direction == direction
+        w1_aligned = w1_direction == Direction.NONE or w1_direction == direction
 
         # ================================================================
         # ETAP 0: BRAK POTWIERDZONEGO TRENDU — sprawdź dostępność danych
@@ -284,6 +328,32 @@ class IchiSuperTrendStrategy(Strategy):
                 direction=None,
                 description="Brak kierunku trendu — SuperTrend nieosiągalny",
             ))
+
+        # ================================================================
+        # ETAP 2b: ZGODNOŚĆ TRENDU WIELOINTERWAŁOWY (MN1 → W1 → D1)
+        # ================================================================
+        current_stage = 2
+        cond_w1_aligned = w1_aligned
+        cond_mn1_aligned = mn1_aligned
+        conditions.append(StrategyCondition(
+            name="W1 zgodny z kierunkiem D1 (potwierdzenie średnioterminowe)",
+            met=cond_w1_aligned, weight=1.0,
+            direction=direction,
+            description=f"W1_direction={w1_direction}, D1_direction={direction}",
+        ))
+        conditions.append(StrategyCondition(
+            name="MN1 zgodny z kierunkiem D1 (kontekst długoterminowy)",
+            met=cond_mn1_aligned, weight=1.0,
+            direction=direction,
+            description=f"MN1_direction={mn1_direction}, D1_direction={direction}",
+        ))
+        if not cond_w1_aligned or not cond_mn1_aligned:
+            missing = []
+            if not cond_w1_aligned:
+                missing.append("W1")
+            if not cond_mn1_aligned:
+                missing.append("MN1")
+            rejection_reason = rejection_reason or f"Brak zgodności trendu na: {', '.join(missing)}"
 
         # ================================================================
         # ETAP 3: OCZEKIWANIE NA COFNIĘCIE / RETEST — strefa EMA 65

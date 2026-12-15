@@ -32,8 +32,8 @@ class YahooFinanceProvider(DataProvider):
 
     _TIMEFRAME_MAP = {
         Timeframe.D1: "1d",
-        Timeframe.H4: "1h",
-        Timeframe.H1: "1h",
+        Timeframe.W1: "1wk",
+        Timeframe.MN1: "1mo",
     }
 
     def __init__(self, registry=None):

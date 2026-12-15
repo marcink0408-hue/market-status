@@ -3,7 +3,7 @@
 Koordynuje cały proces analizy instrumentu:
 
 1. pobranie konfiguracji instrumentu (rejestr DATA),
-2. pobranie danych z warstwy DATA (D1, H4, H1),
+2. pobranie danych z warstwy DATA (D1, W1, MN1),
 3. ocena jakości i kompletności danych,
 4. przygotowanie kontekstu rynku (MARKET),
 5. obliczenie wskaźników (INDICATORS, cache per przebieg),
@@ -121,7 +121,7 @@ class MarketEngine:
                 xtb_symbol=symbol,
                 group="",
                 market_context=MarketContext(symbol=symbol, timeframe=Timeframe.D1, error=f"Nieznany instrument: {symbol}"),
-                market_structure=MarketStructure(symbol=symbol, timeframe=Timeframe.H4, error=f"Nieznany instrument: {symbol}"),
+                market_structure=MarketStructure(symbol=symbol, timeframe=Timeframe.W1, error=f"Nieznany instrument: {symbol}"),
                 engine_status=EngineStatus.DATA_ERROR,
                 error=f"Nieznany instrument w rejestrze: {symbol}",
             )
@@ -134,7 +134,7 @@ class MarketEngine:
                 xtb_symbol=instrument.xtb_symbol,
                 group=instrument.group,
                 market_context=MarketContext(symbol=symbol, timeframe=Timeframe.D1, error=f"Wyjątek: {exc}"),
-                market_structure=MarketStructure(symbol=symbol, timeframe=Timeframe.H4, error=f"Wyjątek: {exc}"),
+                market_structure=MarketStructure(symbol=symbol, timeframe=Timeframe.W1, error=f"Wyjątek: {exc}"),
                 engine_status=EngineStatus.FAILED,
                 error=f"Wyjątek podczas analizy: {exc}",
             )
@@ -181,7 +181,7 @@ class MarketEngine:
                 market_context=MarketContext(
                     symbol=symbol, timeframe=Timeframe.D1, error=err_msg),
                 market_structure=MarketStructure(
-                    symbol=symbol, timeframe=Timeframe.H4, error=err_msg),
+                    symbol=symbol, timeframe=Timeframe.W1, error=err_msg),
                 engine_status=EngineStatus.DATA_ERROR,
                 error=err_msg,
                 data_quality_per_timeframe=qualities,
@@ -205,44 +205,44 @@ class MarketEngine:
                     )
                 )
 
-        # Krok 4: MARKET — kontekst D1, struktura H4, kontekst H1
+        # Krok 4: MARKET — kontekst D1, struktura W1, kontekst MN1
         d1_df = add_all_indicators(dfs[Timeframe.D1])
         market_context = build_market_context(
             symbol, d1_df, data_quality=d1_quality
         )
         market_structure = MarketStructure(
-            symbol=symbol, timeframe=Timeframe.H4
+            symbol=symbol, timeframe=Timeframe.W1
         )
-        h1_context = None
-        if Timeframe.H4 in dfs:
-            h4_df = add_all_indicators(dfs[Timeframe.H4])
-            market_structure = build_market_structure(symbol, h4_df)
-        if Timeframe.H1 in dfs:
-            h1_df = add_all_indicators(dfs[Timeframe.H1])
-            h1_context = build_market_context(symbol, h1_df)
+        mn1_context = None
+        if Timeframe.W1 in dfs:
+            w1_df = add_all_indicators(dfs[Timeframe.W1])
+            market_structure = build_market_structure(symbol, w1_df)
+        if Timeframe.MN1 in dfs:
+            mn1_df = add_all_indicators(dfs[Timeframe.MN1])
+            mn1_context = build_market_context(symbol, mn1_df)
 
         # Krok 4 cont.: analiza wielointerwałowa
         # (kierunek, konfiguracja, gotowość do wejścia, kwalifikacja transakcji)
         multi_timeframe = self.multi_timeframe.analyze(
             symbol=symbol,
             d1_context=market_context,
-            h4_structure=market_structure,
-            h1_context=h1_context,
+            w1_structure=market_structure,
+            mn1_context=mn1_context,
             data_quality_per_timeframe=qualities,
         )
 
         # Krok 6-7: STRATEGIES — wykonanie ze statusami per strategia
         candles_d1 = candles_by_tf.get(Timeframe.D1, [])
-        candles_h4 = candles_by_tf.get(Timeframe.H4, [])
-        candles_h1 = candles_by_tf.get(Timeframe.H1, [])
+        candles_w1 = candles_by_tf.get(Timeframe.W1, [])
+        candles_mn1 = candles_by_tf.get(Timeframe.MN1, [])
         strategy_input = StrategyInput(
             symbol=symbol,
             market_context=market_context,
             market_structure=market_structure,
             indicators=indicator_results,
             candles_d1=candles_d1,
-            candles_h4=candles_h4,
-            candles_h1=candles_h1,
+            candles_w1=candles_w1,
+            candles_mn1=candles_mn1,
         )
 
         execution_results = self.strategy_registry.evaluate_all(
@@ -313,7 +313,7 @@ class MarketEngine:
                     xtb_symbol=symbol,
                     group="",
                     market_context=MarketContext(symbol=symbol, timeframe=Timeframe.D1, error=f"Wyjątek: {exc}"),
-                    market_structure=MarketStructure(symbol=symbol, timeframe=Timeframe.H4, error=f"Wyjątek: {exc}"),
+                    market_structure=MarketStructure(symbol=symbol, timeframe=Timeframe.W1, error=f"Wyjątek: {exc}"),
                     engine_status=EngineStatus.FAILED,
                     error=f"Wyjątek: {exc}",
                 )

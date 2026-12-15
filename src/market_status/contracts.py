@@ -83,8 +83,8 @@ class InstrumentGroup:
 
 class Timeframe:
     D1 = "D1"
-    H4 = "H4"
-    H1 = "H1"
+    W1 = "W1"
+    MN1 = "MN1"
 
 
 class StrategyType:
@@ -120,8 +120,8 @@ class IndicatorFamily:
 class TimeframeRole:
     """Rola interwiatu w analizie wielointerwałowej."""
     D1_CONTEXT = "D1_CONTEXT"   # nadrzędny kontekst i kierunek rynku
-    H4_STRUCTURE = "H4_STRUCTURE"  # struktura rynku i scenariusz
-    H1_ACTIVATION = "H1_ACTIVATION"  # warunki aktywacji i precyzja wejścia
+    W1_CONTEXT = "W1_CONTEXT"   # potwierdzenie trendu średnioterminowego
+    MN1_CONTEXT = "MN1_CONTEXT"  # kontekst długoterminowy, główny kierunek
 
 
 # ---------------------------------------------------------------------------
@@ -162,7 +162,7 @@ class Instrument(BaseModel):
     yahoo: Optional[str] = Field(None, description="Ticker Yahoo Finance (zachowane dla kompatybilności wstecznej)")
     xtb_symbol: str = Field(..., description="Symbol XTB (np. US500, UK100, EURUSD, GOLD)")
     group: str = Field(..., description="Grupa instrumentu: INDEKSY lub USD")
-    intervals: List[str] = Field(default_factory=lambda: ["D1", "H4", "H1"], description="Dostępne interwały")
+    intervals: List[str] = Field(default_factory=lambda: ["D1", "W1", "MN1"], description="Dostępne interwały")
     quote_ccy: Optional[str] = Field(None, description="Waluta kwotowania instrumentu")
     market_tz: str = Field("UTC", description="Strefa czasowa rynku instrumentu")
     params: dict = Field(default_factory=dict, description="Parametry specyficzne dla instrumentu")
@@ -186,7 +186,7 @@ class Candle(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     instrument_id: str = Field(..., description="Identyfikator wewnętrzny instrumentu z rejestru")
-    timeframe: str = Field(..., description="Interwał czasowy: D1 / H4 / H1")
+    timeframe: str = Field(..., description="Interwał czasowy: D1 / W1 / MN1")
     timestamp: datetime = Field(..., description="Czas otwarcia świecy (UTC, bez strefy)")
     open: float = Field(..., description="Cena otwarcia")
     high: float = Field(..., description="Cena najwyższa w okresie świecy")
@@ -209,7 +209,7 @@ class DataQuality(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     symbol: str = Field(..., description="Symbol instrumentu")
-    timeframe: str = Field(..., description="Interwał czasowy (D1, H4, H1)")
+    timeframe: str = Field(..., description="Interwał czasowy (D1, W1, MN1)")
     bars_count: int = Field(..., ge=0, description="Liczba pobranych świec")
     min_bars_required: int = Field(..., gt=0, description="Minimalna wymagana liczba świec")
     last_bar_time: Optional[datetime] = Field(None, description="Czas ostatniej dostępnej świecy")
@@ -261,7 +261,7 @@ class MarketStructure(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     symbol: str = Field(..., description="Symbol instrumentu")
-    timeframe: str = Field(Timeframe.H4, description="Interwał: H4")
+    timeframe: str = Field(Timeframe.W1, description="Interwał: zawsze W1 dla struktury")
     structure_type: str = Field("UNKNOWN", description="Typ struktury: TREND_UP / TREND_DOWN / RANGE / BREAKOUT")
     swing_high: Optional[float] = Field(None, description="Ostatni znaczący swing high")
     swing_low: Optional[float] = Field(None, description="Ostatni znaczący swing low")
@@ -310,8 +310,8 @@ class StrategyInput(BaseModel):
     market_structure: MarketStructure = Field(..., description="Struktura rynku (H4)")
     indicators: list[IndicatorResult] = Field(default_factory=list, description="Wskaźniki techniczne")
     candles_d1: list[Candle] = Field(default_factory=list, description="Świece D1 (do N ostatnich)")
-    candles_h4: list[Candle] = Field(default_factory=list, description="Świece H4 (do N ostatnich)")
-    candles_h1: list[Candle] = Field(default_factory=list, description="Świece H1 (do N ostatnich)")
+    candles_w1: list[Candle] = Field(default_factory=list, description="Świece W1 (do N ostatnich)")
+    candles_mn1: list[Candle] = Field(default_factory=list, description="Świece MN1 (do N ostatnich)")
 
 
 # ---------------------------------------------------------------------------
@@ -334,7 +334,7 @@ class MarketAnalysis(BaseModel):
     atr: Optional[float] = Field(None, description="ATR14")
     atr_pct: Optional[float] = Field(None, description="ATR w % ceny")
     market_context: MarketContext = Field(..., description="Kontekst rynku D1")
-    market_structure: MarketStructure = Field(..., description="Struktura rynku H4")
+    market_structure: MarketStructure = Field(..., description="Struktura rynku W1")
     strategy_results: list[StrategyResult] = Field(default_factory=list, description="Wyniki wszystkich strategii")
     execution_results: list[StrategyExecutionResult] = Field(default_factory=list, description="Szczegółowe wyniki wykonania strategii ze statusami")
     best_strategy_id: Optional[str] = Field(None, description="Id strategii z najwyższą zgodnością")
@@ -518,11 +518,11 @@ class MultiTimeframeAnalysis(BaseModel):
 
     symbol: str = Field(..., description="Symbol instrumentu")
     d1_context: Optional[MarketContext] = Field(None, description="Kontekst D1 — nadrzędny kierunek")
-    h4_structure: Optional[MarketStructure] = Field(None, description="Struktura H4 — scenariusz i poziomy")
-    h1_context: Optional[MarketContext] = Field(None, description="Kontekst H1 — warunki aktywacji (opcjonalnie)")
+    w1_structure: Optional[MarketStructure] = Field(None, description="Struktura W1 — potwierdzenie trendu")
+    mn1_context: Optional[MarketContext] = Field(None, description="Kontekst MN1 — długoterminowy kierunek")
     direction: str = Field(Direction.NONE, description="Kierunek rynku (D1): LONG / SHORT / NONE")
     setup_quality: str = Field("NONE", description="Jakość konfiguracji: NONE / WEAK / MODERATE / STRONG")
-    entry_ready: bool = Field(False, description="Gotowość do wejścia (trigger H1 / warunki wejścia)")
+    entry_ready: bool = Field(False, description="Gotowość do wejścia (warunki wejścia D1/W1)")
     trade_qualified: bool = Field(False, description="Kwalifikacja transakcji (kierunek + konfiguracja + ryzyko)")
     data_sufficient: bool = Field(False, description="Czy dane wystarczające do oceny na wymaganych interwałach")
     notes: list[str] = Field(default_factory=list, description="Uwagi i obserwacje (np. kierunek bez triggera)")

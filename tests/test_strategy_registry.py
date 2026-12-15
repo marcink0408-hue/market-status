@@ -88,7 +88,7 @@ def _base_inputs() -> StrategyInput:
     return StrategyInput(
         symbol="us500",
         market_context=MarketContext(symbol="us500", timeframe=Timeframe.D1, trend_direction=Direction.LONG),
-        market_structure=MarketStructure(symbol="us500", timeframe=Timeframe.H4),
+        market_structure=MarketStructure(symbol="us500", timeframe=Timeframe.W1),
         indicators=[IndicatorResult(name="SMA50", timeframe=Timeframe.D1, value=100.0, is_valid=True)],
     )
 

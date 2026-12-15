@@ -57,7 +57,7 @@ jobs:
         run: python --version
 
       - name: Uruchom pipeline analityczny (Market Engine → SafePublisher → state.json)
-        run: python .github/scripts/run_rebuild_pipeline.py
+        run: python .github/scripts/run_clean_pipeline.py
 
       - name: Set up Node
         uses: actions/setup-node@v5

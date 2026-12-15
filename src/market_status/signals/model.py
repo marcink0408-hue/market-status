@@ -44,8 +44,8 @@ class Signal(BaseModel):
     # --- kontekst analizy -------------------------------------------------
     timeframes: List[str] = Field(default_factory=list, description="Interwały wykorzystane do analizy")
     d1_context: Optional[Dict[str, Any]] = Field(None, description="Kontekst D1 (kierunek rynku, ATR, régimen)")
-    h4_structure: Optional[Dict[str, Any]] = Field(None, description="Struktura H4 (scenariusz, poziomy kluczowe)")
-    h1_conditions: Optional[Dict[str, Any]] = Field(None, description="Warunki aktywacji H1 (trigger wejścia)")
+    w1_structure: Optional[Dict[str, Any]] = Field(None, description="Struktura W1 (scenariusz, poziomy kluczowe)")
+    mn1_conditions: Optional[Dict[str, Any]] = Field(None, description="Warunki MN1 (kontekst długoterminowy)")
 
     # --- poziomy (opcjonalne — strategia definiuje własne reguły) ---------
     entry: Optional[float] = Field(None, description="Poziom wejścia (jeśli strategia go definiuje)")

@@ -102,7 +102,7 @@ class AnalysisCoordinator:
         # Krok 2: INDICATORS — obliczenie wskaźników
         df_ind = add_all_indicators(df)
 
-        # Krok 3: MARKET — kontekst D1 i struktura H4 (D1 jako proxy dla H4)
+        # Krok 3: MARKET — kontekst D1 i struktura W1 (W1 jako struktura większego interwału)
         market_context = build_market_context(symbol, df_ind, data_quality=quality)
         market_structure = build_market_structure(symbol, df_ind)
 

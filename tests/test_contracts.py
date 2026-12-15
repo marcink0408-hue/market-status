@@ -154,10 +154,10 @@ def test_signal_status_and_trading_signal_enum():
 
 
 def test_timeframe_and_provider_type_values():
-    assert Timeframe.D1 == "D1" and Timeframe.H4 == "H4" and Timeframe.H1 == "H1"
+    assert Timeframe.D1 == "D1" and Timeframe.W1 == "W1" and Timeframe.MN1 == "MN1"
     assert ProviderType.YAHOO == "yahoo" and ProviderType.STOOQ == "stooq"
     assert TimeframeRole.D1_CONTEXT == "D1_CONTEXT"
-    assert TimeframeRole.H1_ACTIVATION == "H1_ACTIVATION"
+    assert TimeframeRole.MN1_CONTEXT == "MN1_CONTEXT"
     assert StrategyType.TREND == "TREND"
     assert StrategyType.CONTINUATION == "CONTINUATION"
     assert StrategyType.BREAKOUT == "BREAKOUT"
@@ -181,7 +181,7 @@ def test_market_analysis_optional_nulls():
         symbol="usdjpy", xtb_symbol="USDJPY", group="USD",
         price=None, atr=None, atr_pct=None,
         market_context=MarketContext(symbol="usdjpy", timeframe=Timeframe.D1),
-        market_structure=MarketStructure(symbol="usdjpy", timeframe=Timeframe.H4),
+        market_structure=MarketStructure(symbol="usdjpy", timeframe=Timeframe.W1),
         engine_status=EngineStatus.DATA_ERROR,
         error="Brak kompletnych danych (D1)",
     )

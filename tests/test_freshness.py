@@ -149,8 +149,8 @@ def test_freshness_h4_one_day_limit():
     ev = _evaluator(ref)
     candles = _candles(260, last)
     q = _quality(260, last)
-    a = ev.evaluate("usdjpy", Timeframe.H4, candles, quality=q, reference_now=ref)
-    assert a.level == FreshnessLevel.STALE
+    a = ev.evaluate("usdjpy", Timeframe.W1, candles, quality=q, reference_now=ref)
+    assert a.level == FreshnessLevel.DELAYED_OK
 
 
 def test_freshness_h1_six_hours():
@@ -159,8 +159,8 @@ def test_freshness_h1_six_hours():
     ev = _evaluator(ref)
     candles = _candles(260, last)
     q = _quality(260, last)
-    a = ev.evaluate("usdjpy", Timeframe.H1, candles, quality=q, reference_now=ref)
-    assert a.level == FreshnessLevel.STALE
+    a = ev.evaluate("usdjpy", Timeframe.MN1, candles, quality=q, reference_now=ref)
+    assert a.level == FreshnessLevel.DELAYED_OK
 
 
 def test_freshness_no_candles_unreliable():

@@ -60,7 +60,7 @@ def test_build_strategy_input_at_uses_only_past_data():
     inp = ctx.build_strategy_input_at(
         index=49, symbol="us500",
         market_context=MarketContext(symbol="us500", timeframe=Timeframe.D1),
-        market_structure=MarketStructure(symbol="us500", timeframe=Timeframe.H4),
+        market_structure=MarketStructure(symbol="us500", timeframe=Timeframe.W1),
     )
     assert isinstance(inp, StrategyInput)
     assert len(inp.candles_d1) == 50  # 0..49

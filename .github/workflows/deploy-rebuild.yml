@@ -5,11 +5,17 @@ on:
     branches:
       - rebuild
     paths:
+      - '.github/scripts/**'
+      - '.github/workflows/**'
       - 'src/market_status/**'
       - 'frontend-react/**'
       - 'requirements.txt'
       - 'package.json'
-      - '.github/workflows/deploy-rebuild.yml'
+      - 'package-lock.json'
+      - 'pyproject.toml'
+      - 'setup.py'
+      - 'setup.cfg'
+      - 'vite.config.*'
   workflow_dispatch:
   schedule:
     # 05:30 UTC, poniedziałek–piątek (po zamknięciu D1 poprzedniego dnia)

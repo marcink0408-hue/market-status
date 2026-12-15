@@ -1,7 +1,7 @@
 """Uruchamia pipeline analityczny Market Status (clean architecture).
 
 Wire-up: YahooFinanceProvider → RunOrchestrator → SafePublisher → state.json,
-a następnie badania RESEARCH (ichi_supertrend, interwały D1/W1/MN1).
+a następnie badania RESEARCH (ichi_supertrend, interwały D1/W1/MN1) i generowanie wykresów.
 
 Wyjście: JSON podsumowania do stdout; kod wyjścia 0 przy sukcesie/częściowym sukcesie,
 1 przy błędzie krytycznym lub braku publikacji.
@@ -31,10 +31,79 @@ from src.market_status.ops.orchestrator import RunOrchestrator
 from src.market_status.ops.cli import SUCCESS_STATUSES
 
 
+def _generate_charts(output_dir: str = "output") -> list[str]:
+    """Generuje pliki wykresów OHLC dla wszystkich instrumentów z rejestru.
+
+    Pliki są zapisywane jako output/<symbol>_chart.json (źródło dla _publish_charts).
+    Format zgodny z oczekiwaniami frontendu i chart_adapter.py:
+    { xtb_symbol, decimals, last_bar_date, last_close, candles: [{time,o,h,l,c,volume}] }
+    Nie tworzy sztucznych świec — gdy brak danych, plik nie jest generowany.
+    """
+    import pandas as pd
+
+    provider = YahooFinanceProvider()
+    charts: list[str] = []
+    for symbol in DEFAULT_REGISTRY.list_symbols():
+        instrument = DEFAULT_REGISTRY.get(symbol)
+        if instrument is None:
+            print(f"      Wykres: pominięto nieznany instrument {symbol}")
+            continue
+        try:
+            result = provider.fetch_candles(
+                instrument_id=instrument.instrument_id,
+                timeframe="D1",
+            )
+        except Exception as exc:
+            print(f"      Wykres: błąd pobierania {symbol}: {exc}")
+            continue
+        if result.error or not result.candles:
+            print(f"      Wykres: brak danych D1 dla {symbol}: {result.error or 'puste'}")
+            continue
+
+        candles = result.candles
+        last = candles[-1]
+        xtb_symbol = instrument.xtb_symbol.upper()
+        decimals = instrument.decimals
+        payload = {
+            "xtb_symbol": xtb_symbol,
+            "decimals": decimals,
+            "last_bar_date": last.timestamp.strftime("%Y-%m-%d"),
+            "last_close": last.close,
+            "candles": [
+                {
+                    "time": c.timestamp.strftime("%Y-%m-%d"),
+                    "o": c.open,
+                    "h": c.high,
+                    "l": c.low,
+                    "c": c.close,
+                    "volume": c.volume,
+                }
+                for c in candles
+            ],
+        }
+        src_path = os.path.join(output_dir, f"{symbol}_chart.json")
+        tmp_path = src_path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False, default=str)
+        os.replace(tmp_path, src_path)
+        charts.append(src_path)
+        print(f"      Wykres wygenerowany: {src_path} ({len(candles)} świec)")
+    return charts
+
+
 def main() -> int:
     provider = YahooFinanceProvider()
     orchestrator = RunOrchestrator(provider=provider)
     result = orchestrator.run(force=True)
+
+    # --- Krok dodatkowy: generowanie wykresów OHLC -------------------------
+    chart_srcs = _generate_charts(output_dir="output")
+
+    # --- Krok dodatkowy: publikacja wykresów do output/chart/ --------------
+    published_charts = _publish_charts(output_dir="output")
+
+    # --- Krok dodatkowy: badania RESEARCH ----------------------------------
+    research_ok = _run_research(output_dir="output")
 
     summary = {
         "run_id": result.run_id,
@@ -43,6 +112,9 @@ def main() -> int:
         "finished_at": result.finished_at,
         "errors": result.errors,
         "alerts": result.alerts,
+        "charts_generated": len(chart_srcs),
+        "charts_published": len(published_charts),
+        "research_ok": research_ok,
         "publication": {
             "ok": result.publication_result.ok if result.publication_result else None,
             "path": result.publication_result.path if result.publication_result else None,
@@ -175,10 +247,10 @@ def _run_research(output_dir: str = "output") -> bool:
             validation_method=ValidationMethod.OUT_OF_SAMPLE,
             validation_config={
                 "train_start": start.isoformat(),
-                "train_end": datetime(end.year - 1, end.month, end.day).isoformat(),
-                "validation_start": datetime(end.year - 1, end.month, end.day).isoformat(),
-                "validation_end": datetime(end.year - 2, end.month, end.day).isoformat(),
-                "holdout_start": datetime(end.year - 2, end.month, end.day).isoformat(),
+                "train_end": datetime(end.year - 2, end.month, end.day).isoformat(),
+                "validation_start": datetime(end.year - 2, end.month, end.day).isoformat(),
+                "validation_end": datetime(end.year - 1, end.month, end.day).isoformat(),
+                "holdout_start": datetime(end.year - 1, end.month, end.day).isoformat(),
                 "holdout_end": end.isoformat(),
             },
         )

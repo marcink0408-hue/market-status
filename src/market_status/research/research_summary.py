@@ -28,7 +28,7 @@ from .contracts_research import EvidenceQualityClass
 
 
 SCHEMA_VERSION = "1.0.0"
-ENGINE_VERSION = "3.0.0-rebuild"
+ENGINE_VERSION = "3.0.0-clean"
 BACKUP_EXT = ".bak"
 
 

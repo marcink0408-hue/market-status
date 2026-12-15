@@ -145,7 +145,7 @@ class RunRecord:
     started_at: str
     finished_at: Optional[str] = None
     status: str = RUN_STATUS_STARTED
-    engine_version: str = "3.0.0-rebuild"
+    engine_version: str = "3.0.0-clean"
     config_report: Dict[str, Any] = field(default_factory=dict)
     instruments: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     stage_statuses: Dict[str, str] = field(default_factory=dict)
@@ -185,7 +185,7 @@ class RunRecord:
             started_at=data.get("started_at", ""),
             finished_at=data.get("finished_at"),
             status=data.get("status", RUN_STATUS_STARTED),
-            engine_version=data.get("engine_version", "3.0.0-rebuild"),
+            engine_version=data.get("engine_version", "3.0.0-clean"),
             config_report=data.get("config_report", {}) or {},
             instruments=data.get("instruments", {}) or {},
             stage_statuses=data.get("stage_statuses", {}) or {},

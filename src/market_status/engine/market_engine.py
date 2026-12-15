@@ -81,7 +81,7 @@ class MarketEngine:
     Wersja silnika jest stała dla całej klasy (engine_version w raporcie).
     """
 
-    VERSION = "3.0.0-rebuild"
+    VERSION = "3.0.0-clean"
 
     def __init__(
         self,
@@ -200,6 +200,7 @@ class MarketEngine:
                         name=calc.name,
                         timeframe=tf,
                         value=calc.value,
+                        values=calc.values,
                         is_valid=calc.is_valid,
                         error=calc.error,
                     )

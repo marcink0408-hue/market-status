@@ -54,7 +54,7 @@ class PublicationContract(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     schema_version: str = Field("1.0.0", description="Wersja schematu kontraktu publikacji")
-    engine_version: str = Field("3.0.0-rebuild", description="Wersja silnika w momencie publikacji")
+    engine_version: str = Field("3.0.0-clean", description="Wersja silnika w momencie publikacji")
     run_id: str = Field(..., description="Identyfikator źródłowego przebiegu")
     generated_at: str = Field(..., description="Czas wygenerowania publikacji (UTC)")
     last_good_analysis_at: Optional[str] = Field(None, description="Czas ostatniej poprawnej analizy")

@@ -405,6 +405,7 @@ class IchimokuCalculator(_BaseCalculator):
         return IndicatorCalculation(
             name=self._spec.name, timeframe=timeframe, params={},
             value=None,
+            values=last,
             is_valid=all(
                 v is not None for k, v in last.items()
                 if k not in ("chikou",)
@@ -430,7 +431,9 @@ class SuperTrendCalculator(_BaseCalculator):
         )
         return IndicatorCalculation(
             name=self._spec.name, timeframe=timeframe, params={},
-            value=last["supertrend"], is_valid=last["supertrend"] is not None,
+            value=last["supertrend"],
+            values=last,
+            is_valid=last["supertrend"] is not None,
         )
 
 

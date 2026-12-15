@@ -398,7 +398,7 @@ class RunOrchestrator:
                     }
                     freshness_summary[f"{symbol}:{tf}"] = freshness.level
 
-                    if freshness.level == FreshnessLevel.CURRENT:
+                    if freshness.level in (FreshnessLevel.CURRENT, FreshnessLevel.DELAYED_OK):
                         any_current = True
                     if freshness.level in (FreshnessLevel.STALE, FreshnessLevel.UNRELIABLE):
                         inst_result["data_errors"].extend(freshness.issues)
@@ -410,13 +410,22 @@ class RunOrchestrator:
                         errors.append(f"{symbol} [{tf}]: {result.error}")
 
                 d1 = inst_result["freshness"].get("D1", {})
-                if d1.get("level") in (
-                    FreshnessLevel.STALE,
-                    FreshnessLevel.UNRELIABLE,
-                    FreshnessLevel.INCOMPLETE,
-                ):
+                d1_level = d1.get("level")
+                if d1_level == FreshnessLevel.STALE:
                     inst_result["status"] = "DATA_ERROR"
+                    inst_result["data_errors"].append("D1 dane nieaktualne (STALE)")
                     stage_statuses["fetch_data"] = STAGE_FAILED
+                elif d1_level == FreshnessLevel.INCOMPLETE:
+                    inst_result["status"] = "DATA_ERROR"
+                    inst_result["data_errors"].append("D1 dane niekompletne (INCOMPLETE)")
+                    stage_statuses["fetch_data"] = STAGE_FAILED
+                elif d1_level == FreshnessLevel.UNRELIABLE:
+                    # Dane niewiarygodne (np. istotne naruszenia OHLC) — nie
+                    # blokują całego instrumentu, ale sygnalizują brak READY.
+                    inst_result["status"] = "DATA_UNRELIABLE"
+                    inst_result["data_warnings"].append(
+                        "D1 dane oznaczone jako niewiarygodne — wykres dostępny z ostrzeżeniem, brak sygnału READY"
+                    )
                 instrument_results[symbol] = inst_result
 
             stage_statuses["fetch_data"] = STAGE_OK
@@ -746,6 +755,8 @@ class RunOrchestrator:
                         for s in (analysis.strategy_results or [])
                     ]
                     najlepsza = analysis.best_strategy_id
+            elif inst_res.get("status") == "DATA_UNRELIABLE":
+                status = "DATA_UNRELIABLE"
             elif inst_res.get("status") == "DATA_ERROR":
                 status = "DATA_ERROR"
             else:

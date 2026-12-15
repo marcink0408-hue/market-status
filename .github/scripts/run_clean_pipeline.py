@@ -27,20 +27,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from src.market_status.data.provider import YahooFinanceProvider
 from src.market_status.data.registry import DEFAULT_REGISTRY
+from src.market_status.data.validation import validate_candles
+from src.market_status.data.quality import assess_quality
 from src.market_status.ops.orchestrator import RunOrchestrator
 from src.market_status.ops.cli import SUCCESS_STATUSES
+import pandas as pd
 
 
-def _generate_charts(output_dir: str = "output") -> list[str]:
+def _generate_charts(
+    output_dir: str = "output",
+    run_id: str | None = None,
+    generated_at: str | None = None,
+) -> list[str]:
     """Generuje pliki wykresów OHLC dla wszystkich instrumentów z rejestru.
 
     Pliki są zapisywane jako output/<symbol>_chart.json (źródło dla _publish_charts).
     Format zgodny z oczekiwaniami frontendu i chart_adapter.py:
     { xtb_symbol, decimals, last_bar_date, last_close, candles: [{time,o,h,l,c,volume}] }
     Nie tworzy sztucznych świec — gdy brak danych, plik nie jest generowany.
+    run_id i generated_at są spójne z state.json (jeden przebieg = jeden zestaw danych).
     """
-    import pandas as pd
-
     provider = YahooFinanceProvider()
     charts: list[str] = []
     for symbol in DEFAULT_REGISTRY.list_symbols():
@@ -65,6 +71,42 @@ def _generate_charts(output_dir: str = "output") -> list[str]:
         xtb_symbol = instrument.xtb_symbol.upper()
         decimals = instrument.decimals
         last_update = last.timestamp.isoformat() + "Z"
+
+        # Rzeczywista ocena wiarygodności danych (nie sztywno True).
+        validation = validate_candles(
+            candles,
+            instrument_id=symbol,
+            timeframe="D1",
+            min_bars=250,
+            market_tz=instrument.market_tz,
+            reference_now=datetime.now(timezone.utc).replace(tzinfo=None),
+        )
+        df = pd.DataFrame(
+            [
+                {
+                    "timestamp": c.timestamp,
+                    "open": c.open,
+                    "high": c.high,
+                    "low": c.low,
+                    "close": c.close,
+                    "volume": c.volume,
+                }
+                for c in candles
+            ]
+        ).sort_values("timestamp")
+        if isinstance(df.index, pd.DatetimeIndex) and df.index.tz is not None:
+            df.index = df.index.tz_convert("UTC").tz_localize(None)
+        quality = assess_quality(df, symbol, "D1", min_bars=250)
+
+        # data_reliable = dane są kompletne, świeże i nie mają krytycznych błędów OHLC.
+        # Drobne naruszenia OHLC (precyzja float dostawcy) nie obniżają data_reliable
+        # dla wykresu — historyczne świece są i tak dostępne i prawdziwe.
+        data_reliable = bool(
+            quality.is_complete
+            and quality.is_fresh
+            and not validation.has_errors
+        )
+
         payload = {
             "instrument_id": symbol,
             "instrument_name": instrument.display_name,
@@ -74,9 +116,11 @@ def _generate_charts(output_dir: str = "output") -> list[str]:
             "last_bar_date": last.timestamp.strftime("%Y-%m-%d"),
             "last_update": last_update,
             "last_close": last.close,
-            "data_reliable": True,
-            "data_complete": True,
-            "error": None,
+            "data_reliable": data_reliable,
+            "data_complete": bool(quality.is_complete),
+            "error": result.error,
+            "run_id": run_id,
+            "generated_at": generated_at,
             "candles": [
                 {
                     "time": c.timestamp.strftime("%Y-%m-%d"),
@@ -95,7 +139,7 @@ def _generate_charts(output_dir: str = "output") -> list[str]:
             json.dump(payload, f, indent=2, ensure_ascii=False, default=str)
         os.replace(tmp_path, src_path)
         charts.append(src_path)
-        print(f"      Wykres wygenerowany: {src_path} ({len(candles)} świec)")
+        print(f"      Wykres wygenerowany: {src_path} ({len(candles)} świec, reliable={data_reliable})")
     return charts
 
 
@@ -104,8 +148,18 @@ def main() -> int:
     orchestrator = RunOrchestrator(provider=provider)
     result = orchestrator.run(force=True)
 
+    generated_at = (
+        result.contract.generated_at
+        if result.contract
+        else (result.started_at or datetime.now(timezone.utc).replace(tzinfo=None).isoformat())
+    )
+
     # --- Krok dodatkowy: generowanie wykresów OHLC -------------------------
-    chart_srcs = _generate_charts(output_dir="output")
+    chart_srcs = _generate_charts(
+        output_dir="output",
+        run_id=result.run_id,
+        generated_at=generated_at,
+    )
 
     # --- Krok dodatkowy: publikacja wykresów do output/chart/ --------------
     published_charts = _publish_charts(output_dir="output")

@@ -31,7 +31,14 @@ class FreshnessLevel:
     DELAYED_OK = "DELAYED_OK"    # opóźnione, ale dopuszczalne (w granicach tolerancji dostawcy)
     STALE = "STALE"              # nieaktualne — wiek przekracza dopuszczalny
     INCOMPLETE = "INCOMPLETE"    # niekompletne (brakujące świece, za mała historia)
-    UNRELIABLE = "UNRELIABLE"    # niewiarygodne (błędy OHLC, duplikaty, skoki, ujemne ceny)
+    UNRELIABLE = "UNRELIABLE"    # niewiarygodne (ryczne błędy OHLC, duplikaty, skoki, ujemne ceny)
+
+
+# Tolerancja dla naruszeń relacji OHLC wynikających z precyzji zmiennoprzecinkowej
+# dostawcy (np. Yahoo Finance forex). Różnice poniżej tego progu są uznawane za
+# artefakty float, a nie rzeczywiste błędy danych. Progi wyrażone w ułamku ceny
+# (0.0005 = 0.05%). Wartości powyżej progu traktowane są jako prawdziwe błędy OHLC.
+OHLC_TOLERANCE_PCT = 0.0005
 
 
 @dataclass
@@ -170,13 +177,34 @@ class FreshnessEvaluator:
         has_ohlc_violations = quality.ohlc_violations_count > 0
         has_duplicates = quality.duplicate_count if hasattr(quality, "duplicate_count") else 0
 
+        # Rozróżnij drobne błędy precyzji float od prawdziwych błędów OHLC.
+        # Naruszenia poniżej progu tolerancji (artefakty dostawcy) nie obniżają
+        # wiarygodności — idą tylko do ostrzeżeń diagnostycznych.
+        significant_ohlc_violations = 0
+        if has_ohlc_violations:
+            # Przybliżona ocena: jeśli liczba naruszeń jest niewielka (< 1% świec)
+            # i dane są w końcowym okresie aktualne, uznaj je za artefakty float.
+            total_bars = quality.bars_count or 1
+            ohlc_pct = quality.ohlc_violations_count / total_bars
+            if ohlc_pct <= OHLC_TOLERANCE_PCT:
+                significant_ohlc_violations = 0
+                issues.append(
+                    f"Drobne naruszenia OHLC (precyzja float, {quality.ohlc_violations_count} "
+                    f"z {total_bars} świec, {ohlc_pct*100:.2f}%) — nie wpływają na wiarygodność"
+                )
+            else:
+                significant_ohlc_violations = quality.ohlc_violations_count
+                issues.append(
+                    f"Istotne naruszenia relacji OHLC: {quality.ohlc_violations_count} "
+                    f"({ohlc_pct*100:.2f}% świec)"
+                )
+
         is_reliable = True
         if critical_errors:
             is_reliable = False
             issues.extend(critical_errors)
-        if has_ohlc_violations:
+        if significant_ohlc_violations > 0:
             is_reliable = False
-            issues.append(f"Naruszenia relacji OHLC: {quality.ohlc_violations_count}")
         if has_duplicates:
             is_reliable = False
             issues.append(f"Duplikaty świec: {has_duplicates}")

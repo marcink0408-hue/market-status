@@ -85,7 +85,6 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
       <div ref={ref} className="chart-panel chart-empty" style={{ width: '100%', height: sz.h > 0 ? sz.h : 360, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#9ca3af', background: '#0e0d0d' }}>
         <p>Wykres niedostępny.</p>
         <p className="muted">{det}</p>
-        {!reliable && <p className="muted">Dane tego instrumentu są oznaczone jako niewiarygodne — wykres nie jest wyświetlany.</p>}
       </div>
     );
   }

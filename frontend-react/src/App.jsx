@@ -43,8 +43,29 @@ export default function App() {
   const [welcome, setWelcome] = useState(true);
   const [view, setView] = useState('dashboard');
   const [activeSymbol, setActiveSymbol] = useState(null);
+  const [viewHistory, setViewHistory] = useState([]);
 
   const welcomeLine = welcomeSummary(instruments, lastBarDate);
+
+  const goToView = (nextView, symbol = null) => {
+    setViewHistory((prev) => [...prev, view]);
+    setView(nextView);
+    setActiveSymbol(symbol);
+  };
+
+  const goBack = () => {
+    setViewHistory((prev) => {
+      if (prev.length === 0) {
+        setView('dashboard');
+        setActiveSymbol(null);
+        return [];
+      }
+      const previous = prev[prev.length - 1];
+      setView(previous);
+      setActiveSymbol(null);
+      return prev.slice(0, -1);
+    });
+  };
 
   const defaultSymbol = useMemo(() => {
     const ready = instruments.filter((i) => i.status === 'READY');
@@ -121,21 +142,21 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => { setView('signals'); setActiveSymbol(null); }}
+          onClick={() => goToView('signals')}
           className={`ms-nav-btn ${view === 'signals' ? 'ms-nav-active' : ''}`}
         >
           Sygnały i cykl życia
         </button>
         <button
           type="button"
-          onClick={() => { setView('monitoring'); setActiveSymbol(null); }}
+          onClick={() => goToView('monitoring')}
           className={`ms-nav-btn ${view === 'monitoring' ? 'ms-nav-active' : ''}`}
         >
           Monitoring i wiarygodność
         </button>
         <button
           type="button"
-          onClick={() => { setView('research'); setActiveSymbol(null); }}
+          onClick={() => goToView('research')}
           className={`ms-nav-btn ${view === 'research' ? 'ms-nav-active' : ''}`}
         >
           Research i jakość strategii
@@ -156,18 +177,18 @@ export default function App() {
         {isInstrumentView ? (
           <InstrumentDetail
             activeSymbol={activeSymbol}
-            onBack={() => { setView('dashboard'); setActiveSymbol(null); }}
+            onBack={goBack}
           />
         ) : view === 'signals' ? (
-          <SignalsPanel contract={contract} />
+          <SignalsPanel contract={contract} onBack={goBack} />
         ) : view === 'monitoring' ? (
-          <MonitoringPanel contract={contract} />
+          <MonitoringPanel contract={contract} onBack={goBack} />
         ) : view === 'research' ? (
-          <ResearchPanel contract={contract} />
+          <ResearchPanel contract={contract} onBack={goBack} />
         ) : (
           <MarketDashboard
             contract={contract}
-            onSelect={(symbol) => { setView('instrument'); setActiveSymbol(symbol); }}
+            onSelect={(symbol) => goToView('instrument', symbol)}
           />
         )}
       </main>

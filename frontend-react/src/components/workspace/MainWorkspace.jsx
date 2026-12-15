@@ -9,6 +9,7 @@ export default function MainWorkspace({
   chartLoading,
   chartError,
   loadChart,
+  onBack,
 }) {
   const instrument =
     instruments.find((i) => String(i.symbol).toLowerCase() === String(activeSymbol).toLowerCase()) ||
@@ -36,6 +37,10 @@ export default function MainWorkspace({
   if (!instrument) {
     return (
       <section className="chart-section">
+        <div className="ms-sub-header">
+          <button type="button" onClick={onBack} className="btn-back">← Wróć</button>
+          <h2>Wybierz instrument</h2>
+        </div>
         <div className="empty">Wybierz instrument, aby wyświetlić wykres.</div>
       </section>
     );
@@ -43,9 +48,12 @@ export default function MainWorkspace({
 
   return (
     <section className="chart-section" aria-labelledby="chart-heading">
-      <h2 id="chart-heading" className="chart-title">
-        Wykres — {formatSymbolName(instrument.xtb_symbol || instrument.symbol)} (D1)
-      </h2>
+      <div className="ms-sub-header">
+        <button type="button" onClick={onBack} className="btn-back">← Wróć</button>
+        <h2 id="chart-heading" className="chart-title">
+          Wykres — {formatSymbolName(instrument.xtb_symbol || instrument.symbol)} (D1)
+        </h2>
+      </div>
       <PriceChart
         chart={chartData}
         signal={signal}

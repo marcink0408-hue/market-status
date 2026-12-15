@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useMarketData } from '../../hooks/useMarketData.js';
 import PriceChart from '../chart/PriceChart.jsx';
 import { formatSymbolName } from '../../config.js';
-import { formatPrice } from '../../utils/format.js';
+import { formatPrice, formatIsoShort } from '../../utils/format.js';
 import { instrumentStatusPl } from '../../utils/marketStatusPl.js';
 
 const STRATEGY_LABELS = {

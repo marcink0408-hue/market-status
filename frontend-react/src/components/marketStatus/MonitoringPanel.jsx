@@ -1,9 +1,10 @@
 import { formatIsoShort } from '../../utils/format.js';
+import { formatSymbolName } from '../../config.js';
 import {
   freshnessPl, runStatusPl, formatRunId,
 } from '../../utils/marketStatusPl.js';
 
-export default function MonitoringPanel({ contract }) {
+export default function MonitoringPanel({ contract, onBack }) {
   const dataStatus = (contract && contract.data_status) || '—';
   const runStatus = (contract && contract.run_status) || '—';
   const runId = (contract && contract.run_id) || '—';
@@ -18,7 +19,10 @@ export default function MonitoringPanel({ contract }) {
 
   return (
     <section className="ms-monitoring">
-      <h2>Monitoring i wiarygodność danych</h2>
+      <div className="ms-sub-header">
+        <button type="button" onClick={onBack} className="btn-back">← Wróć</button>
+        <h2>Monitoring i wiarygodność danych</h2>
+      </div>
       <p className="muted">
         Statusy pochodzą z kontraktu publikacji i diagnostyki OPS. Zielony kolor nie oznacza, że plik JSON się udało pobrać —
         oznacza, że dane są aktualne i wiarygodne.

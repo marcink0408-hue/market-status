@@ -680,6 +680,25 @@
 .btn-back:hover, .btn-refresh:hover, .btn-retry:hover { border-color: #555; }
 .btn-retry { background: #b02a2a; border-color: #b02a2a; color: #fff; }
 .btn-retry:hover { background: #c43636; }
+
+/* ---------- Nagłówek widoku podrzędnego z przyciskiem powrotu ---------- */
+.ms-sub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #2a2929;
+  padding-bottom: 8px;
+  margin-bottom: 16px;
+}
+.ms-sub-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  color: #e0e0e0;
+}
 .symbol-select { padding: 4px 8px; font-size: 0.85rem; background: #1f1e1e; color: #e0e0e0; border: 1px solid #3a3939; border-radius: 6px; }
 
 /* ---------- Badges / pills ---------- */

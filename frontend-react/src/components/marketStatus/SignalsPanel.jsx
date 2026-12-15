@@ -13,7 +13,7 @@ function signalKey(s) {
   return s.signal_id || s.id || (s.instrument_id + '|' + s.strategy_id + '|' + String(s.created_at));
 }
 
-export default function SignalsPanel({ contract }) {
+export default function SignalsPanel({ contract, onBack }) {
   const active = (contract && contract.active_signals) || [];
   const candidates = (contract && contract.candidates) || [];
   const statuses = (contract && contract.lifecycle_statuses) || {};
@@ -27,7 +27,10 @@ export default function SignalsPanel({ contract }) {
 
   return (
     <section className="ms-signals">
-      <h2>Sygnały i cykl życia</h2>
+      <div className="ms-sub-header">
+        <button type="button" onClick={onBack} className="btn-back">← Wróć</button>
+        <h2>Sygnały i cykl życia</h2>
+      </div>
       <p className="muted">
         Prezentacja wyłącznie z danych backendu (kontrakt publikacji). Brak automatycznego składania zleceń.
       </p>

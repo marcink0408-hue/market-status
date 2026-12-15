@@ -3,7 +3,7 @@ import { formatIsoShort } from '../../utils/format.js';
 import { useResearchSummary } from '../../hooks/useResearchSummary.js';
 import { EVIDENCE_CLASS, EVIDENCE_LABELS, RESEARCH_ERROR } from '../../types/researchSummary.js';
 
-export default function ResearchPanel({ contract }) {
+export default function ResearchPanel({ contract, onBack }) {
   const backendResearch = (contract && contract.research) || (contract && contract.diagnostics && contract.diagnostics.research) || null;
   const { summary, error, errorCode, loading, available, refresh } = useResearchSummary();
 
@@ -16,7 +16,10 @@ export default function ResearchPanel({ contract }) {
   if (loading) {
     return (
       <section className="ms-research">
-        <h2>Research i jakość strategii</h2>
+        <div className="ms-sub-header">
+          <button type="button" onClick={onBack} className="btn-back">← Wróć</button>
+          <h2>Research i jakość strategii</h2>
+        </div>
         <p className="muted">Ładowanie podsumowania RESEARCH...</p>
       </section>
     );
@@ -24,7 +27,10 @@ export default function ResearchPanel({ contract }) {
 
   return (
     <section className="ms-research">
-      <h2>Research i jakość strategii</h2>
+      <div className="ms-sub-header">
+        <button type="button" onClick={onBack} className="btn-back">← Wróć</button>
+        <h2>Research i jakość strategii</h2>
+      </div>
       <p className="muted">
         Informacje z modułu RESEARCH. Frontend nie wylicza własnych metryk — wszystkie wyniki pochodzą z backendu.
       </p>

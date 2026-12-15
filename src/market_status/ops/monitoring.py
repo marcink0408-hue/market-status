@@ -10,21 +10,15 @@ Centralny monitoring przechwytywa zdarzenia operacyjne i wystawia alerty:
 - niezgodność kontraktu publikacji.
 
 Alerty są deduplikowane i objęte rate-limitingiem (nie wysyłamy alertu o
-każdym drobnym ostrzeżeniu). Telegram jest opcjonalnym kanałem — brak jego
-konfiguracji nie blokuje działania systemu. Wysyłka używa wyłącznie
-biblioteki standardowej (urllib), bez nowych zależności.
+każdym drobnym ostrzeżeniu). Powiadomienia są dostępne wyłącznie w logach (stdout); bez zewnętrznych kanałów powiadomień i nowych zależności.
 """
 
 from __future__ import annotations
 
-import json
-import os
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from typing import Optional, Dict, List
-from urllib import request as urllib_request
-from urllib.error import URLError, HTTPError
 
 
 class AlertLevel:
@@ -77,46 +71,6 @@ class Alert:
         }
 
 
-class TelegramChannel:
-    """Opcjonalny kanał powiadomień przez Telegrama (Bot API, urllib).
-
-    Nie wymaga nowych zależności. Brak tokena/czatu = kanał milcząco
-    niedostępny (nie blokuje głównego przebiegu).
-    """
-
-    TELEGRAM_API = "https://api.telegram.org/bot{token}/sendMessage"
-
-    def __init__(self, bot_token: Optional[str], chat_id: Optional[str]):
-        self.bot_token = bot_token
-        self.chat_id = chat_id
-
-    @property
-    def available(self) -> bool:
-        return bool(self.bot_token and self.chat_id)
-
-    def send(self, text: str) -> bool:
-        if not self.available:
-            return False
-        url = self.TELEGRAM_API.format(token=self.bot_token)
-        payload = json.dumps({
-            "chat_id": self.chat_id,
-            "text": text,
-            "parse_mode": "HTML",
-            "disable_web_page_preview": True,
-        }).encode("utf-8")
-        req = urllib_request.Request(
-            url,
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib_request.urlopen(req, timeout=10) as resp:
-                return resp.status == 200
-        except (URLError, HTTPError, OSError):
-            return False
-
-
 class AlertManager:
     """Centralny menedżer alertów z deduplikacją i rate-limitingiem.
 
@@ -128,12 +82,9 @@ class AlertManager:
 
     def __init__(
         self,
-        telegram_bot_token: Optional[str] = None,
-        telegram_chat_id: Optional[str] = None,
         min_interval_seconds: int = 300,
         max_alerts_memory: int = 500,
     ):
-        self._telegram = TelegramChannel(telegram_bot_token, telegram_chat_id)
         self._min_interval = min_interval_seconds
         self._max_alerts = max_alerts_memory
         self._lock = threading.RLock()
@@ -200,9 +151,8 @@ class AlertManager:
     # ------------------------------------------------------------------ #
 
     def _emit(self, alert: Alert) -> None:
-        """Wysyła alert przez wszystkie dostępne kanały (log + opcjonalny Telegram)."""
+        """Wysyła alert do logów (stdout, przechwytywane przez logi GitHub Actions)."""
         self._emit_log(alert)
-        self._emit_telegram(alert)
 
     @staticmethod
     def _emit_log(alert: Alert) -> None:
@@ -218,30 +168,6 @@ class AlertManager:
             f"{alert.occurred_at}Z"
         )
         print(line, flush=True)
-
-    def _emit_telegram(self, alert: Alert) -> None:
-        """Wysyła alert na Telegrama, tylko gdy kanał skonfigurowany.
-
-        Brak konfiguracji lub błąd wysyłki nie podnoszą wyjątku.
-        """
-        if not self._telegram.available:
-            return
-        text = (
-            f"<b>Market Status — alert</b>\n"
-            f"Typ: {alert.alert_type}\n"
-            f"Poziom: {alert.level.upper()}\n"
-            f"Czas: {alert.occurred_at} UTC\n"
-            f"Przebieg: {alert.run_id or '—'}\n"
-            f"Instrument: {alert.instrument or '—'}\n"
-            f"Etap: {alert.stage or '—'}\n"
-            f"Opublikowano poprawnie: {'tak' if alert.published_ok else 'nie'}\n"
-            f"{alert.description}"
-        )
-        try:
-            self._telegram.send(text)
-        except Exception:
-            # Nigdy nie pozwól, by kanał powiadomień zepsuł przebieg.
-            pass
 
     # ------------------------------------------------------------------ #
     # Odczyt i diagnostyka
@@ -264,6 +190,5 @@ class AlertManager:
                 "total_alerts": len(self._alerts),
                 "by_type": by_type,
                 "by_level": by_level,
-                "telegram_available": self._telegram.available,
                 "min_interval_seconds": self._min_interval,
             }

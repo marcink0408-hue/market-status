@@ -129,6 +129,7 @@ export function statusPl(status) {
     case 'WATCH': return 'CZEKAJ';
     case 'NO_SETUP': return 'BRAK SETUPU';
     case 'DATA_ERROR': return 'BŁĄD DANYCH';
+    case 'DATA_UNRELIABLE': return 'NIWIARYGODNE DANE';
     default: return status;
   }
 }

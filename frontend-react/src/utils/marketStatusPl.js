@@ -78,6 +78,7 @@ export function instrumentStatusPl(status) {
     case 'WATCH': return { label: 'Obserwuj', class: 'is-watch' };
     case 'NO_SETUP': return { label: 'Brak setupu', class: 'is-nosetup' };
     case 'DATA_ERROR': return { label: 'Błąd danych', class: 'is-error' };
+    case 'DATA_UNRELIABLE': return { label: 'Niewiarygodne dane', class: 'is-error' };
     default: return { label: status || '—', class: 'is-none' };
   }
 }

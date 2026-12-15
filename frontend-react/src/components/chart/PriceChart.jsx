@@ -68,6 +68,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
   const volumeRef = useRef(null);
+  const priceLinesRef = useRef(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   const candles = (chart && chart.candles) || [];
@@ -166,6 +167,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
       scaleMargins: { top: 0.7, bottom: 0 },
     });
     volumeRef.current = volumeSeries;
+    priceLinesRef.current = [];
 
     if (seriesData.length > 0) {
       candleSeries.setData(seriesData);
@@ -178,6 +180,18 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
     chartRef.current = chartInstance;
 
     return () => {
+      // Usuń linie poziome przed zniszczeniem instancji wykresu.
+      const series = seriesRef.current;
+      if (series) {
+        for (const line of priceLinesRef.current || []) {
+          try {
+            series.removePriceLine(line);
+          } catch (e) {
+            // ignoruj
+          }
+        }
+        priceLinesRef.current = null;
+      }
       chartInstance.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -196,55 +210,79 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
   }, [size.w, size.h]);
 
   // Aktualizacja danych przy zmianie chart / interwału.
+  // chartRef.current to jedyna autoryzowana referencja do instancji wykresu
+  // (lightweight-charts v4 nie udostępnia series.chart()).
   useEffect(() => {
     const series = seriesRef.current;
+    const chartInstance = chartRef.current;
     const volume = volumeRef.current;
-    if (!series) return;
+    if (!series || !chartInstance) return;
     series.setData(seriesData);
     if (volume) volume.setData(volumeData);
     if (seriesData.length > 0) {
-      series.chart().timeScale().fitContent();
+      chartInstance.timeScale().fitContent();
     }
   }, [seriesData, volumeData, timeframe]);
 
   // Poziomy Entry / SL / TP z sygnału (backend), tylko gdy sygnał aktywny.
+  // Linie są tworzone raz i zastępowane przy zmianie sygnału — nie duplikują się
+  // przy wielokrotnym wywołaniu efektu React dla tego samego wykresu.
   useEffect(() => {
     const series = seriesRef.current;
     if (!series) return;
+
+    // Usuń poprzednie linie poziome (uniknięcie duplikacji instancji poziomów).
+    const previous = priceLinesRef.current || [];
+    for (const line of previous) {
+      try {
+        series.removePriceLine(line);
+      } catch (e) {
+        // linia już usunięta — ignoruj
+      }
+    }
+
     const entry = active && signal.entry != null ? signal.entry : null;
     const sl = active && (signal.stop_loss ?? signal.stop) != null ? (signal.stop_loss ?? signal.stop) : null;
     const tp = active && (signal.tp1 ?? signal.take_profit ?? signal.target) != null ? (signal.tp1 ?? signal.take_profit ?? signal.target) : null;
 
+    const lines = [];
     if (entry != null) {
-      series.createPriceLine({
-        price: entry,
-        color: ENTRY_COLOR,
-        lineWidth: 1.5,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: LEVEL_LABELS_PL.entry,
-      });
+      lines.push(
+        series.createPriceLine({
+          price: entry,
+          color: ENTRY_COLOR,
+          lineWidth: 1.5,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: LEVEL_LABELS_PL.entry,
+        })
+      );
     }
     if (sl != null) {
-      series.createPriceLine({
-        price: sl,
-        color: SL_COLOR,
-        lineWidth: 1.5,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: LEVEL_LABELS_PL.stop,
-      });
+      lines.push(
+        series.createPriceLine({
+          price: sl,
+          color: SL_COLOR,
+          lineWidth: 1.5,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: LEVEL_LABELS_PL.stop,
+        })
+      );
     }
     if (tp != null) {
-      series.createPriceLine({
-        price: tp,
-        color: TP_COLOR,
-        lineWidth: 1.5,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: LEVEL_LABELS_PL.target,
-      });
+      lines.push(
+        series.createPriceLine({
+          price: tp,
+          color: TP_COLOR,
+          lineWidth: 1.5,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: LEVEL_LABELS_PL.target,
+        })
+      );
     }
+    priceLinesRef.current = lines;
   }, [signal, active]);
 
   // Znacznik zdarzenia sygnału (z historii lifecycle) na ostatniej świecy.

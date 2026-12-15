@@ -139,10 +139,7 @@ class RunOrchestrator:
         self.provider = provider
         self.engine = engine
         self.signal_manager = signal_manager
-        self.alert_manager = alert_manager or AlertManager(
-            telegram_bot_token=self.config.telegram_bot_token,
-            telegram_chat_id=self.config.telegram_chat_id,
-        )
+        self.alert_manager = alert_manager or AlertManager()
         self.publisher = publisher or SafePublisher(output_dir=self.config.output_dir)
         self.history_store = history_store or RunHistoryStore(
             runs_dir=self.config.runs_dir,
@@ -303,10 +300,6 @@ class RunOrchestrator:
         self.history_store.save(run_record, overwrite_if_unfinished=True)
 
         try:
-            # Diagnostyka konfiguracji (brak sekretów nie blokuje)
-            for missing in self.config.missing_optional_secrets():
-                warnings.append(f"Opcjonalny sekret nie skonfigurowany: {missing}")
-
             # Okno harmonogramu — diagnostyka, nie blokuje wykonania
             # (GA może nie uruchomić się dokładnie o wskazanej godzinie).
             if not force and (self.config.expected_run_hour_utc is not None
@@ -466,6 +459,9 @@ class RunOrchestrator:
 
             # --- Krok 8: przygotowanie danych do publikacji ------------------
             stage_statuses["publish_prepare"] = STAGE_STARTED
+            # Poprzedni opublikowany stan jest potrzebny już przy budowie
+            # kontraktu (czas ostatniej poprawnej analizy) i przy publikacji.
+            previous_state = self.publisher.last_good_state()
             contract = self._build_contract(
                 run_id=run_id,
                 report=report,
@@ -474,6 +470,8 @@ class RunOrchestrator:
                 active_signals=active_signals,
                 signal_diag=signal_diag,
                 warnings=warnings,
+                previous_state=previous_state,
+                any_current=any_current,
             )
             contract_errors = self.publisher.validate_contract(contract)
             if contract_errors:
@@ -490,7 +488,6 @@ class RunOrchestrator:
 
             # --- Krok 9: bezpieczna publikacja -------------------------------
             stage_statuses["publish"] = STAGE_STARTED
-            previous_state = self.publisher.last_good_state()
             publication_result = self.publisher.publish(contract, previous_state=previous_state)
             stage_statuses["publish"] = STAGE_OK if publication_result.ok else STAGE_FAILED
 
@@ -655,60 +652,114 @@ class RunOrchestrator:
         active_signals: List[Any],
         signal_diag: Dict[str, Any],
         warnings: List[str],
+        previous_state: Optional[dict] = None,
+        any_current: bool = False,
     ) -> PublicationContract:
         """Buduje jeden spójny kontrakt publikacji z wyników przebiegu.
 
         Nie ujawnia sekretów ani niepotrzebnych szczegółów diagnostycznych.
         Pusta kolekcja lub jawne null zastępują brakujące wartości.
+        Sygnał i status READY są ustawiane wyłącznie dla instrumentów, cuyas
+        dane przeszły walidację wiarygodności (brak błędów krytycznych,
+        kompletność i świeżość D1). Instrument z gotowym setupem, ale danymi
+        niewiarygodnymi lub nieaktualnymi, otrzymuje status DATA_UNRELIABLE i
+        nie ma publikowanego sygnału — nigdy READY bez potwierdzonej wiarygodności.
         """
         now_utc = _now_utc_naive()
 
         analyses_by_symbol = {a.symbol: a for a in (report.analyses or [])}
         data_status = self._aggregate_data_status(freshness_summary)
 
+        # Czas ostatniej poprawnej analizy — z poprzednio opublikowanego
+        # stanu; publikacja respektuje bezpiecznie opublikowany stan.
+        last_good_analysis_at: Optional[str] = None
+        if previous_state:
+            last_good_analysis_at = previous_state.get("generated_at")
+
         instruments: List[InstrumentPublication] = []
-        for symbol in (self._registry().list_symbols()):
+        newest_bar_time: Optional[datetime] = None
+        for symbol in self._registry().list_symbols():
             inst_res = instrument_results.get(symbol, {})
             analysis = analyses_by_symbol.get(symbol)
             fresh = inst_res.get("freshness", {})
 
+            fresh_reliable = (
+                all(f.get("is_reliable", False) for f in fresh.values())
+                if fresh
+                else False
+            )
+
+            # Najświeższa znana świeca spośród instrumentów (top-level last_bar_date).
+            for f in fresh.values():
+                lb_raw = f.get("last_bar_time")
+                if not lb_raw:
+                    continue
+                try:
+                    lb = datetime.fromisoformat(lb_raw)
+                except (ValueError, TypeError):
+                    continue
+                if newest_bar_time is None or lb > newest_bar_time:
+                    newest_bar_time = lb
+
             status = "DATA_ERROR"
+            signal_pub = None
+            strategies = None
+            najlepsza = None
             if analysis is not None:
                 if analysis.engine_status != EngineStatus.OK:
                     status = "DATA_ERROR"
                 else:
-                    status = self._instrument_status_from_analysis(analysis)
+                    has_ready = any(
+                        s.is_ready for s in (analysis.strategy_results or [])
+                    )
+                    has_direction = (
+                        analysis.market_context.trend_direction
+                        not in ("NONE", None)
+                        if analysis.market_context
+                        else False
+                    )
+                    if has_ready and fresh_reliable:
+                        status = "READY"
+                        for s in (analysis.strategy_results or []):
+                            if s.is_ready and s.signal:
+                                signal_pub = dict(s.signal)
+                                break
+                    elif has_ready and not fresh_reliable:
+                        # Setup gotowy, ale dane niewiarygodne — brak sygnału READY.
+                        status = "DATA_UNRELIABLE"
+                    elif has_direction:
+                        status = "WATCH"
+                    else:
+                        status = "NO_SETUP"
+
+                    strategies = [
+                        {
+                            "strategy_id": s.strategy_id,
+                            "strategy_name": s.strategy_name,
+                            "direction": s.direction,
+                            "conformity_pct": s.conformity_pct,
+                            "evidence_status": s.evidence_status,
+                            "is_ready": s.is_ready,
+                            "conditions_met": s.conditions_met,
+                            "conditions_missing": s.conditions_missing,
+                        }
+                        for s in (analysis.strategy_results or [])
+                    ]
+                    najlepsza = analysis.best_strategy_id
             elif inst_res.get("status") == "DATA_ERROR":
                 status = "DATA_ERROR"
             else:
                 status = "NO_SETUP"
 
-            signal_pub = None
-            order_ticket = None
-            strategies = None
-            najlepsza = None
-            if analysis is not None and analysis.engine_status == EngineStatus.OK:
-                strategies = [
-                    {
-                        "strategy_id": s.strategy_id,
-                        "strategy_name": s.strategy_name,
-                        "direction": s.direction,
-                        "conformity_pct": s.conformity_pct,
-                        "evidence_status": s.evidence_status,
-                        "is_ready": s.is_ready,
-                        "conditions_met": s.conditions_met,
-                        "conditions_missing": s.conditions_missing,
-                    }
-                    for s in (analysis.strategy_results or [])
-                ]
-                najlepsza = analysis.best_strategy_id
-                fresh_reliable = all(
-                    f.get("is_reliable", False) for f in fresh.values()
-                ) if fresh else False
-                for s in (analysis.strategy_results or []):
-                    if s.is_ready and s.signal and fresh_reliable:
-                        signal_pub = dict(s.signal)
-                        break
+            failure_reason = (
+                analysis.error
+                if analysis is not None
+                else (
+                    inst_res.get("error")
+                    or (inst_res.get("data_errors") or [None])[0]
+                    or "Brak danych instrumentu"
+                )
+            )
 
             instruments.append(
                 InstrumentPublication(
@@ -723,10 +774,11 @@ class RunOrchestrator:
                     regime=analysis.market_context.regime if analysis else None,
                     status=status,
                     signal=signal_pub,
-                    order_ticket=order_ticket,
+                    order_ticket=None,
                     correlation_warning=analysis.correlation_warning if analysis else None,
                     watch_text=None,
-                    reason=analysis.error if analysis else inst_res.get("error"),
+                    reason=failure_reason,
+                    error=failure_reason if status == "DATA_ERROR" else None,
                     lot_info=None,
                     strategies=strategies,
                     najlepsza=najlepsza,
@@ -737,9 +789,7 @@ class RunOrchestrator:
                     data_age_days=analysis.market_context.data_quality.data_age_days
                     if analysis and analysis.market_context and analysis.market_context.data_quality
                     else None,
-                    data_reliable=all(
-                        f.get("is_reliable", False) for f in fresh.values()
-                    ) if fresh else False,
+                    data_reliable=fresh_reliable,
                 )
             )
 
@@ -795,12 +845,20 @@ class RunOrchestrator:
                 tf: v.get("level", "") for tf, v in fresh.items()
             }
 
+        last_bar_date: Optional[str] = (
+            newest_bar_time.date().isoformat() if newest_bar_time else None
+        )
+
         return PublicationContract(
             run_id=run_id,
             generated_at=_iso(now_utc),
             engine_version=MarketEngine.VERSION,
-            last_good_analysis_at=None,
-            run_status=report.engine_status,
+            last_good_analysis_at=last_good_analysis_at,
+            run_status=self._run_status_from_report(
+                report=report,
+                instrument_results=instrument_results,
+                any_current=any_current,
+            ),
             data_status=data_status,
             instruments=instruments,
             active_signals=active_signals_pub,
@@ -818,6 +876,8 @@ class RunOrchestrator:
             },
             warnings=list(warnings),
             data_freshness=data_freshness_contract,
+            last_bar_date=last_bar_date,
+            research=[],
         )
 
     @staticmethod
@@ -836,19 +896,35 @@ class RunOrchestrator:
         return FreshnessLevel.CURRENT
 
     @staticmethod
-    def _instrument_status_from_analysis(analysis: MarketAnalysis) -> str:
-        if analysis.engine_status != EngineStatus.OK:
-            return "DATA_ERROR"
-        has_ready = any(s.is_ready for s in (analysis.strategy_results or []))
-        has_direction = (
-            analysis.market_context.trend_direction not in ("NONE", None)
-            if analysis.market_context else False
-        )
-        if has_ready:
-            return "READY"
-        if has_direction:
-            return "WATCH"
-        return "NO_SETUP"
+    def _run_status_from_report(
+        report: EngineRunReport,
+        instrument_results: Dict[str, Dict[str, Any]],
+        any_current: bool,
+    ) -> str:
+        """Status przebiegu wyliczony z raportu silnika i danych per instrument.
+
+        FULL_SUCCESS wyłącznie gdy wszystkie instrumenty zostały przetworzone
+        poprawnie z wiarygodnymi danymi. Każdy instrument z błędem danych lub
+        danymi niewiarygodnymi oznacza częściowy sukces (PARTIAL_SUCCESS).
+        """
+        if report.engine_status == EngineStatus.FAILED:
+            return RUN_STATUS_FAILED
+        if report.engine_status == EngineStatus.DATA_ERROR:
+            return RUN_STATUS_NO_CURRENT_DATA
+        if not any_current and all(
+            res.get("status") == "DATA_ERROR" for res in instrument_results.values()
+        ):
+            return RUN_STATUS_NO_CURRENT_DATA
+        if report.engine_status == EngineStatus.PARTIAL:
+            return RUN_STATUS_PARTIAL_SUCCESS
+        # EngineStatus.OK — pełny sukces wymaga poprawnych danych u każdego
+        # instrumentu (brak DATA_ERROR i DATA_UNRELIABLE).
+        if any(
+            res.get("status") in ("DATA_ERROR", "DATA_UNRELIABLE")
+            for res in instrument_results.values()
+        ):
+            return RUN_STATUS_PARTIAL_SUCCESS
+        return RUN_STATUS_FULL_SUCCESS
 
     @staticmethod
     def _determine_run_status(
@@ -861,22 +937,17 @@ class RunOrchestrator:
 
         Rozdziela: pełny sukces, częściowy sukces, brak aktualnych danych,
         błąd dostawcy, błąd silnika, błąd zapisu, błąd publikacji.
+
+        FULL_SUCCESS występuje wyłącznie gdy wszystkie wymagane warunki zostały
+        spełnione; przy częściowym powodzeniu stosuje PARTIAL_SUCCESS.
         """
         if publication_result is not None and not publication_result.ok:
             return RUN_STATUS_PUBLISH_ERROR
         if report is None:
             return RUN_STATUS_ENGINE_ERROR
-        if not any_current and all(
-            res.get("status") == "DATA_ERROR" for res in instrument_results.values()
-        ):
-            return RUN_STATUS_NO_CURRENT_DATA
-        if report.engine_status == EngineStatus.FAILED:
-            return RUN_STATUS_ENGINE_ERROR
-        if report.engine_status == EngineStatus.DATA_ERROR:
-            return RUN_STATUS_NO_CURRENT_DATA
-        if report.engine_status == EngineStatus.PARTIAL:
-            return RUN_STATUS_PARTIAL_SUCCESS
-        return RUN_STATUS_FULL_SUCCESS
-
-
+        return RunOrchestrator._run_status_from_report(
+            report=report,
+            instrument_results=instrument_results,
+            any_current=any_current,
+        )
 

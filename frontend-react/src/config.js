@@ -36,6 +36,7 @@ export const STATUS_LABELS = {
   WATCH: 'WATCH',
   NO_SETUP: 'NO_SETUP',
   DATA_ERROR: 'BŁĄD DANYCH',
+  DATA_UNRELIABLE: 'NIWIARYGODNE DANE',
 };
 
 export const DEFAULT_CAPITAL = 10000; // PLN, domyślnie; zapisywane w localStorage

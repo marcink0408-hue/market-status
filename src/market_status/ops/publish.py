@@ -46,6 +46,7 @@ class InstrumentPublication(BaseModel):
     last_bar_time: Optional[str] = None
     data_age_days: Optional[float] = None
     data_reliable: bool = True
+    last_bar_date: Optional[str] = Field(None, description="Data najświeższej znanej świecy instrumentu")
 
 
 class PublicationContract(BaseModel):
@@ -68,6 +69,7 @@ class PublicationContract(BaseModel):
     diagnostics: Dict[str, Any] = Field(default_factory=dict, description="Diagnostyka operacyjna (bez sekretów)")
     warnings: List[str] = Field(default_factory=list, description="Ostrzeżenia dla odbiorcy")
     data_freshness: Dict[str, Dict[str, str]] = Field(default_factory=dict, description="instrument -> timeframe -> poziom świeżości")
+    last_bar_date: Optional[str] = Field(None, description="Data najświeższej znanej świecy wśród wszystkich instrumentów")
     research: List[dict] = Field(
         default_factory=list,
         description="Podsumowanie wyników modułu RESEARCH (klasy dowodów per strategia). "
@@ -151,6 +153,19 @@ class SafePublisher:
         now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
         validation_errors = self.validate_contract(contract)
 
+        # Błędy kontraktu (np. sygnał READY przy danych niewiarygodnych) to
+        # poważny problem jakości danych — nie publikujemy nowego stanu i nie
+        # nadpisujemy bezpiecznie opublikowanego stanu (state.json oraz
+        # state.last_good.json pozostają bez zmian).
+        if validation_errors:
+            return PublicationResult(
+                ok=False,
+                errors=validation_errors,
+                published_at=now_utc.isoformat(),
+                run_id=contract.run_id,
+                previous_state_preserved=True,
+            )
+
         run_status = contract.run_status
         is_complete_run = run_status not in (
             "FAILED",
@@ -163,7 +178,7 @@ class SafePublisher:
         if not is_complete_run and not published_ok:
             return PublicationResult(
                 ok=False,
-                errors=validation_errors or [
+                errors=[
                     f"Nie publikuję niekompletnego przebiegu (status={run_status})"
                 ],
                 published_at=now_utc.isoformat(),

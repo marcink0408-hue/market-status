@@ -121,3 +121,12 @@
 
 
 - 2026-12-15: Nowa gałąź `market-status-clean` — czysta wersja Market Status z pojedynczą strategią ICHI + EMA65 + SUPERTREND. Usunięto 3 pozostałe strategie (trend_pullback_ema, breakout_donchian, pattern_inside_bar) oraz ich testy (`tests/test_strategies.py`); `tests/test_signals.py` zaktualizowane na `ichi_supertrend`. Usunięto ekran startowy z routingu frontendu (`App.jsx` od razu panel); `WelcomeScreen.jsx` zachowany jako izolowany, nieimportowany komponent. Zaktualizowano `InstrumentDetail.jsx` (etykiety tylko ICHI). Dodano `.github/workflows/deploy-clean.yml` (pipeline na gałęzi market-status-clean, osobna grupa concurrency, nie nadpisuje publikacji main/v3/rebuild). Dokumentacja: nowy `docs/CLEAN_VERSION.md`.
+- 2026-12-15: Naprawa wiarygodności sygnałów i wykresów, usunięcie Telegrama (market-status-clean):
+  * orchestrator.py: status READY tylko przy wiarygodnych danych (else DATA_UNRELIABLE), walidacja przed sygnałem i przed publikacją (SafePublisher odrzuca błędny kontrakt i zachowuje poprzedni state.json), FULL_SUCCESS wyłącznie gdy wszystkie instrumenty OK, w przeciwnym razie PARTIAL_SUCCESS; last_good_analysis_at i top-level last_bar_date z poprzedniego poprawnego stanu; usunięto pętlę sekretów Telegrama i komunikat "Opcjonalny sekret nie skonfigurowany".
+  * publish.py: błędy kontraktu publikacji blokują publikację i nie nadpisują bezpiecznie opublikowanego stanu.
+  * config.py / monitoring.py: usunięto pola i kanał Telegrama (sekrety, sprawdzanie obecności, ostrzeżenia).
+  * integrations/telegram.py usunięte; integrations/__init__.py zaktualizowane.
+  * PriceChart.jsx: naprawiono TypeError S.chart is not a function (lightweight-charts v4 — używana zachowana instancja chartRef zamiast nieistniejącej metody series.chart()); linie Entry/SL/TP tworzone raz i zastępowane (brak duplikacji), czyszczenie przy unmount i zmianie instrumentu.
+  * format.js / marketStatusPl.js / config.js: obsługa statusu DATA_UNRELIABLE.
+  * docs/CLEAN_VERSION.md: usunięta wzmianka o Telegramie.
+  * Weryfikacja: 158/158 pytest passed; npm run build OK; lokalny pipeline run_clean_pipeline.py -> PARTIAL_SUCCESS, publikacja state.json OK, usdjpy = DATA_UNRELIABLE bez sygnału (nie READY), brak wzmianki o Telegramie.

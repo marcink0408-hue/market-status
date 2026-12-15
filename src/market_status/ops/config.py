@@ -32,9 +32,6 @@ ENV_MAX_DATA_AGE_W1 = "MARKET_STATUS_MAX_DATA_AGE_DAYS_W1"
 ENV_MAX_DATA_AGE_MN1 = "MARKET_STATUS_MAX_DATA_AGE_DAYS_MN1"
 ENV_PROVIDER_DELAY_MINUTES = "MARKET_STATUS_PROVIDER_DELAY_MINUTES"
 
-ENV_TELEGRAM_BOT_TOKEN = "TELEGRAM_BOT_TOKEN"
-ENV_TELEGRAM_CHAT_ID = "TELEGRAM_CHAT_ID"
-
 ENV_EXPECTED_RUN_HOUR_UTC = "MARKET_STATUS_EXPECTED_RUN_HOUR_UTC"
 ENV_EXPECTED_RUN_DAYS_UTC = "MARKET_STATUS_EXPECTED_RUN_DAYS_UTC"  # np. "1-5"
 
@@ -131,10 +128,6 @@ class OpsConfig:
     max_data_age_days_mn1: int = DEFAULT_MAX_DATA_AGE_DAYS_MN1
     provider_delay_minutes: int = DEFAULT_PROVIDER_DELAY_MINUTES
 
-    # Telegram — opcjonalny kanał powiadomień (brak nie blokuje systemu)
-    telegram_bot_token: Optional[str] = None
-    telegram_chat_id: Optional[str] = None
-
     # Okno harmonogramu (diagnostyka "brak uruchomienia w oczekiwanym oknie")
     expected_run_hour_utc: Optional[int] = None
     expected_run_days_utc: List[str] = field(default_factory=list)
@@ -145,17 +138,6 @@ class OpsConfig:
     # ------------------------------------------------------------------
     # Diagnostyka konfiguracji
     # ------------------------------------------------------------------
-
-    def missing_optional_secrets(self) -> List[str]:
-        """Zwraca nazwy opcjonalnych sekretów, które nie są skonfigurowane.
-
-        Ich brak nie blokuje działania — tylko uniemożliwia odpowiednie
-        kanały powiadomień.
-        """
-        missing: List[str] = []
-        if not self.telegram_bot_token or not self.telegram_chat_id:
-            missing.append("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID")
-        return missing
 
     def configuration_report(self) -> dict:
         """Czytelna diagnostyka konfiguracji (bez ujawniania sekretów)."""
@@ -175,13 +157,11 @@ class OpsConfig:
                 "MN1": self.max_data_age_days_mn1,
             },
             "provider_delay_minutes": self.provider_delay_minutes,
-            "telegram_configured": bool(self.telegram_bot_token and self.telegram_chat_id),
             "expected_run_window": {
                 "hour_utc": self.expected_run_hour_utc,
                 "days_utc": self.expected_run_days_utc,
             },
             "run_history_retention": self.run_history_retention,
-            "missing_optional_secrets": self.missing_optional_secrets(),
         }
 
     def ensure_directories(self) -> List[str]:
@@ -212,8 +192,6 @@ def load_config() -> OpsConfig:
         max_data_age_days_w1=_env_int(ENV_MAX_DATA_AGE_W1, DEFAULT_MAX_DATA_AGE_DAYS_W1),
         max_data_age_days_mn1=_env_int(ENV_MAX_DATA_AGE_MN1, DEFAULT_MAX_DATA_AGE_DAYS_MN1),
         provider_delay_minutes=_env_int(ENV_PROVIDER_DELAY_MINUTES, DEFAULT_PROVIDER_DELAY_MINUTES),
-        telegram_bot_token=_env_str(ENV_TELEGRAM_BOT_TOKEN),
-        telegram_chat_id=_env_str(ENV_TELEGRAM_CHAT_ID),
         expected_run_hour_utc=_env_int(ENV_EXPECTED_RUN_HOUR_UTC, -1)
         if _env_str(ENV_EXPECTED_RUN_HOUR_UTC) is not None
         else None,

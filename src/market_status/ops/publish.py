@@ -29,6 +29,9 @@ class InstrumentPublication(BaseModel):
     price: Optional[float] = Field(None, description="Cena bieżąca (osobne notowanie)")
     price_time: Optional[str] = Field(None, description="Czas aktualizacji ceny (ISO)")
     timeframes: Optional[Dict[str, Any]] = Field(None, description="Dokładnie trzy klucze: D1, W1, MN1")
+    status: str = Field(default="READY", description="Status instrumentu (READY, DATA_ERROR, DATA_UNRELIABLE)")
+    error: Optional[str] = Field(None, description="Komunikat błędu dla statusu DATA_ERROR")
+    data_reliable: bool = Field(default=True, description="Czy dane instrumentu są wiarygodne")
 
 
 class PublicationContract(BaseModel):

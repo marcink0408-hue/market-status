@@ -868,11 +868,34 @@ class RunOrchestrator:
                     "short": {"stage": short_stage, "lamps": short_lamps},
                     "active_level": None, "breakout_level": None,
                 }
+            # Mapuj status instrumenta z wyników orkiestratora na pola kontraktu publikacji.
+            # Rozdzielamy status całego instrumentu od statusów poszczególnych interwałów
+            # (te mają własne data_status / status_reason w tf_data).
+            inst_status_raw = inst_res.get("status", "OK")
+            if inst_status_raw == "OK":
+                contract_status = "READY"
+                contract_error = None
+                contract_data_reliable = True
+            elif inst_status_raw == "DATA_ERROR":
+                contract_status = "DATA_ERROR"
+                contract_data_reliable = False
+                contract_error = "; ".join(inst_res.get("data_errors", [])) or None
+            elif inst_status_raw == "DATA_UNRELIABLE":
+                contract_status = "DATA_UNRELIABLE"
+                contract_data_reliable = False
+                contract_error = "; ".join(inst_res.get("data_warnings", [])) or None
+            else:
+                contract_status = "READY"
+                contract_error = None
+                contract_data_reliable = True
+
             instruments.append(
                 InstrumentPublication(
                     symbol=symbol, name=display_name, provider_symbol=provider_symbol,
                     price=analysis.price if analysis else None,
                     price_time=now_utc.isoformat(), timeframes=tf_data,
+                    status=contract_status, error=contract_error,
+                    data_reliable=contract_data_reliable,
                 )
             )
         # Publikacja wymaga instrument -> timeframe -> poziom świeżości

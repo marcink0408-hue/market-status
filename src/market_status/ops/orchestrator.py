@@ -920,6 +920,7 @@ class RunOrchestrator:
         )
 
     def _determine_run_status(
+        self,
         report: Optional[EngineRunReport],
         publication_result: Optional[Any],
         instrument_results: Dict[str, Dict[str, Any]],

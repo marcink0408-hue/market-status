@@ -24,6 +24,7 @@ from typing import Optional, List, Dict, Any, Tuple
 from ..contracts import (
     Candle,
     DataQuality,
+    DataStatus,
     EngineRunReport,
     EngineStatus,
     MarketAnalysis,
@@ -656,6 +657,87 @@ class RunOrchestrator:
             df.index = df.index.tz_convert("UTC").tz_localize(None)
         return df
 
+    # ------------------------------------------------------------------ #
+    # Agregacja statusu danych — nowy kontrakt danych (state.json)
+    # ------------------------------------------------------------------ #
+
+    _DATA_STATUS_PRIORITY: Dict[str, int] = {
+        DataStatus.AKTUALNE: 0,
+        DataStatus.NIEAKTUALNE: 1,
+        DataStatus.ZA_MALO_HISTORII: 2,
+        DataStatus.NIEWIARYGODNE: 3,
+    }
+
+    @staticmethod
+    def _map_freshness_to_data_status(level: Optional[str]) -> Tuple[str, str]:
+        """Mapuje poziom FreshnessEvaluator na status w kontrakcie danych.
+
+        Zwraca krotkę (data_status, status_reason) z polskim uzasadnieniem.
+        Brakujące lub nieznane dane nigdy nie są zamieniane na aktualne,
+        a niewiarygodne nie są zamieniane na wiarygodne.
+        """
+        if level in (FreshnessLevel.CURRENT, FreshnessLevel.DELAYED_OK):
+            return DataStatus.AKTUALNE, "Dane aktualne i wiarygodne"
+        if level == FreshnessLevel.STALE:
+            return DataStatus.NIEAKTUALNE, "Dane nieaktualne"
+        if level == FreshnessLevel.INCOMPLETE:
+            return DataStatus.ZA_MALO_HISTORII, "Za mało historii"
+        if level == FreshnessLevel.UNRELIABLE:
+            return DataStatus.NIEWIARYGODNE, "Dane niewiarygodne"
+        return DataStatus.NIEAKTUALNE, "Brak danych"
+
+    def _aggregate_data_status(self, freshness_summary: Dict[str, str]) -> str:
+        """Agreguje status danych wszystkich instrumentów i interwałów (D1, W1, MN1).
+
+        Zasada „najgorszy wynik decyduje”: dane niewiarygodne dowolnego
+        instrumentu/interwału nadają całemu przebiegowi status NIEWIARYGODNE,
+        potem ZA MAŁO HISTORII, potem NIEAKTUALNE. AKTUALNE tylko gdy wszystkie
+        dane są aktualne (lub dopuszczalnie opóźnione). Brak jakichkolwiek danych
+        → NIEAKTUALNE.
+        """
+        aggregated = DataStatus.AKTUALNE
+        for level in freshness_summary.values():
+            status, _ = self._map_freshness_to_data_status(level)
+            if self._DATA_STATUS_PRIORITY[status] > self._DATA_STATUS_PRIORITY[aggregated]:
+                aggregated = status
+        if not freshness_summary:
+            return DataStatus.NIEAKTUALNE
+        return aggregated
+
+    @staticmethod
+    def _run_status_from_report(
+        report: EngineRunReport,
+        instrument_results: Dict[str, Dict[str, Any]],
+        any_current: bool,
+    ) -> str:
+        """Wyznacza status przebiegu na podstawie raportu silnika i wyników per instrument.
+
+        FULL_SUCCESS — wszystkie instrumenty przetworzone poprawnie i są
+        aktualne dane; PARTIAL_SUCCESS — część instrumentów z błędami danych
+        lub danych niewiarygodnych; NO_CURRENT_DATA — brak aktualnych danych
+        dla żadnego instrumentu.
+        """
+        total = len(instrument_results)
+        if total == 0 or not any_current:
+            return RUN_STATUS_NO_CURRENT_DATA
+
+        data_errors = sum(
+            1 for res in instrument_results.values()
+            if res.get("status") == "DATA_ERROR"
+        )
+        data_unreliable = sum(
+            1 for res in instrument_results.values()
+            if res.get("status") == "DATA_UNRELIABLE"
+        )
+
+        if data_errors == total:
+            return RUN_STATUS_NO_CURRENT_DATA
+        if data_errors > 0 or data_unreliable > 0:
+            return RUN_STATUS_PARTIAL_SUCCESS
+        if report.engine_status in (EngineStatus.PARTIAL, EngineStatus.FAILED):
+            return RUN_STATUS_PARTIAL_SUCCESS
+        return RUN_STATUS_FULL_SUCCESS
+
     def _build_contract(
         self,
         run_id: str,
@@ -695,7 +777,6 @@ class RunOrchestrator:
         # bo może pochodzić z historii i nie być powiązany z bieżącym cyklem.
         active_by_instrument: Dict[str, Any] = {}
 
-        from ..contracts import DataStatus
         from ..data.registry import INSTRUMENT_ORDER
         now_utc = _now_utc_naive()
         analyses_by_symbol = {a.symbol: a for a in (report.analyses or [])}
@@ -711,17 +792,8 @@ class RunOrchestrator:
             tf_data = {}
             for tf in ["D1", "W1", "MN1"]:
                 f = fresh.get(tf, {})
-                level = f.get("level", DataStatus.NIEAKTUALNE)
-                if level == DataStatus.AKTUALNE:
-                    reason = "Dane aktualne i wiarygodne"
-                elif level == DataStatus.NIEAKTUALNE:
-                    reason = "Dane nieaktualne"
-                elif level == DataStatus.NIEWIARYGODNE:
-                    reason = "Dane niewiarygodne"
-                elif level == DataStatus.ZA_MALO_HISTORII:
-                    reason = "Za mało historii"
-                else:
-                    reason = "Brak danych"
+                level = f.get("level")
+                data_status_tf, reason = self._map_freshness_to_data_status(level)
                 tf_last_bar = f.get("last_bar_time")
                 tf_ema9 = tf_ema107 = tf_ema200 = None
                 tf_st_value = tf_st_color = None
@@ -788,7 +860,7 @@ class RunOrchestrator:
                     ]
                     short_stage = sum(1 for x in short_lamps if x["status"] == "GREEN")
                 tf_data[tf] = {
-                    "data_status": level, "status_reason": reason,
+                    "data_status": data_status_tf, "status_reason": reason,
                     "last_closed_bar": tf_last_bar, "close": None,
                     "ema9": tf_ema9, "ema107": tf_ema107, "ema200": tf_ema200,
                     "supertrend": {"value": tf_st_value, "color": tf_st_color},
@@ -808,7 +880,7 @@ class RunOrchestrator:
             run_id=run_id, generated_at=now_utc.isoformat(),
             last_good_analysis_at=previous_state.get("generated_at") if previous_state else None,
             run_status=report.engine_status if report else "FAILED",
-            data_status=self._aggregate_data_status(freshness_summary),
+            data_status=data_status,
             instruments=instruments, active_signals=[], candidates=[],
             events=[], lifecycle_statuses={}, diagnostics={},
             warnings=warnings, data_freshness=freshness_summary, last_bar_date=None,

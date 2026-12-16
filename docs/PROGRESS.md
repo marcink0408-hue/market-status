@@ -7,6 +7,7 @@
 - Zrobione: diagnoza niskiej liczby wypełnień (W0: zlecenie stop oczekujące na poziomie entry przez VALID_BARS=3, większość sygnałów wygasa EXPIRED — core/backtest.py _simulate, core/config.py). Dodano wariant W3 (ENTRY_MODE="next_open" w core/config.py, implementacja w core/backtest.py: wejście przy open następnej świecy, brak lookahead, te same SL/TP/koszt/reguła jednej pozycji). Zmieniono core/data_loader.py (czytanie z cache CSV przed yfinance). Uruchomiono backtesty W0 i W3 (okresy A, B, razem) na danych z data_cache/. W3: 100% wypełnień, 1.72 trans/tydzień łącznie (wymóg >=1 spełniony), avgR=0.208 (razem, istotne statystycznie). Utworzono docs/FREQUENCY.md. Zaktualizowano docs/PROGRESS.md.
 - NIE uruchomione: pełny raport 3A na danych (wyniki nie zostały wklejone do rozmowy; wygenerowane pliki JSON w output/ nie są commitowane).
 - NASTĘPNY KROK: python -m core.backtest --years 10 lokalnie, wynik wkleić do rozmowy.
+- market-status-clean: naprawiono pipeline analityczny — RunOrchestrator zyskał metodę _aggregate_data_status (agreguje status danych 11 instrumentów × D1/W1/MN1, najgorszy wynik decyduje; statusy AKTUALNE / NIEAKTUALNE / NIEWIARYGODNE / ZA MAŁO HISTORII, polskie status_reason) oraz _run_status_from_report (FULL_SUCCESS / PARTIAL_SUCCESS / NO_CURRENT_DATA). Naprawiono mapowanie statusu danych per interwał w _build_contract (data_status zgodne z kontraktem TimeframeData, polskie status_reason). Commit i push na branch market-status-clean.
 
 ## Dziennik
 
@@ -130,3 +131,5 @@
   * format.js / marketStatusPl.js / config.js: obsługa statusu DATA_UNRELIABLE.
   * docs/CLEAN_VERSION.md: usunięta wzmianka o Telegramie.
   * Weryfikacja: 158/158 pytest passed; npm run build OK; lokalny pipeline run_clean_pipeline.py -> PARTIAL_SUCCESS, publikacja state.json OK, usdjpy = DATA_UNRELIABLE bez sygnału (nie READY), brak wzmianki o Telegramie.
+
+- 2026-12-16: Naprawa błędu pipeline analitycznego na gałęzi market-status-clean. 'RunOrchestrator' object has no attribute '_aggregate_data_status' — dodano metodę _aggregate_data_status (z _map_freshness_to_data_status) agregującą status danych 11 instrumentów × interwały D1/W1/MN1 według zasady najgorszego wyniku, zachowując statusy AKTUALNE/NIEAKTUALNE/NIEWIARYGODNE/ZA MAŁO HISTORII i polskie status_reason; dodano brakujące _run_status_from_report wywoływane przez _determine_run_status; naprawiono mapowanie per interwał w _build_contract (data_status zgodne z kontraktem, polskie status_reason). Zmiany: src/market_status/ops/orchestrator.py + docs/PROGRESS.md. Commit i push na market-status-clean.

@@ -1,6 +1,18 @@
 name: Deploy Clean Market Status to GitHub Pages
 
 on:
+  push:
+    branches:
+      - market-status-clean
+    paths:
+      - 'src/market_status/**'
+      - 'frontend-react/**'
+      - '.github/scripts/**'
+      - '.github/workflows/**'
+      - 'pyproject.toml'
+      - 'requirements.txt'
+      - 'package.json'
+      - 'package-lock.json'
   schedule:
     - cron: '30 5 * * 1-5'
   workflow_dispatch:

@@ -206,7 +206,8 @@ def supertrend(
         curr_close = close.iloc[i]
 
         if prev_dir == 1:
-            if pd.notna(curr_lower) and curr_lower > prev_st:
+            # W trybie byka dolny wskaźnik może tylko rosnąć (max z poprzednim ST)
+            if pd.notna(curr_lower) and pd.notna(prev_st) and curr_lower < prev_st:
                 curr_lower = prev_st
             if pd.notna(curr_close) and pd.notna(curr_lower) and curr_close <= curr_lower:
                 direction.iloc[i] = -1
@@ -215,7 +216,8 @@ def supertrend(
                 direction.iloc[i] = 1
                 st.iloc[i] = curr_lower if pd.notna(curr_lower) else prev_st
         else:
-            if pd.notna(curr_upper) and curr_upper < prev_st:
+            # W trybie niedźwiedzia górny wskaźnik może tylko maleć (min z poprzednim ST)
+            if pd.notna(curr_upper) and pd.notna(prev_st) and curr_upper > prev_st:
                 curr_upper = prev_st
             if pd.notna(curr_close) and pd.notna(curr_upper) and curr_close >= curr_upper:
                 direction.iloc[i] = 1

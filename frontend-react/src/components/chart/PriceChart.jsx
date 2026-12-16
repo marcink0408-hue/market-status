@@ -103,7 +103,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
   const crossoverMarkersEcharts = useMemo(() => {
     if (!avail || emaCrossovers.length === 0) return [];
     return emaCrossovers.map((m) => ({
-      coord: [m.time, m.close],
+      value: [m.time, m.close],
       symbol: m.type === 'bullish' ? 'triangle' : 'triangleDown',
       symbolSize: 10,
       symbolRotate: m.type === 'bullish' ? 0 : 180,
@@ -125,8 +125,18 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
     if (sLvl != null) ml.push({ name: LBL.stop, yAxis: sLvl, lineStyle: { color: SL, width: 2, type: 'dashed' }, label: { position: 'insideStart', color: SL, fontWeight: 'bold', formatter: `Stop Loss: ${sLvl}` } });
     if (tLvl != null) ml.push({ name: LBL.target, yAxis: tLvl, lineStyle: { color: TP, width: 2, type: 'dashed' }, label: { position: 'insideEnd', color: TP, fontWeight: 'bold', formatter: `Take Profit: ${tLvl}` } });
     const allP = candles.flatMap((c) => [c.o, c.h, c.l, c.c]);
-    const mn = allP.length > 0 ? Math.min(...allP) : 0;
-    const mx = allP.length > 0 ? Math.max(...allP) : 0;
+    // Do zakresu osi Y włączamy również wartości wskaźników (EMA, SuperTrend),
+    // aby przy zbliżeniu wykresu skala była dopasowana do wszystkiego co jest rysowane.
+    const indicatorVals = [];
+    for (let i = 0; i < candles.length; i++) {
+      if (ema9[i] != null) indicatorVals.push(ema9[i]);
+      if (ema107[i] != null) indicatorVals.push(ema107[i]);
+      if (ema200[i] != null) indicatorVals.push(ema200[i]);
+      if (supertrend[i] != null) indicatorVals.push(supertrend[i]);
+    }
+    const allVals = allP.concat(indicatorVals);
+    const mn = allVals.length > 0 ? Math.min(...allVals) : 0;
+    const mx = allVals.length > 0 ? Math.max(...allVals) : 0;
     const pad = (mx - mn) * 0.1;
 
     return {

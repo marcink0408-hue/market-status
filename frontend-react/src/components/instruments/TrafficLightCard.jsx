@@ -2,11 +2,36 @@ import { formatPrice } from '../../utils/format.js';
 import { formatSymbolName } from '../../config.js';
 
 const STAGE_LABELS = {
-  0: { id: 0, name: 'BRAK SETUPU', color: '#ef4444', lightCount: 0 },
-  1: { id: 1, name: 'RADAR / IMPULS', color: '#f59e0b', lightCount: 1 },
-  2: { id: 2, name: 'POTWIERDZENIE', color: '#f59e0b', lightCount: 2 },
-  3: { id: 3, name: 'PEŁNE WYRÓWNANIE', color: '#22c55e', lightCount: 3 },
+  0: { id: 0, name: 'BRAK SETUPU', color: '#ef4444' },
+  1: { id: 1, name: 'RADAR / IMPULS', color: '#f59e0b' },
+  2: { id: 2, name: 'POTWIERDZENIE', color: '#f59e0b' },
+  3: { id: 3, name: 'PEŁNE WYRÓWNANIE', color: '#22c55e' },
 };
+
+const LAMP_COLOR_ON = '#45e18c';   // zielony — warunek spełniony
+const LAMP_COLOR_OFF = '#ff5147';  // czerwony — warunek niespełniony
+const LAMP_COLOR_NA = '#6b6b6b';   // szary — brak danych
+
+function lampsFor(checklist, insufficient) {
+  if (insufficient) {
+    return [
+      { color: LAMP_COLOR_NA, title: 'Brak danych — nie wyliczono' },
+      { color: LAMP_COLOR_NA, title: 'Brak danych — nie wyliczono' },
+      { color: LAMP_COLOR_NA, title: 'Brak danych — nie wyliczono' },
+    ];
+  }
+  if (!Array.isArray(checklist) || checklist.length === 0) {
+    return [
+      { color: LAMP_COLOR_NA, title: '—' },
+      { color: LAMP_COLOR_NA, title: '—' },
+      { color: LAMP_COLOR_NA, title: '—' },
+    ];
+  }
+  return checklist.slice(0, 3).map((item) => ({
+    color: item.met === true ? LAMP_COLOR_ON : LAMP_COLOR_OFF,
+    title: item.met === true ? 'Spełniony' : 'Niespełniony',
+  }));
+}
 
 export default function TrafficLightCard({ instrument }) {
   const name = formatSymbolName(instrument.symbol);
@@ -19,6 +44,9 @@ export default function TrafficLightCard({ instrument }) {
   const shortStageInfo = STAGE_LABELS[shortStage] || STAGE_LABELS[0];
   const longMissing = instrument.missing_long || [];
   const shortMissing = instrument.missing_short || [];
+
+  const longLamps = lampsFor(instrument.checklist_long, instrument.long_insufficient_data);
+  const shortLamps = lampsFor(instrument.checklist_short, instrument.short_insufficient_data);
 
   return (
     <section className="ms-instrument-card">
@@ -41,9 +69,9 @@ export default function TrafficLightCard({ instrument }) {
         <div className="setup-direction">
           <h4 className="setup-title">LONG</h4>
           <div className="traffic-light">
-            <div className={`light ${longStageInfo.lightCount >= 1 ? 'active' : ''}`} />
-            <div className={`light ${longStageInfo.lightCount >= 2 ? 'active' : ''}`} />
-            <div className={`light ${longStageInfo.lightCount >= 3 ? 'active' : ''}`} />
+            <div className="light" style={{ background: longLamps[0].color }} title={longLamps[0].title} />
+            <div className="light" style={{ background: longLamps[1].color }} title={longLamps[1].title} />
+            <div className="light" style={{ background: longLamps[2].color }} title={longLamps[2].title} />
           </div>
           <div className="stage-info">
             <span className={`stage-label stage-${longStage}`} style={{ color: longStageInfo.color }}>
@@ -55,9 +83,9 @@ export default function TrafficLightCard({ instrument }) {
         <div className="setup-direction">
           <h4 className="setup-title">SHORT</h4>
           <div className="traffic-light">
-            <div className={`light ${shortStageInfo.lightCount >= 1 ? 'active' : ''}`} />
-            <div className={`light ${shortStageInfo.lightCount >= 2 ? 'active' : ''}`} />
-            <div className={`light ${shortStageInfo.lightCount >= 3 ? 'active' : ''}`} />
+            <div className="light" style={{ background: shortLamps[0].color }} title={shortLamps[0].title} />
+            <div className="light" style={{ background: shortLamps[1].color }} title={shortLamps[1].title} />
+            <div className="light" style={{ background: shortLamps[2].color }} title={shortLamps[2].title} />
           </div>
           <div className="stage-info">
             <span className={`stage-label stage-${shortStage}`} style={{ color: shortStageInfo.color }}>

@@ -22,16 +22,19 @@ function regimeLabel(regime) {
   return 'NEUTRALNY';
 }
 
-function lamps(flags, insufficient) {
-  if (!Array.isArray(flags) || flags.length === 0) {
-    return [null, null, null].map(() => ({ color: '#6b6b6b', title: '—' }));
-  }
+function lamps(checklist, insufficient) {
+  const LAMP_ON = '#45e18c';
+  const LAMP_OFF = '#ff5147';
+  const LAMP_NA = '#6b6b6b';
   if (insufficient) {
-    return [null, null, null].map(() => ({ color: '#ffd474', title: 'Brak danych — nie wyliczono' }));
+    return [null, null, null].map(() => ({ color: LAMP_NA, title: 'Brak danych — nie wyliczono' }));
   }
-  return flags.map((f) => ({
-    color: f === true ? '#45e18c' : '#ff5147',
-    title: f === true ? 'Spełniony' : 'Niespełniony',
+  if (!Array.isArray(checklist) || checklist.length === 0) {
+    return [null, null, null].map(() => ({ color: LAMP_NA, title: '—' }));
+  }
+  return checklist.slice(0, 3).map((item) => ({
+    color: item && item.met === true ? LAMP_ON : LAMP_OFF,
+    title: item && item.met === true ? 'Spełniony' : 'Niespełniony',
   }));
 }
 

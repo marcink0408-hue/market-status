@@ -260,23 +260,31 @@ class MarketEngine:
 
         def _checklist_items(state: SetupState) -> list[dict]:
             items = []
-            items.append({
-                "name": "SuperTrend zgodny z kierunkiem setupu",
-                "met": state.supertrend_direction in ("bullish", "bearish") and state.stage >= SetupStage.RADAR,
-            })
-            items.append({
-                "name": "Przecięcie EMA 9 z EMA 107 w kierunku setupu",
-                "met": state.crossover_confirmed and state.stage >= SetupStage.CONFIRMATION,
-            })
             if state.direction == SetupDirection.LONG:
                 items.append({
+                    "name": "SuperTrend bullish",
+                    "met": state.supertrend_direction == "bullish",
+                })
+                items.append({
+                    "name": "Przecięcie EMA 9 nad EMA 107 w górę",
+                    "met": state.crossover_confirmed,
+                })
+                items.append({
                     "name": "Close powyżej EMA 200",
-                    "met": state.close_vs_ema200_ok and state.stage >= SetupStage.FULL_ALIGNMENT,
+                    "met": state.close_vs_ema200_ok,
                 })
             else:
                 items.append({
+                    "name": "SuperTrend bearish",
+                    "met": state.supertrend_direction == "bearish",
+                })
+                items.append({
+                    "name": "Przecięcie EMA 9 pod EMA 107 w dół",
+                    "met": state.crossover_confirmed,
+                })
+                items.append({
                     "name": "Close poniżej EMA 200",
-                    "met": state.close_vs_ema200_ok and state.stage >= SetupStage.FULL_ALIGNMENT,
+                    "met": state.close_vs_ema200_ok,
                 })
             return items
 

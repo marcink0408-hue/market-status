@@ -117,24 +117,21 @@ def compute_long_stage(
         state.supertrend_changed = True
 
     if supertrend_direction == "bullish":
-        state.stage = SetupStage.RADAR
-        state.missing = ["SuperTrend bullish: spełniony"]
+        # Buduj listę brakujących warunków na podstawie rzeczywistych stanów,
+        # niezależnie od numeru etapu. Spełniony warunek nie może być w missing.
+        missing = []
+        if not crossover_confirmed:
+            missing.append("Przecięcie EMA 9 nad EMA 107 w górę: oczekiwanie")
+        if not close > ema200:
+            missing.append("Zamknięcie świecy powyżej EMA 200")
+        state.missing = missing
 
         if crossover_confirmed and not crossover_invalidated:
             state.stage = SetupStage.CONFIRMATION
-            state.missing = [
-                "SuperTrend bullish: spełniony",
-                "EMA 9 przecięła EMA 107 w górę: spełniony",
-            ]
             if close > ema200:
                 state.stage = SetupStage.FULL_ALIGNMENT
-                state.missing = []
-            else:
-                state.missing.append("Zamknięcie świecy powyżej EMA 200")
         else:
-            state.missing = ["SuperTrend bullish: spełniony"]
-            if not crossover_confirmed:
-                state.missing.append("Przecięcie EMA 9 nad EMA 107 w górę: oczekiwanie")
+            state.stage = SetupStage.RADAR
 
     return state
 
@@ -186,24 +183,19 @@ def compute_short_stage(
         state.supertrend_changed = True
 
     if supertrend_direction == "bearish":
-        state.stage = SetupStage.RADAR
-        state.missing = ["SuperTrend bearish: spełniony"]
+        missing = []
+        if not crossover_confirmed:
+            missing.append("Przecięcie EMA 9 pod EMA 107 w dół: oczekiwanie")
+        if not close < ema200:
+            missing.append("Zamknięcie świecy poniżej EMA 200")
+        state.missing = missing
 
         if crossover_confirmed and not crossover_invalidated:
             state.stage = SetupStage.CONFIRMATION
-            state.missing = [
-                "SuperTrend bearish: spełniony",
-                "EMA 9 przecięła EMA 107 w dół: spełniony",
-            ]
             if close < ema200:
                 state.stage = SetupStage.FULL_ALIGNMENT
-                state.missing = []
-            else:
-                state.missing.append("Zamknięcie świecy poniżej EMA 200")
         else:
-            state.missing = ["SuperTrend bearish: spełniony"]
-            if not crossover_confirmed:
-                state.missing.append("Przecięcie EMA 9 pod EMA 107 w dół: oczekiwanie")
+            state.stage = SetupStage.RADAR
 
     return state
 

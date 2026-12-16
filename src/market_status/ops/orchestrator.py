@@ -446,13 +446,14 @@ class RunOrchestrator:
             stage_statuses["signals"] = STAGE_STARTED
             sm = self.signal_manager or SignalManager()
             self.signal_manager = sm
+            now_utc = _now_utc_naive()
             try:
-                expiry_result = sm.expire_signals(as_of=_now_utc_naive())
+                expiry_result = sm.expire_signals(as_of=now_utc)
                 if expiry_result.errors:
                     errors.extend([f"[signals expiry] {e}" for e in expiry_result.errors])
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"[signals expiry] {exc}")
-            active_signals = sm.get_active_signals()
+            active_signals = sm.get_active_signals(as_of=now_utc)
             signal_diag = sm.diagnostics()
             stage_statuses["signals"] = STAGE_OK
 
@@ -688,6 +689,21 @@ class RunOrchestrator:
         if previous_state:
             last_good_analysis_at = previous_state.get("generated_at")
 
+        # Mapa aktywnych (niewygasłych, nie-terminalnych) sygnałów z lifecycle,
+        # kluczowana po instrument_id — źródło prawdy dla sekcji "Aktywny sygnał".
+        # Sygnał strategii (s.signal) nie jest wystarczającym potwierdzeniem,
+        # bo może pochodzić z historii i nie być powiązany z bieżącym cyklem.
+        active_by_instrument: Dict[str, Any] = {}
+        for s in (active_signals or []):
+            inst_id = getattr(s, "instrument_id", None)
+            if not inst_id:
+                continue
+            existing = active_by_instrument.get(inst_id)
+            if existing is None or getattr(s, "updated_at", None) > getattr(
+                existing, "updated_at", None
+            ):
+                active_by_instrument[inst_id] = s
+
         instruments: List[InstrumentPublication] = []
         newest_bar_time: Optional[datetime] = None
         for symbol in self._registry().list_symbols():
@@ -732,10 +748,31 @@ class RunOrchestrator:
                     )
                     if has_ready and fresh_reliable:
                         status = "READY"
-                        for s in (analysis.strategy_results or []):
-                            if s.is_ready and s.signal:
-                                signal_pub = dict(s.signal)
-                                break
+                        sig = active_by_instrument.get(symbol)
+                        if sig is not None:
+                            signal_pub = {
+                                "direction": getattr(sig, "direction", None),
+                                "entry": getattr(sig, "entry", None),
+                                "stop_loss": getattr(sig, "stop_loss", None),
+                                "take_profit": getattr(sig, "take_profit", None),
+                                "rr": getattr(sig, "rr", None),
+                                "atr": getattr(sig, "atr", None),
+                                "signal_id": getattr(sig, "signal_id", None),
+                                "strategy_id": getattr(sig, "strategy_id", None),
+                                "lifecycle_status": getattr(
+                                    sig, "lifecycle_status", None
+                                ),
+                                "readiness": getattr(sig, "readiness", None),
+                                "trade_qualified": getattr(
+                                    sig, "trade_qualified", None
+                                ),
+                                "created_at": _iso(getattr(sig, "created_at", None)),
+                                "updated_at": _iso(getattr(sig, "updated_at", None)),
+                                "valid_until": _iso(
+                                    getattr(sig, "valid_until", None)
+                                ),
+                                "reason": getattr(sig, "reason", None),
+                            }
                     elif has_ready and not fresh_reliable:
                         # Setup gotowy, ale dane niewiarygodne — brak sygnału READY.
                         status = "DATA_UNRELIABLE"

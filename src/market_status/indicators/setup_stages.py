@@ -117,21 +117,29 @@ def compute_long_stage(
         state.supertrend_changed = True
 
     if supertrend_direction == "bullish":
+        # Etap jest zawsze równy liczbie spełnionych warunków (0-3):
+        # 1. SuperTrend bullish (juz potwierdzony tu), 2. crossover EMA,
+        # 3. Close powyzej EMA 200. Dzieki temu liczba zielonych lampek
+        # zawsze odpowiada etapowi.
+        crossover_ok = crossover_confirmed and not crossover_invalidated
+        close_ok = close > ema200
+        state.stage = 1 + int(crossover_ok) + int(close_ok)
+
         # Buduj listę brakujących warunków na podstawie rzeczywistych stanów,
         # niezależnie od numeru etapu. Spełniony warunek nie może być w missing.
         missing = []
-        if not crossover_confirmed:
+        if not crossover_ok:
             missing.append("Przecięcie EMA 9 nad EMA 107 w górę: oczekiwanie")
-        if not close > ema200:
+        if not close_ok:
             missing.append("Zamknięcie świecy powyżej EMA 200")
         state.missing = missing
-
-        if crossover_confirmed and not crossover_invalidated:
-            state.stage = SetupStage.CONFIRMATION
-            if close > ema200:
-                state.stage = SetupStage.FULL_ALIGNMENT
-        else:
-            state.stage = SetupStage.RADAR
+    else:
+        # SuperTrend nie wspiera kierunku LONG — setup unieważniony,
+        # żaden warunek nie jest traktowany jako spełniony (etap 0).
+        state.stage = SetupStage.NEUTRAL
+        state.crossover_confirmed = False
+        state.close_vs_ema200_ok = False
+        state.missing = ["SuperTrend musi zmienić kierunek na bullish"]
 
     return state
 
@@ -183,19 +191,27 @@ def compute_short_stage(
         state.supertrend_changed = True
 
     if supertrend_direction == "bearish":
+        # Etap jest zawsze równy liczbie spełnionych warunków (0-3):
+        # 1. SuperTrend bearish (juz potwierdzony tu), 2. crossover EMA,
+        # 3. Close ponizej EMA 200. Dzieki temu liczba zielonych lampek
+        # zawsze odpowiada etapowi.
+        crossover_ok = crossover_confirmed and not crossover_invalidated
+        close_ok = close < ema200
+        state.stage = 1 + int(crossover_ok) + int(close_ok)
+
         missing = []
-        if not crossover_confirmed:
+        if not crossover_ok:
             missing.append("Przecięcie EMA 9 pod EMA 107 w dół: oczekiwanie")
-        if not close < ema200:
+        if not close_ok:
             missing.append("Zamknięcie świecy poniżej EMA 200")
         state.missing = missing
-
-        if crossover_confirmed and not crossover_invalidated:
-            state.stage = SetupStage.CONFIRMATION
-            if close < ema200:
-                state.stage = SetupStage.FULL_ALIGNMENT
-        else:
-            state.stage = SetupStage.RADAR
+    else:
+        # SuperTrend nie wspiera kierunku SHORT — setup unieważniony,
+        # żaden warunek nie jest traktowany jako spełniony (etap 0).
+        state.stage = SetupStage.NEUTRAL
+        state.crossover_confirmed = False
+        state.close_vs_ema200_ok = False
+        state.missing = ["SuperTrend musi zmienić kierunek na bearish"]
 
     return state
 
@@ -270,6 +286,23 @@ def compute_setup_states(
             crossover_confirmed=short_crossover_confirmed,
             crossover_invalidated=short_crossover_invalidated,
         )
+
+        # Reset setupu gdy SuperTrend nie jest w wymaganym kierunku —
+        # unieważnia potwierdzone przecięcie EMA dla kierunku, którego
+        # kierunek SuperTrend nie wspiera. Bez tego crossover_confirmed
+        # zachowuje wartość ze wcześniejszej iteracji mimo braku wsparcia
+        # trendu, co powoduje niespójność etapu i lampek (np. 0/3 z zieloną
+        # lampką środkową). Gdy setup jest unieważniony, żaden z trzech
+        # warunków nie jest traktowany jako spełniony, więc liczba zielonych
+        # lampek zawsze równa się etapowi.
+        if st_direction != "bullish":
+            long_crossover_confirmed = False
+            long_state.crossover_confirmed = False
+            long_state.close_vs_ema200_ok = False
+        if st_direction != "bearish":
+            short_crossover_confirmed = False
+            short_state.crossover_confirmed = False
+            short_state.close_vs_ema200_ok = False
 
         if long_state.last_crossover:
             crossovers.append(long_state.last_crossover)

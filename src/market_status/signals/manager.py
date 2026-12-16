@@ -716,8 +716,8 @@ class SignalManager:
             to_date=to_date,
         )
 
-    def get_active_signals(self) -> List[Signal]:
-        return self._repo.get_active_signals()
+    def get_active_signals(self, as_of: Optional[datetime] = None) -> List[Signal]:
+        return self._repo.get_active_signals(as_of=as_of)
 
     def get_events(self, signal_id: Optional[str] = None) -> List[SignalEvent]:
         return self._repo.get_events(signal_id=signal_id)

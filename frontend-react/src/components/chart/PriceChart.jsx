@@ -50,6 +50,15 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
     return candles.map((c, i) => [c.time, ema200[i] != null ? ema200[i] : null]);
   }, [avail, candles, ema200]);
 
+  // Wartość wskaźnika uznaje się za oczywisty outlier (błędne dane w pliku
+  // wykresu) gdy odchyla się od ceny zamknięcia o więcej niż 50%. Takie punkty
+  // są pomijane przy rysowaniu i przy doborze skali, aby nie zdeformować wykresu
+  // (np. SuperTrend stale 1056 przy cenie ok. 3700).
+  const isIndicatorOutlier = useCallback((value, close) => {
+    if (value == null || close == null || close === 0) return true;
+    return Math.abs(value - close) / close > 0.5;
+  }, []);
+
   // Serie SuperTrend z rozdzieleniem na segmenty bullish/bearish (brak pionowych skoków)
   const supertrendSeries = useMemo(() => {
     if (!avail || supertrend.length === 0 || supertrendDir.length === 0) return { bullish: [], bearish: [] };
@@ -60,6 +69,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
       const st = supertrend[i];
       const dir = supertrendDir[i];
       if (st == null) return;
+      if (isIndicatorOutlier(st, c.c)) return;
       const segmentDir = dir === 1 ? 'bullish' : dir === -1 ? 'bearish' : null;
       if (!segmentDir) return;
       const point = [c.time, st];
@@ -76,7 +86,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
       (currentSegment.dir === 'bullish' ? bullish : bearish).push(currentSegment.points);
     }
     return { bullish, bearish };
-  }, [avail, candles, supertrend, supertrendDir]);
+  }, [avail, candles, supertrend, supertrendDir, isIndicatorOutlier]);
 
   // Znaczniki przecięć EMA 9/107
   const crossoverMarkers = useMemo(() => {
@@ -124,21 +134,12 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
     if (eLvl != null) ml.push({ name: LBL.entry, yAxis: eLvl, lineStyle: { color: ENTRY, width: 2, type: 'dashed' }, label: { position: 'insideStart', color: ENTRY, fontWeight: 'bold', formatter: `Wejście: ${eLvl}` } });
     if (sLvl != null) ml.push({ name: LBL.stop, yAxis: sLvl, lineStyle: { color: SL, width: 2, type: 'dashed' }, label: { position: 'insideStart', color: SL, fontWeight: 'bold', formatter: `Stop Loss: ${sLvl}` } });
     if (tLvl != null) ml.push({ name: LBL.target, yAxis: tLvl, lineStyle: { color: TP, width: 2, type: 'dashed' }, label: { position: 'insideEnd', color: TP, fontWeight: 'bold', formatter: `Take Profit: ${tLvl}` } });
-    const allP = candles.flatMap((c) => [c.o, c.h, c.l, c.c]);
-    // Do zakresu osi Y włączamy również wartości wskaźników (EMA, SuperTrend),
-    // aby przy zbliżeniu wykresu skala była dopasowana do wszystkiego co jest rysowane.
-    const indicatorVals = [];
-    for (let i = 0; i < candles.length; i++) {
-      if (ema9[i] != null) indicatorVals.push(ema9[i]);
-      if (ema107[i] != null) indicatorVals.push(ema107[i]);
-      if (ema200[i] != null) indicatorVals.push(ema200[i]);
-      if (supertrend[i] != null) indicatorVals.push(supertrend[i]);
-    }
-    const allVals = allP.concat(indicatorVals);
-    const mn = allVals.length > 0 ? Math.min(...allVals) : 0;
-    const mx = allVals.length > 0 ? Math.max(...allVals) : 0;
-    const pad = (mx - mn) * 0.1;
-
+    // Oś Y nie ma sztywnego min/max wyliczanego na całym zbiorze danych.
+    // ECharts z `scale: true` automatycznie dopasowuje oś Y do widocznych
+    // świec po każdym zoomie/przesunięciu, więc przybliżenie nie spłaszcza
+    // świec. Wskaźniki (EMA, SuperTrend) są rysowane w tej samej skali;
+    // oczywiste outliery (np. błędny SuperTrend) są pomijane powyżej, więc
+    // nie deformują osi cenowej.
     return {
       backgroundColor: '#0e0d0d',
       textStyle: { color: '#e5e7eb', fontFamily: 'system-ui, sans-serif', fontSize: 12 },
@@ -186,7 +187,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
       },
       grid: { left: '8%', right: '8%', top: '15%', bottom: '20', containLabel: true, backgroundColor: '#0e0d0d' },
       xAxis: { type: 'category', data: candles.map((c) => c.time), boundaryGap: false, axisLine: { lineStyle: { color: '#71717a', width: 1 } }, axisTick: { show: false }, axisLabel: { color: '#a0a0a0', fontSize: 10 }, splitLine: { lineStyle: { color: '#2a2929' } }, minInterval: 1 },
-      yAxis: { type: 'value', scale: true, axisLine: { lineStyle: { color: '#71717a', width: 1 } }, axisTick: { show: false }, axisLabel: { color: '#a0a0a0', fontSize: 10 }, splitLine: { lineStyle: { color: '#2a2929', type: 'dashed' } }, min: reliable && mn > 0 ? mn - pad : undefined, max: reliable && mx > 0 ? mx + pad : undefined },
+      yAxis: { type: 'value', scale: true, axisLine: { lineStyle: { color: '#71717a', width: 1 } }, axisTick: { show: false }, axisLabel: { color: '#a0a0a0', fontSize: 10 }, splitLine: { lineStyle: { color: '#2a2929', type: 'dashed' } } },
       dataZoom: [{ type: 'inside', realtime: true, zoomOnMouseWheel: true }],
       series: [
         { name: iname || symbol, type: 'candlestick', data: data,

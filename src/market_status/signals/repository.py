@@ -214,9 +214,19 @@ class JsonSignalRepository(SignalRepository):
         result.sort(key=lambda s: s.updated_at or s.created_at)
         return result
 
-    def get_active_signals(self) -> List[Signal]:
+    def get_active_signals(self, as_of: Optional[datetime] = None) -> List[Signal]:
         with self._lock:
-            return [s for s in self._signals.values() if s.is_active_like()]
+            now = as_of or datetime.now()
+            return [
+                s
+                for s in self._signals.values()
+                if s.is_active_like()
+                and not s.is_terminal()
+                and (
+                    s.valid_until is None
+                    or s.valid_until > now
+                )
+            ]
 
     # ------------------------------------------------------------------ #
     # Zdarzenia

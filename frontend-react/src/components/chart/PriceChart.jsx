@@ -4,6 +4,7 @@ import { formatPrice } from '../../utils/format.js';
 import { LIFECYCLE, TERMINAL_STATUSES } from '../../types/contract.js';
 
 const UP = '#45e18c'; const DOWN = '#ff5147'; const ENTRY = '#bb86fc'; const SL = '#ff5147'; const TP = '#45e18c';
+const EMA200_COLOR = '#fbbf24';
 const NAMES = { US500: 'US500', UK100: 'UK100', EURUSD: 'EUR/USD', USDJPY: 'USD/JPY', GOLD: 'GOLD' };
 const LBL = { entry: 'Wejście', stop: 'Stop Loss', target: 'Take Profit' };
 
@@ -24,7 +25,59 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
   const reliable = dataReliable;
   const err = chart ? chart.error : error;
   const iname = chart ? chart.instrument_name : symbol;
-  const data = useMemo(() => avail ? candles.map((c) => [c.time, c.o, c.c, c.h, c.l]) : [], [avail, candles]);
+
+  // Wskaźniki z chart JSON (te same co w maszynie stanów backend)
+  const ema200 = (chart && chart.ema200) || [];
+  const ema9 = (chart && chart.ema9) || [];
+  const ema107 = (chart && chart.ema107) || [];
+  const supertrend = (chart && chart.supertrend) || [];
+  const supertrendDir = (chart && chart.supertrend_direction) || [];
+  const emaCrossovers = (chart && chart.ema_crossovers) || [];
+  const data = useMemo(() => avail ? candles.map((c) => [c.time, c.o, c.c, c.l, c.h]) : [], [avail, candles]);
+  // Serie EMA 200 (jeden punkt per świeca)
+  const ema200Series = useMemo(() => {
+    if (!avail || ema200.length === 0) return [];
+    return candles.map((c, i) => [c.time, ema200[i] != null ? ema200[i] : null]);
+  }, [avail, candles, ema200]);
+
+  // Serie SuperTrend z rozdzieleniem na segmenty bullish/bearish (brak pionowych skoków)
+  const supertrendSeries = useMemo(() => {
+    if (!avail || supertrend.length === 0 || supertrendDir.length === 0) return { bullish: [], bearish: [] };
+    const bullish = [];
+    const bearish = [];
+    let currentSegment = null;
+    candles.forEach((c, i) => {
+      const st = supertrend[i];
+      const dir = supertrendDir[i];
+      if (st == null) return;
+      const segmentDir = dir === 1 ? 'bullish' : dir === -1 ? 'bearish' : null;
+      if (!segmentDir) return;
+      const point = [c.time, st];
+      if (currentSegment === null || currentSegment.dir !== segmentDir) {
+        if (currentSegment !== null) {
+          (currentSegment.dir === 'bullish' ? bullish : bearish).push(currentSegment.points);
+        }
+        currentSegment = { dir: segmentDir, points: [point] };
+      } else {
+        currentSegment.points.push(point);
+      }
+    });
+    if (currentSegment !== null) {
+      (currentSegment.dir === 'bullish' ? bullish : bearish).push(currentSegment.points);
+    }
+    return { bullish, bearish };
+  }, [avail, candles, supertrend, supertrendDir]);
+
+  // Znaczniki przecięć EMA 9/107
+  const crossoverMarkers = useMemo(() => {
+    if (!avail || emaCrossovers.length === 0) return [];
+    return emaCrossovers.map((x) => ({
+      coord: [x.time, x.close],
+      type: x.type,
+      value: x.close,
+    }));
+  }, [avail, emaCrossovers]);
+
   const act = isActive(signal);
   const eLvl = act && signal.entry != null ? signal.entry : null;
   const sLvl = act && (signal.stop_loss ?? signal.stop) != null ? (signal.stop_loss ?? signal.stop) : null;
@@ -36,6 +89,26 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
   }, [sz.w, sz.h]);
   useEffect(() => { measure(); window.addEventListener('resize', measure); return () => window.removeEventListener('resize', measure); }, [measure]);
 
+  // Znaczniki przecięć EMA 9/107 (dla ECharts)
+  const crossoverMarkersEcharts = useMemo(() => {
+    if (!avail || emaCrossovers.length === 0) return [];
+    return emaCrossovers.map((m) => ({
+      coord: [m.time, m.close],
+      symbol: m.type === 'bullish' ? 'triangle' : 'triangleDown',
+      symbolSize: 10,
+      symbolRotate: m.type === 'bullish' ? 0 : 180,
+      itemStyle: { color: m.type === 'bullish' ? UP : DOWN },
+      label: {
+        show: true,
+        formatter: m.type === 'bullish' ? 'EMA 9↑/107' : 'EMA 9↓/107',
+        color: m.type === 'bullish' ? UP : DOWN,
+        fontWeight: 'bold',
+        fontSize: 10,
+        position: m.type === 'bullish' ? 'bottom' : 'top',
+      },
+    }));
+  }, [avail, emaCrossovers]);
+
   const opt = useMemo(() => {
     const ml = [];
     if (eLvl != null) ml.push({ name: LBL.entry, yAxis: eLvl, lineStyle: { color: ENTRY, width: 2, type: 'dashed' }, label: { position: 'insideStart', color: ENTRY, fontWeight: 'bold', formatter: `Wejście: ${eLvl}` } });
@@ -45,6 +118,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
     const mn = allP.length > 0 ? Math.min(...allP) : 0;
     const mx = allP.length > 0 ? Math.max(...allP) : 0;
     const pad = (mx - mn) * 0.1;
+
     return {
       backgroundColor: '#0e0d0d',
       textStyle: { color: '#e5e7eb', fontFamily: 'system-ui, sans-serif', fontSize: 12 },
@@ -58,26 +132,87 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
         textStyle: { color: '#e5e7eb' },
         formatter: (p) => {
           if (!p || p.length === 0) return '';
-          const d = p[0].data;
-          if (!d) return '';
-          const [t, o, cl, hi, lo] = d;
+          const datum = p[0].data;
+          let idx = -1;
+          if (datum && datum[0] != null) {
+            const timeStr = String(datum[0]);
+            idx = candles.findIndex((c) => c.time === timeStr);
+          }
+          const d = datum || [];
+          const [t, o, cl, lo, hi] = d;
           const ch = cl - o;
           const chp = o !== 0 ? ((ch / o) * 100).toFixed(2) : 0;
           const chc = ch >= 0 ? UP : DOWN;
           const ud = cl >= o ? '▲' : '▼';
-          return `<div style="min-width:140px"><div style="color:#e5e7eb">${t}</div><div>O:${o}</div><div>H:${hi}</div><div>L:${lo}</div><div>C:${cl}</div><div style="color:${chc}">${ud} ${chp}%</div></div>`;
+          let html = `<div style="min-width:160px"><div style="color:#e5e7eb">${t}</div><div>O:${o}</div><div>H:${hi}</div><div>L:${lo}</div><div>C:${cl}</div><div style="color:${chc}">${ud} ${chp}%</div>`;
+          if (idx >= 0) {
+            const e200 = ema200[idx] != null ? ema200[idx] : null;
+            const e9 = ema9[idx] != null ? ema9[idx] : null;
+            const e107 = ema107[idx] != null ? ema107[idx] : null;
+            const st = supertrend[idx] != null ? supertrend[idx] : null;
+            const std = supertrendDir[idx] != null ? (supertrendDir[idx] === 1 ? 'bullish' : supertrendDir[idx] === -1 ? 'bearish' : '—') : '—';
+            html += `<div style="border-top:1px solid #374151; margin-top:6px; padding-top:6px; font-size:11px">`;
+            html += `<div>EMA 200: ${e200 != null ? e200.toFixed(2) : '—'}</div>`;
+            html += `<div>EMA 9: ${e9 != null ? e9.toFixed(2) : '—'}</div>`;
+            html += `<div>EMA 107: ${e107 != null ? e107.toFixed(2) : '—'}</div>`;
+            html += `<div>SuperTrend: ${st != null ? st.toFixed(2) : '—'}</div>`;
+            html += `<div>ST kierunek: ${std}</div>`;
+            html += `</div>`;
+          }
+          html += `</div>`;
+          return html;
         },
       },
       grid: { left: '8%', right: '8%', top: '15%', bottom: '20', containLabel: true, backgroundColor: '#0e0d0d' },
       xAxis: { type: 'category', data: candles.map((c) => c.time), boundaryGap: false, axisLine: { lineStyle: { color: '#71717a', width: 1 } }, axisTick: { show: false }, axisLabel: { color: '#a0a0a0', fontSize: 10 }, splitLine: { lineStyle: { color: '#2a2929' } }, minInterval: 1 },
       yAxis: { type: 'value', scale: true, axisLine: { lineStyle: { color: '#71717a', width: 1 } }, axisTick: { show: false }, axisLabel: { color: '#a0a0a0', fontSize: 10 }, splitLine: { lineStyle: { color: '#2a2929', type: 'dashed' } }, min: reliable && mn > 0 ? mn - pad : undefined, max: reliable && mx > 0 ? mx + pad : undefined },
       dataZoom: [{ type: 'slider', show: true, realtime: true, start: 0, end: 100, handleStyle: { color: '#d8132f' }, fillerColor: 'rgba(227,38,25,0.15)', backgroundColor: 'rgba(227,38,25,0.05)', borderColor: '#472321', textStyle: { color: '#a0a0a0', fontSize: 10 }, bottom: 30 }, { type: 'inside', realtime: true, zoomOnMouseWheel: true }],
-      series: [{ name: iname || symbol, type: 'candlestick', data: data,
-        itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN },
-        markLine: ml.length > 0 ? { silent: false, data: ml, label: { position: 'insideStart', color: '#fff', fontSize: 11 } } : undefined,
-        encode: { x: 0, y: [1, 2, 3, 4], itemName: 0 } }],
+      series: [
+        { name: iname || symbol, type: 'candlestick', data: data,
+          itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN },
+          markLine: ml.length > 0 ? { silent: false, data: ml, label: { position: 'insideStart', color: '#fff', fontSize: 11 } } : undefined,
+          encode: { x: 0, y: [1, 2, 3, 4], itemName: 0 } },
+        // EMA 200 — żółta linia
+        ...(ema200Series.length > 0 ? [{
+          name: 'EMA 200',
+          type: 'line',
+          data: ema200Series,
+          showSymbol: false,
+          lineStyle: { color: EMA200_COLOR, width: 2 },
+          smooth: false,
+          z: 5,
+        }] : []),
+        // SuperTrend bullish — zielone segmenty
+        ...(supertrendSeries.bullish.length > 0 ? [{
+          name: 'SuperTrend (bullish)',
+          type: 'line',
+          data: supertrendSeries.bullish.flat(),
+          showSymbol: false,
+          lineStyle: { color: UP, width: 2, type: 'solid' },
+          smooth: false,
+          z: 6,
+        }] : []),
+        // SuperTrend bearish — czerwone segmenty
+        ...(supertrendSeries.bearish.length > 0 ? [{
+          name: 'SuperTrend (bearish)',
+          type: 'line',
+          data: supertrendSeries.bearish.flat(),
+          showSymbol: false,
+          lineStyle: { color: DOWN, width: 2, type: 'solid' },
+          smooth: false,
+          z: 6,
+        }] : []),
+        // Markery przecięć EMA 9/107
+        ...(crossoverMarkersEcharts.length > 0 ? [{
+          name: 'Przecięcia EMA 9/107',
+          type: 'scatter',
+          data: crossoverMarkersEcharts,
+          symbolSize: 12,
+          z: 10,
+        }] : []),
+      ],
     };
-  }, [data, candles, eLvl, sLvl, tLvl, reliable, iname, symbol, timeframe, avail]);
+  }, [data, candles, eLvl, sLvl, tLvl, reliable, iname, symbol, timeframe, avail, ema200Series, supertrendSeries, crossoverMarkersEcharts, ema200, ema9, ema107, supertrend, supertrendDir]);
 
   if (!avail) {
     const det = err || error || 'Brak danych wykresu.';
@@ -110,7 +245,7 @@ export default function PriceChart({ chart, signal, loading, error, symbol, time
         {relInfo}
       </div>
       <div ref={ref} className="chart-container" style={{ width: '100%', height: sz.h > 0 ? sz.h : 600, minHeight: 520 }}>
-        <ReactECharts option={opt} style={{ width: '100%', height: '100' }} opts={{ renderer: 'svg' }} />
+        <ReactECharts option={opt} style={{ width: '100%', height: '100%' }} opts={{ renderer: 'svg' }} />
       </div>
     </div>
   );

@@ -90,6 +90,12 @@ export class InstrumentModel {
     lot_info, strategies, najlepsza,
     data_freshness, last_bar_time, data_age_days, data_reliable,
     run_id, generated_at, source,
+    // Nowy system postępu setupu — światła drogowe
+    long_stage, short_stage, long_direction, short_direction,
+    checklist_long, checklist_short, missing_long, missing_short,
+    long_insufficient_data, short_insufficient_data,
+    // Wskaźniki D1
+    ema200, ema9, ema107, supertrend_value, supertrend_direction,
   }) {
     this.symbol = symbol;
     this.xtb_symbol = xtb_symbol;
@@ -98,7 +104,7 @@ export class InstrumentModel {
     this.atr = atr;
     this.atr_pct = atr_pct;
     this.regime = regime;
-    this.status = status; // READY / WATCH / NO_SETUP / DATA_ERROR
+    this.status = status;
     this.signal = signal || null;
     this.order_ticket = order_ticket || null;
     this.correlation_warning = correlation_warning || [];
@@ -115,6 +121,23 @@ export class InstrumentModel {
     this.run_id = run_id || null;
     this.generated_at = generated_at || null;
     this.source = source || DATA_SOURCE.NONE;
+    // Nowy system postępu setupu
+    this.long_stage = long_stage != null ? long_stage : 0;
+    this.short_stage = short_stage != null ? short_stage : 0;
+    this.long_direction = long_direction || 'NONE';
+    this.short_direction = short_direction || 'NONE';
+    this.checklist_long = checklist_long || [];
+    this.checklist_short = checklist_short || [];
+    this.missing_long = missing_long || [];
+    this.missing_short = missing_short || [];
+    this.long_insufficient_data = long_insufficient_data === true;
+    this.short_insufficient_data = short_insufficient_data === true;
+    // Wskaźniki D1
+    this.ema200 = ema200;
+    this.ema9 = ema9;
+    this.ema107 = ema107;
+    this.supertrend_value = supertrend_value;
+    this.supertrend_direction = supertrend_direction || 'NONE';
   }
 }
 

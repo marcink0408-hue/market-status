@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useMarketData } from '../../hooks/useMarketData.js';
 import PriceChart from '../chart/PriceChart.jsx';
+import TrafficLightCard from '../instruments/TrafficLightCard.jsx';
 import { formatSymbolName } from '../../config.js';
 import { formatPrice, formatIsoShort } from '../../utils/format.js';
 import { instrumentStatusPl } from '../../utils/marketStatusPl.js';
@@ -8,17 +9,6 @@ import { instrumentStatusPl } from '../../utils/marketStatusPl.js';
 const STRATEGY_LABELS = {
   ichi_supertrend: 'ICHI SuperTrend',
 };
-
-const ICHI_STAGES = [
-  { id: 0, name: 'BRAK TRENDU', desc: 'Warunki kierunkowe nie spełnione' },
-  { id: 1, name: 'ROZPOZNANIE TRENDU', desc: 'Ichimoku wskazuje kierunek' },
-  { id: 2, name: 'SUPERTREND', desc: 'Kierunek SuperTrend zgodny' },
-  { id: 3, name: 'COFNIĘCIE / RETEST', desc: 'Czekanie na strefę EMA 65' },
-  { id: 4, name: 'SETUP', desc: 'Warunki wejścia spełnione' },
-  { id: 5, name: 'GOTOWY', desc: 'ENTRY / SL / TP wyznaczone' },
-  { id: 6, name: 'AKTYWNY', desc: 'Sygnał w cyklu życia' },
-  { id: 7, name: 'UNIĄDZIONY', desc: 'Warunki przestały obowiązywać' },
-];
 
 export default function InstrumentDetail({ activeSymbol, onBack }) {
   const { charts, chartLoading, chartError, loadChart, instruments } = useMarketData();
@@ -54,7 +44,6 @@ export default function InstrumentDetail({ activeSymbol, onBack }) {
   const signal = inst.signal || {};
   const strategies = inst.strategies || [];
   const ichiSignal = strategies.find((s) => s.strategy_id === 'ichi_supertrend') || null;
-  const ichiStage = ichiSignal?.signal?.stage ?? 0;
   const ichiDirection = ichiSignal?.direction || 'NONE';
 
   return (
@@ -102,28 +91,29 @@ export default function InstrumentDetail({ activeSymbol, onBack }) {
         </div>
 
         <div className="ms-detail-col">
+          <TrafficLightCard instrument={inst} />
           <div className="card">
-            <h3 className="card-title">ICHI — Etapy setupu</h3>
-            <div className="ichi-stepper">
-              {ICHI_STAGES.map((stage) => {
-                const isCompleted = ichiStage > stage.id;
-                const isActive = ichiStage === stage.id;
-                return (
-                  <div key={stage.id} className={`ichi-stage ${isCompleted ? 'completed' : ''} ${isActive ? 'active' : ''}`}>
-                    <div className="stage-number">{stage.id + 1}</div>
-                    <div className="stage-label">
-                      {stage.name}
-                      <span>{stage.desc}</span>
-                    </div>
-                  </div>
-                );
-              })}
+            <h3 className="card-title">Wskaźniki D1</h3>
+            <div className="sig-line">
+              <span className="label">EMA 200:</span>
+              <span className="value">{inst.ema200 != null ? inst.ema200.toFixed(2) : '—'}</span>
             </div>
-            {ichiSignal && (
-              <div className="sig-reason">
-                Kierunek: {ichiDirection} · {ichiSignal.rejection_reason || 'Brak blokad'}
-              </div>
-            )}
+            <div className="sig-line">
+              <span className="label">EMA 9:</span>
+              <span className="value">{inst.ema9 != null ? inst.ema9.toFixed(2) : '—'}</span>
+            </div>
+            <div className="sig-line">
+              <span className="label">EMA 107:</span>
+              <span className="value">{inst.ema107 != null ? inst.ema107.toFixed(2) : '—'}</span>
+            </div>
+            <div className="sig-line">
+              <span className="label">SuperTrend:</span>
+              <span className="value">{inst.supertrend_value != null ? inst.supertrend_value.toFixed(2) : '—'}</span>
+            </div>
+            <div className="sig-line">
+              <span className="label">ST kierunek:</span>
+              <span className="value">{inst.supertrend_direction}</span>
+            </div>
           </div>
           <div className="card">
             <h3 className="card-title">Wszystkie strategie</h3>

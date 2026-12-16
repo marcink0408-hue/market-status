@@ -44,6 +44,7 @@ from ..data.quality import assess_quality
 from ..data.registry import DEFAULT_REGISTRY, InstrumentRegistry
 from ..indicators.calculations import add_all_indicators
 from ..indicators.framework import IndicatorEngine, default_indicator_engine
+from ..indicators.setup_stages import compute_setup_states, SetupStage, SetupDirection, stage_label_pl, stage_color
 from ..market.context import build_market_context
 from ..market.multi_timeframe import MultiTimeframeAnalyzer
 from ..market.structure import build_market_structure
@@ -222,6 +223,63 @@ class MarketEngine:
             mn1_df = add_all_indicators(dfs[Timeframe.MN1])
             mn1_context = build_market_context(symbol, mn1_df)
 
+        # --- Serie wskaźników D1 dla maszyny stanów setupu i wykresu --------
+        def _series(col: str) -> list[float | None]:
+            if col not in d1_df.columns:
+                return [None] * len(d1_df)
+            return [float(v) if pd.notna(v) else None for v in d1_df[col].tolist()]
+
+        def _dir_series(col: str) -> list[int | None]:
+            if col not in d1_df.columns:
+                return [None] * len(d1_df)
+            return [int(v) if pd.notna(v) else None for v in d1_df[col].tolist()]
+
+        ema200_series = _series("ema200")
+        ema9_series = _series("ema9")
+        ema107_series = _series("ema107")
+        st_values_series = _series("st_supertrend")
+        st_directions_series = _dir_series("st_direction")
+
+        # Cena zamknięcia per świeca D1 (potrzebna do maszyny stanów)
+        close_series = _series("close")
+
+        # Oblicz stany setupu LONG/SHORT (światła drogowe)
+        setup_result = compute_setup_states(
+            candles=[
+                {"close": close_series[i]} if i < len(close_series) else {"close": None}
+                for i in range(len(d1_df))
+            ],
+            ema200_values=ema200_series,
+            ema9_values=ema9_series,
+            ema107_values=ema107_series,
+            supertrend_values=st_values_series,
+            supertrend_directions=st_directions_series,
+        )
+        long_state = setup_result["long"]
+        short_state = setup_result["short"]
+
+        def _checklist_items(state: SetupState) -> list[dict]:
+            items = []
+            items.append({
+                "name": "SuperTrend zgodny z kierunkiem setupu",
+                "met": state.supertrend_direction in ("bullish", "bearish") and state.stage >= SetupStage.RADAR,
+            })
+            items.append({
+                "name": "Przecięcie EMA 9 z EMA 107 w kierunku setupu",
+                "met": state.crossover_confirmed and state.stage >= SetupStage.CONFIRMATION,
+            })
+            if state.direction == SetupDirection.LONG:
+                items.append({
+                    "name": "Close powyżej EMA 200",
+                    "met": state.close_vs_ema200_ok and state.stage >= SetupStage.FULL_ALIGNMENT,
+                })
+            else:
+                items.append({
+                    "name": "Close poniżej EMA 200",
+                    "met": state.close_vs_ema200_ok and state.stage >= SetupStage.FULL_ALIGNMENT,
+                })
+            return items
+
         # Krok 4 cont.: analiza wielointerwałowa
         # (kierunek, konfiguracja, gotowość do wejścia, kwalifikacja transakcji)
         multi_timeframe = self.multi_timeframe.analyze(
@@ -283,6 +341,21 @@ class MarketEngine:
             engine_status=EngineStatus.OK,
             multi_timeframe=multi_timeframe,
             data_quality_per_timeframe=qualities,
+            ema200_values=ema200_series,
+            ema9_values=ema9_series,
+            ema107_values=ema107_series,
+            supertrend_values=st_values_series,
+            supertrend_directions=st_directions_series,
+            long_stage=long_state.stage,
+            short_stage=short_state.stage,
+            long_direction=long_state.direction if long_state.stage > SetupStage.NEUTRAL else None,
+            short_direction=short_state.direction if short_state.stage > SetupStage.NEUTRAL else None,
+            long_checklist=_checklist_items(long_state),
+            short_checklist=_checklist_items(short_state),
+            long_missing=long_state.missing,
+            short_missing=short_state.missing,
+            long_insufficient_data=long_state.insufficient_data,
+            short_insufficient_data=short_state.insufficient_data,
         )
 
     # ------------------------------------------------------------------ #

@@ -853,5 +853,130 @@
   .instrument-row { grid-template-columns: 120px 80px 1fr 100px 100px 1fr 120px auto auto; font-size: 0.78rem; padding: 6px 8px; }
 }
 
+/* ---------- Traffic Light Setup Card ---------- */
+.ms-instrument-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #161515;
+  border: 1px solid #2a2929;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 10px 0;
+}
+.ms-instrument-card .card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ms-instrument-card .card-symbol {
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #e0e0e0;
+}
+.ms-instrument-card .card-meta {
+  display: flex;
+  gap: 16px;
+  font-size: 0.85rem;
+  color: #b0b0b0;
+}
+.ms-instrument-card .card-meta span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ms-instrument-card .data-reliability {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.ms-instrument-card .reliable-ok { color: #45e18c; }
+.ms-instrument-card .reliable-warn { color: #ff5147; }
+
+.ms-instrument-card .setup-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 6px 0;
+  border-top: 1px solid #2a2929;
+  padding-top: 8px;
+}
+.ms-instrument-card .setup-direction {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ms-instrument-card .setup-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #b0b0b0;
+  margin: 0;
+}
+.ms-instrument-card .traffic-light {
+  display: flex;
+  gap: 6px;
+}
+.ms-instrument-card .light {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #2a2929;
+  border: 1px solid #444;
+}
+.ms-instrument-card .light.active {
+  box-shadow: 0 0 10px currentColor;
+}
+.ms-instrument-card .stage-info {
+  margin-top: 4px;
+}
+.ms-instrument-card .stage-label {
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.ms-instrument-card .checklist {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+  border-top: 1px solid #2a2929;
+  padding-top: 8px;
+}
+.ms-instrument-card .checklist-direction h5 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #8a8a8a;
+  margin: 0 0 6px 0;
+}
+.ms-instrument-card .checklist-direction ul {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+.ms-instrument-card .checklist-direction li {
+  font-size: 0.8rem;
+  margin: 3px 0;
+  color: #e0e0e0;
+}
+.ms-instrument-card .checklist-direction li.met { color: #45e18c; }
+.ms-instrument-card .checklist-direction li.missing { color: #b0b0b0; }
+.ms-instrument-card .checklist-direction li.missing-hint {
+  font-size: 0.75rem;
+  color: #ff5147;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .ms-instrument-card .setup-section { grid-template-columns: 1fr; }
+  .ms-instrument-card .checklist { grid-template-columns: 1fr; }
+}
+
 
 

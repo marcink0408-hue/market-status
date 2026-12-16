@@ -34,6 +34,9 @@ from ..data.provider import DataProvider, FetchResult
 from ..data.validation import validate_candles
 from ..data.quality import assess_quality
 from ..data.registry import DEFAULT_REGISTRY, InstrumentRegistry
+from ..indicators.calculations import add_all_indicators
+from ..indicators.framework import IndicatorEngine, default_indicator_engine
+from ..indicators.setup_stages import compute_setup_states, SetupStage
 from ..engine.market_engine import MarketEngine
 from ..signals.manager import SignalManager
 from .config import OpsConfig
@@ -793,6 +796,55 @@ class RunOrchestrator:
                     lot_info=None,
                     strategies=strategies,
                     najlepsza=najlepsza,
+                    # Nowy system postępu setupu — światła drogowe
+                    long_stage=analysis.long_stage if analysis else None,
+                    short_stage=analysis.short_stage if analysis else None,
+                    long_direction=analysis.long_direction if analysis else None,
+                    short_direction=analysis.short_direction if analysis else None,
+                    checklist_long=analysis.long_checklist if analysis else None,
+                    checklist_short=analysis.short_checklist if analysis else None,
+                    missing_long=analysis.long_missing if analysis else None,
+                    missing_short=analysis.short_missing if analysis else None,
+                    long_insufficient_data=(
+                        analysis.long_insufficient_data if analysis else None
+                    ),
+                    short_insufficient_data=(
+                        analysis.short_insufficient_data if analysis else None
+                    ),
+                    # Wskaźniki na ostatniej zamkniętej świecy D1
+                    ema200=(
+                        analysis.ema200_values[-1]
+                        if analysis and analysis.ema200_values
+                        else None
+                    ),
+                    ema9=(
+                        analysis.ema9_values[-1]
+                        if analysis and analysis.ema9_values
+                        else None
+                    ),
+                    ema107=(
+                        analysis.ema107_values[-1]
+                        if analysis and analysis.ema107_values
+                        else None
+                    ),
+                    supertrend_value=(
+                        analysis.supertrend_values[-1]
+                        if analysis and analysis.supertrend_values
+                        else None
+                    ),
+                    supertrend_direction=(
+                        "bullish"
+                        if analysis
+                        and analysis.supertrend_directions
+                        and analysis.supertrend_directions[-1] == 1
+                        else (
+                            "bearish"
+                            if analysis
+                            and analysis.supertrend_directions
+                            and analysis.supertrend_directions[-1] == -1
+                            else None
+                        )
+                    ),
                     data_freshness={tf: v.get("level", "") for tf, v in fresh.items()},
                     last_bar_time=_iso(
                         analysis.market_context.data_quality.last_bar_time

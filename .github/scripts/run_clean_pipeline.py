@@ -33,6 +33,8 @@ from src.market_status.ops.orchestrator import RunOrchestrator
 from src.market_status.ops.cli import SUCCESS_STATUSES
 import pandas as pd
 
+from src.market_status.indicators.calculations import add_all_indicators
+
 
 def _generate_charts(
     output_dir: str = "output",
@@ -98,14 +100,63 @@ def _generate_charts(
             df.index = df.index.tz_convert("UTC").tz_localize(None)
         quality = assess_quality(df, symbol, "D1", min_bars=250)
 
+        # Dodaj wskaźniki EMA 9, EMA 107, EMA 200, SuperTrend (te same co w maszynie stanów)
+        df_ind = add_all_indicators(df)
+
         # data_reliable = dane są kompletne, świeże i nie mają krytycznych błędów OHLC.
-        # Drobne naruszenia OHLC (precyzja float dostawcy) nie obniżają data_reliable
-        # dla wykresu — historyczne świece są i tak dostępne i prawdziwe.
         data_reliable = bool(
             quality.is_complete
             and quality.is_fresh
             and not validation.has_errors
         )
+
+        # Wykryj przecięcia EMA 9/107 na zamkniętych świecach.
+        crossover_markers: list[dict] = []
+        prev_ema9 = None
+        prev_ema107 = None
+        for i, c in enumerate(candles):
+            ema9_val = df_ind["ema9"].iloc[i] if "ema9" in df_ind.columns else None
+            ema107_val = df_ind["ema107"].iloc[i] if "ema107" in df_ind.columns else None
+            ema9_f = float(ema9_val) if pd.notna(ema9_val) else None
+            ema107_f = float(ema107_val) if pd.notna(ema107_val) else None
+
+            if prev_ema9 is not None and prev_ema107 is not None and ema9_f is not None and ema107_f is not None:
+                if prev_ema9 <= prev_ema107 and ema9_f > ema107_f:
+                    crossover_markers.append({
+                        "time": c.timestamp.strftime("%Y-%m-%d"),
+                        "type": "bullish",
+                        "ema9": ema9_f,
+                        "ema107": ema107_f,
+                        "close": c.close,
+                    })
+                elif prev_ema9 >= prev_ema107 and ema9_f < ema107_f:
+                    crossover_markers.append({
+                        "time": c.timestamp.strftime("%Y-%m-%d"),
+                        "type": "bearish",
+                        "ema9": ema9_f,
+                        "ema107": ema107_f,
+                        "close": c.close,
+                    })
+
+            prev_ema9 = ema9_f
+            prev_ema107 = ema107_f
+
+        # Wartości wskaźników per świeca (dla wykresu i maszyny stanów)
+        def _col_values(col: str) -> list[float | None]:
+            if col not in df_ind.columns:
+                return [None] * len(df_ind)
+            return [float(v) if pd.notna(v) else None for v in df_ind[col].tolist()]
+
+        def _dir_values(col: str) -> list[int | None]:
+            if col not in df_ind.columns:
+                return [None] * len(df_ind)
+            return [int(v) if pd.notna(v) else None for v in df_ind[col].tolist()]
+
+        ema200_series = _col_values("ema200")
+        ema9_series = _col_values("ema9")
+        ema107_series = _col_values("ema107")
+        st_values_series = _col_values("st_supertrend")
+        st_directions_series = _dir_values("st_direction")
 
         payload = {
             "instrument_id": symbol,
@@ -121,6 +172,14 @@ def _generate_charts(
             "error": result.error,
             "run_id": run_id,
             "generated_at": generated_at,
+            # Wskaźniki per świeca (dla wykresu ECharts i maszyny stanów)
+            "ema200": ema200_series,
+            "ema9": ema9_series,
+            "ema107": ema107_series,
+            "supertrend": st_values_series,
+            "supertrend_direction": st_directions_series,
+            # Znaczniki przecięć EMA 9/107
+            "ema_crossovers": crossover_markers,
             "candles": [
                 {
                     "time": c.timestamp.strftime("%Y-%m-%d"),
@@ -139,7 +198,10 @@ def _generate_charts(
             json.dump(payload, f, indent=2, ensure_ascii=False, default=str)
         os.replace(tmp_path, src_path)
         charts.append(src_path)
-        print(f"      Wykres wygenerowany: {src_path} ({len(candles)} świec, reliable={data_reliable})")
+        print(
+            f"      Wykres wygenerowany: {src_path} ({len(candles)} świec, reliable={data_reliable}, "
+            f"crossovers={len(crossover_markers)})"
+        )
     return charts
 
 

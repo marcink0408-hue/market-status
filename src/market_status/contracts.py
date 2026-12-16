@@ -343,6 +343,23 @@ class MarketAnalysis(BaseModel):
     error: Optional[str] = Field(None, description="Błąd analizy dla tego instrumentu")
     multi_timeframe: Optional["MultiTimeframeAnalysis"] = Field(None, description="Wynik analizy wielointerwałowej D1/H4/H1")
     data_quality_per_timeframe: dict[str, DataQuality] = Field(default_factory=dict, description="Jakość danych per interwał")
+    # Wskaźniki D1 — serie wartości dla wszystkich świec (używane przez maszynę stanów setupu i wykres)
+    ema200_values: Optional[list[float | None]] = Field(None, description="Seria EMA 200 per świeca D1")
+    ema9_values: Optional[list[float | None]] = Field(None, description="Seria EMA 9 per świeca D1")
+    ema107_values: Optional[list[float | None]] = Field(None, description="Seria EMA 107 per świeca D1")
+    supertrend_values: Optional[list[float | None]] = Field(None, description="Seria SuperTrend per świeca D1")
+    supertrend_directions: Optional[list[int | None]] = Field(None, description="Seria kierunków SuperTrend (1=bullish, -1=bearish) per świeca D1")
+    # Stan setupu LONG/SHORT — światła drogowe (obliczone w silniku)
+    long_stage: Optional[int] = Field(None, description="Etap setupu LONG: 0-3")
+    short_stage: Optional[int] = Field(None, description="Etap setupu SHORT: 0-3")
+    long_direction: Optional[str] = Field(None, description="Kierunek setupu LONG")
+    short_direction: Optional[str] = Field(None, description="Kierunek setupu SHORT")
+    long_checklist: Optional[list[dict]] = Field(None, description="Checklista warunków LONG")
+    short_checklist: Optional[list[dict]] = Field(None, description="Checklista warunków SHORT")
+    long_missing: Optional[list[str]] = Field(None, description="Czego brakuje do następnego etapu LONG")
+    short_missing: Optional[list[str]] = Field(None, description="Czego brakuje do następnego etapu SHORT")
+    long_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla LONG")
+    short_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla SHORT")
 
 
 # ---------------------------------------------------------------------------

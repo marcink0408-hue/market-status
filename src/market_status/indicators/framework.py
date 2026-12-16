@@ -518,4 +518,19 @@ def default_indicator_engine() -> IndicatorEngine:
         params={"atr_period": 17, "multiplier": 4.0},
         required_bars=17, required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
     )))
+    engine.register(EmaCalculator(IndicatorSpec(
+        name="EMA9", family=IndicatorFamily.MOVING_AVERAGE,
+        params={"period": 9, "column": "close"}, required_bars=9,
+        required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
+    )))
+    engine.register(EmaCalculator(IndicatorSpec(
+        name="EMA107", family=IndicatorFamily.MOVING_AVERAGE,
+        params={"period": 107, "column": "close"}, required_bars=107,
+        required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
+    )))
+    engine.register(EmaCalculator(IndicatorSpec(
+        name="EMA200", family=IndicatorFamily.MOVING_AVERAGE,
+        params={"period": 200, "column": "close"}, required_bars=200,
+        required_timeframes=[Timeframe.D1, Timeframe.W1, Timeframe.MN1],
+    )))
     return engine

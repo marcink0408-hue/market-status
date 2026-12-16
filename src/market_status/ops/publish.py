@@ -41,6 +41,25 @@ class InstrumentPublication(BaseModel):
     strategies: Optional[List[dict]] = None
     najlepsza: Optional[str] = None
 
+    # Nowy system postępu setupu — światła drogowe (LONG / SHORT)
+    long_stage: Optional[int] = Field(None, description="Etap setupu LONG: 0-3")
+    short_stage: Optional[int] = Field(None, description="Etap setupu SHORT: 0-3")
+    long_direction: Optional[str] = Field(None, description="Kierunek setupu LONG: LONG/NONE")
+    short_direction: Optional[str] = Field(None, description="Kierunek setupu SHORT: SHORT/NONE")
+    checklist_long: Optional[List[dict]] = Field(None, description="Checklista warunków LONG")
+    checklist_short: Optional[List[dict]] = Field(None, description="Checklista warunków SHORT")
+    missing_long: Optional[List[str]] = Field(None, description="Czego brakuje do następnego etapu LONG")
+    missing_short: Optional[List[str]] = Field(None, description="Czego brakuje do następnego etapu SHORT")
+    long_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla LONG")
+    short_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla SHORT")
+
+    # Wskaźniki na ostatniej zamkniętej świecy D1
+    ema200: Optional[float] = Field(None, description="EMA 200 na ostatniej świecy")
+    ema9: Optional[float] = Field(None, description="EMA 9 na ostatniej świecy")
+    ema107: Optional[float] = Field(None, description="EMA 107 na ostatniej świecy")
+    supertrend_value: Optional[float] = Field(None, description="Wartość SuperTrend (17,4)")
+    supertrend_direction: Optional[str] = Field(None, description="Kierunek SuperTrend: bullish/bearish")
+
     # Świeżość i jakość danych dla tego instrumentu (diagnostyka publiczna, bez sekretów)
     data_freshness: Dict[str, str] = Field(default_factory=dict, description="timeframe -> poziom świeżości")
     last_bar_time: Optional[str] = None

@@ -40,15 +40,19 @@ def atr14(df: pd.DataFrame) -> pd.Series:
 def add_all_indicators(df: pd.DataFrame) -> pd.DataFrame:
     """Dodaje wszystkie standardowe wskaźniki do ramki danych.
 
-    Dodaje kolumny: ema20, ema50, sma50, sma200, atr14, rsi2, rsi14,
-    donchian_upper, donchian_lower, ema65, ichimoku_*, supertrend_*.
+    Dodaje kolumny: ema9, ema20, ema50, ema65, ema107, ema200, sma50, sma200,
+    atr14, rsi2, rsi14, donchian_upper, donchian_lower, ichimoku_*,
+    supertrend_*.
     Ramka wejściowa nie jest modyfikowana.
     """
     result = df.copy()
 
+    result["ema9"] = ema(result, 9)
     result["ema20"] = ema(result, 20)
     result["ema50"] = ema(result, 50)
     result["ema65"] = ema(result, 65)
+    result["ema107"] = ema(result, 107)
+    result["ema200"] = ema(result, 200)
     result["sma50"] = sma(result, 50)
     result["sma200"] = sma(result, 200)
     result["atr14"] = atr14(result)

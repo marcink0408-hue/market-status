@@ -875,6 +875,16 @@ class RunOrchestrator:
                     price_time=now_utc.isoformat(), timeframes=tf_data,
                 )
             )
+        # Publikacja wymaga instrument -> timeframe -> poziom świeżości
+        # (zagnieżdżony słownik), a freshness_summary jest płaski
+        # (klucz "symbol:tf"). Restrukturyzacja bez utraty żadnej z 33 wartości
+        # i bez zmiany znaczenia statusów (CURRENT, DELAYED_OK, INCOMPLETE itp.).
+        data_freshness_nested: Dict[str, Dict[str, str]] = {}
+        for key, level in freshness_summary.items():
+            if ":" in key:
+                symbol, tf = key.split(":", 1)
+                data_freshness_nested.setdefault(symbol, {})[tf] = level
+
         return PublicationContract(
             schema_version="2.0.0", engine_version="4.0.0-clean",
             run_id=run_id, generated_at=now_utc.isoformat(),
@@ -883,7 +893,7 @@ class RunOrchestrator:
             data_status=data_status,
             instruments=instruments, active_signals=[], candidates=[],
             events=[], lifecycle_statuses={}, diagnostics={},
-            warnings=warnings, data_freshness=freshness_summary, last_bar_date=None,
+            warnings=warnings, data_freshness=data_freshness_nested, last_bar_date=None,
         )
 
     def _determine_run_status(

@@ -110,7 +110,7 @@ export const STATE_PATH = `${dataDir()}/state.json`;
 export const LAST_GOOD_PATH = `${dataDir()}/state.last_good.json`;
 
 // Wersja schematu PublicationContract (źródło prawdy: backend).
-export const PUBLICATION_SCHEMA_VERSION = '1.0.0';
+export const PUBLICATION_SCHEMA_VERSION = '2.0.0';
 
 // Domyślny interwał odświeżania (ms) — opcjonalne, użytkownik odświeża ręcznie.
 export const REFRESH_INTERVAL_MS = 60000;

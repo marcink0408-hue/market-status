@@ -30,6 +30,10 @@ from ..contracts import (
     MarketAnalysis,
     Timeframe,
     DataProviderError,
+    LampData,
+    DirectionLamps,
+    SuperTrendData,
+    LevelData,
 )
 from ..data.provider import DataProvider, FetchResult
 from ..data.validation import validate_candles
@@ -37,7 +41,14 @@ from ..data.quality import assess_quality
 from ..data.registry import DEFAULT_REGISTRY, InstrumentRegistry
 from ..indicators.calculations import add_all_indicators
 from ..indicators.framework import IndicatorEngine, default_indicator_engine
-from ..indicators.setup_stages import compute_lamps, Stage, stage_label_pl
+from ..indicators.setup_stages import (
+    compute_lamps,
+    Stage,
+    stage_label_pl,
+    LampName,
+    Direction as LampDirection,
+    LampStatus as LampStatusConst,
+)
 from ..engine.market_engine import MarketEngine
 from ..signals.manager import SignalManager
 from .config import OpsConfig
@@ -351,6 +362,8 @@ class RunOrchestrator:
                     "market_tz": instrument.market_tz,
                     "intervals": list(instrument.intervals or timeframes),
                     "freshness": {},
+                    "closes": {},
+                    "timestamps": {},
                     "data_errors": [],
                     "data_warnings": [],
                     "status": "OK",
@@ -363,6 +376,14 @@ class RunOrchestrator:
                         run_id=run_id,
                     )
                     candles = result.candles or []
+
+                    # Zapisz ceny zamknięcia i sygnatury czasowe per interwał
+                    # — potrzebne do obliczenia lampek i cen w kontrakcie.
+                    inst_result["closes"][tf] = [c.close for c in candles]
+                    inst_result["timestamps"][tf] = [
+                        c.timestamp.isoformat() if c.timestamp else None
+                        for c in candles
+                    ]
 
                     validation = validate_candles(
                         candles,
@@ -771,22 +792,21 @@ class RunOrchestrator:
         if previous_state:
             last_good_analysis_at = previous_state.get("generated_at")
 
-        # Mapa aktywnych (niewygasłych, nie-terminalnych) sygnałów z lifecycle,
-        # kluczowana po instrument_id — źródło prawdy dla sekcji "Aktywny sygnał".
-        # Sygnał strategii (s.signal) nie jest wystarczającym potwierdzeniem,
-        # bo może pochodzić z historii i nie być powiązany z bieżącym cyklem.
-        active_by_instrument: Dict[str, Any] = {}
-
         from ..data.registry import INSTRUMENT_ORDER
-        now_utc = _now_utc_naive()
-        analyses_by_symbol = {a.symbol: a for a in (report.analyses or [])}
         registry = self._registry()
         instruments = []
+
+        # Najświeższa data ostatniej świecy wśród wszystkich instrumentów —
+        # publikowana na poziomie top-level kontraktu.
+        all_last_bars: List[str] = []
+
         for symbol in INSTRUMENT_ORDER:
             inst = registry.get(symbol)
             inst_res = instrument_results.get(symbol, {})
             analysis = analyses_by_symbol.get(symbol)
             fresh = inst_res.get("freshness", {})
+            closes_by_tf = inst_res.get("closes", {})
+            timestamps_by_tf = inst_res.get("timestamps", {})
             display_name = inst.display_name if inst else symbol
             provider_symbol = inst.provider_symbol if inst else symbol
             tf_data = {}
@@ -795,6 +815,14 @@ class RunOrchestrator:
                 level = f.get("level")
                 data_status_tf, reason = self._map_freshness_to_data_status(level)
                 tf_last_bar = f.get("last_bar_time")
+                if tf_last_bar:
+                    all_last_bars.append(tf_last_bar)
+
+                tf_close: Optional[float] = None
+                tf_closes = closes_by_tf.get(tf, [])
+                if tf_closes:
+                    tf_close = tf_closes[-1]
+
                 tf_ema9 = tf_ema107 = tf_ema200 = None
                 tf_st_value = tf_st_color = None
                 if tf == "D1" and analysis:
@@ -809,64 +837,112 @@ class RunOrchestrator:
                     if analysis.supertrend_directions and len(analysis.supertrend_directions) > 0:
                         sd = analysis.supertrend_directions[-1]
                         tf_st_color = "bullish" if sd == 1 else ("bearish" if sd == -1 else None)
-                long_lamps = []
-                short_lamps = []
+                long_lamps: List[dict] = []
+                short_lamps: List[dict] = []
                 long_stage = 0
                 short_stage = 0
-                if analysis and analysis.ema9_values and analysis.ema107_values:
-                    from ..indicators.setup_stages import compute_lamps
-                    closes = None
-                    # We only have last values, not full series, so compute from what's available
-                    # Use last values for current lamp status
-                    last_ema9 = analysis.ema9_values[-1] if analysis.ema9_values else None
-                    last_ema107 = analysis.ema107_values[-1] if analysis.ema107_values else None
-                    last_ema200 = analysis.ema200_values[-1] if analysis.ema200_values else None
-                    last_st = analysis.supertrend_values[-1] if analysis.supertrend_values else None
-                    last_st_dir = analysis.supertrend_directions[-1] if analysis.supertrend_directions else None
-                    bar_count = len(analysis.ema9_values) if analysis.ema9_values else 0
-                    has_hist = bar_count >= 200
-                    # LONG lamps
-                    l1 = "GRAY"; l2 = "GRAY"; l3 = "GRAY"
-                    if last_ema9 is not None and last_ema107 is not None:
-                        l1 = "GREEN" if last_ema9 > last_ema107 else "RED"
-                    if last_ema9 is not None and last_ema200 is not None and has_hist:
-                        l2 = "GREEN" if last_ema9 > last_ema200 else "RED"
-                    if last_ema9 is not None and last_st is not None and last_st_dir is not None:
-                        if (last_st_dir == 1 and last_ema9 > last_st) or (last_st_dir == -1 and last_ema9 < last_st):
-                            l3 = "GREEN"
-                        else:
-                            l3 = "RED"
+
+                if tf == "D1" and analysis and analysis.ema9_values and analysis.ema107_values:
+                    closes = closes_by_tf.get("D1", [])
+                    ema9_values = analysis.ema9_values or []
+                    ema107_values = analysis.ema107_values or []
+                    ema200_values = analysis.ema200_values or []
+                    st_values = analysis.supertrend_values or []
+                    st_directions = analysis.supertrend_directions or []
+                    bar_count = len(ema9_values)
+
+                    n = min(len(closes), len(ema9_values), len(ema107_values),
+                            len(ema200_values), len(st_values), len(st_directions))
+                    closes_n = closes[:n] if closes else [None] * n
+                    ema9_n = ema9_values[:n]
+                    ema107_n = ema107_values[:n]
+                    ema200_n = ema200_values[:n]
+                    st_n = st_values[:n]
+                    st_dir_n = st_directions[:n]
+
+                    setup_result = compute_lamps(
+                        closes=closes_n,
+                        ema9_values=ema9_n,
+                        ema107_values=ema107_n,
+                        ema200_values=ema200_n,
+                        st_values=st_n,
+                        st_directions=st_dir_n,
+                        bar_count=bar_count,
+                    )
+
+                    long_lamps_list = []
+                    for lamp in setup_result.long.lamps:
+                        long_lamps_list.append({
+                            "name": lamp.name,
+                            "status": lamp.status,
+                            "crossover_date": lamp.crossover_date,
+                            "bars_since_crossover": lamp.bars_since_crossover,
+                            "crossover_price": lamp.crossover_price,
+                            "order": lamp.order,
+                        })
+                    long_stage = setup_result.long.stage
+
+                    short_lamps_list = []
+                    for lamp in setup_result.short.lamps:
+                        short_lamps_list.append({
+                            "name": lamp.name,
+                            "status": lamp.status,
+                            "crossover_date": lamp.crossover_date,
+                            "bars_since_crossover": lamp.bars_since_crossover,
+                            "crossover_price": lamp.crossover_price,
+                            "order": lamp.order,
+                        })
+                    short_stage = setup_result.short.stage
+
+                    long_lamps = long_lamps_list
+                    short_lamps = short_lamps_list
+                else:
                     long_lamps = [
-                        {"name": "EMA 9 × EMA 107", "status": l1, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
-                        {"name": "EMA 9 × EMA 200", "status": l2, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
-                        {"name": "EMA 9 × SuperTrend", "status": l3, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × EMA 107", "status": "GRAY",
+                         "crossover_date": None, "bars_since_crossover": None,
+                         "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × EMA 200", "status": "GRAY",
+                         "crossover_date": None, "bars_since_crossover": None,
+                         "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × SuperTrend", "status": "GRAY",
+                         "crossover_date": None, "bars_since_crossover": None,
+                         "crossover_price": None, "order": None},
                     ]
-                    long_stage = sum(1 for x in long_lamps if x["status"] == "GREEN")
-                    # SHORT lamps
-                    s1 = "GRAY"; s2 = "GRAY"; s3 = "GRAY"
-                    if last_ema9 is not None and last_ema107 is not None:
-                        s1 = "GREEN" if last_ema9 < last_ema107 else "RED"
-                    if last_ema9 is not None and last_ema200 is not None and has_hist:
-                        s2 = "GREEN" if last_ema9 < last_ema200 else "RED"
-                    if last_ema9 is not None and last_st is not None and last_st_dir is not None:
-                        if (last_st_dir == -1 and last_ema9 < last_st) or (last_st_dir == 1 and last_ema9 > last_st):
-                            s3 = "GREEN"
-                        else:
-                            s3 = "RED"
                     short_lamps = [
-                        {"name": "EMA 9 × EMA 107", "status": s1, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
-                        {"name": "EMA 9 × EMA 200", "status": s2, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
-                        {"name": "EMA 9 × SuperTrend", "status": s3, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × EMA 107", "status": "GRAY",
+                         "crossover_date": None, "bars_since_crossover": None,
+                         "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × EMA 200", "status": "GRAY",
+                         "crossover_date": None, "bars_since_crossover": None,
+                         "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × SuperTrend", "status": "GRAY",
+                         "crossover_date": None, "bars_since_crossover": None,
+                         "crossover_price": None, "order": None},
                     ]
-                    short_stage = sum(1 for x in short_lamps if x["status"] == "GREEN")
+                # active_level / breakout_level z płaskich odcinków SuperTrend.
+                active_level: Optional[dict] = None
+                breakout_level: Optional[dict] = None
+                if tf == "D1" and analysis and analysis.supertrend_values:
+                    st_vals = analysis.supertrend_values
+                    st_dirs = analysis.supertrend_directions or []
+                    st_timestamps = timestamps_by_tf.get("D1", [])
+                    flat_segments = self._detect_supertrend_flat_segments(
+                        st_vals, st_dirs, st_timestamps,
+                    )
+                    atr_val = analysis.atr if analysis else None
+                    active_level, breakout_level = self._compute_levels(
+                        flat_segments, tf_close, atr_val,
+                    )
+
                 tf_data[tf] = {
                     "data_status": data_status_tf, "status_reason": reason,
-                    "last_closed_bar": tf_last_bar, "close": None,
+                    "last_closed_bar": tf_last_bar, "close": tf_close,
                     "ema9": tf_ema9, "ema107": tf_ema107, "ema200": tf_ema200,
                     "supertrend": {"value": tf_st_value, "color": tf_st_color},
                     "long": {"stage": long_stage, "lamps": long_lamps},
                     "short": {"stage": short_stage, "lamps": short_lamps},
-                    "active_level": None, "breakout_level": None,
+                    "active_level": active_level,
+                    "breakout_level": breakout_level,
                 }
             # Mapuj status instrumenta z wyników orkiestratora na pola kontraktu publikacji.
             # Rozdzielamy status całego instrumentu od statusów poszczególnych interwałów
@@ -908,6 +984,11 @@ class RunOrchestrator:
                 symbol, tf = key.split(":", 1)
                 data_freshness_nested.setdefault(symbol, {})[tf] = level
 
+        # Najświeższa data ostatniej świecy wśród wszystkich instrumentów.
+        last_bar_date: Optional[str] = None
+        if all_last_bars:
+            last_bar_date = max(all_last_bars)
+
         return PublicationContract(
             schema_version="2.0.0", engine_version="4.0.0-clean",
             run_id=run_id, generated_at=now_utc.isoformat(),
@@ -916,8 +997,127 @@ class RunOrchestrator:
             data_status=data_status,
             instruments=instruments, active_signals=[], candidates=[],
             events=[], lifecycle_statuses={}, diagnostics={},
-            warnings=warnings, data_freshness=data_freshness_nested, last_bar_date=None,
+            warnings=warnings, data_freshness=data_freshness_nested,
+            last_bar_date=last_bar_date,
         )
+
+    # ------------------------------------------------------------------ #
+    # SuperTrend — płaskie odcinki i poziomy (active_level / breakout_level)
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def _detect_supertrend_flat_segments(
+        st_values: List[Optional[float]],
+        st_directions: List[Optional[int]],
+        timestamps: List[Optional[str]],
+    ) -> List[dict]:
+        """Wykrywa płaskie odcinki linii SuperTrend.
+
+        Płaski odcinek = kolejne świece o tej samej wartości SuperTrend
+        i tym samym kierunku. Zwraca listę odcinków z polami:
+        start_idx, end_idx, start_date, end_date, value, color, bars.
+        """
+        segments: List[dict] = []
+        n = len(st_values)
+        if n == 0:
+            return segments
+
+        i = 0
+        while i < n:
+            val = st_values[i]
+            direction = st_directions[i] if i < len(st_dirs) else None
+            ts = timestamps[i] if i < len(timestamps) else None
+            if val is None or direction is None:
+                i += 1
+                continue
+
+            color = "bullish" if direction == 1 else "bearish"
+            start_idx = i
+            start_date = ts
+
+            j = i + 1
+            while j < n:
+                nxt_val = st_values[j]
+                nxt_dir = st_directions[j] if j < len(st_dirs) else None
+                nxt_ts = timestamps[j] if j < len(timestamps) else None
+                if (
+                    nxt_val is not None
+                    and nxt_dir is not None
+                    and abs(nxt_val - val) < 1e-12
+                    and nxt_dir == direction
+                ):
+                    j += 1
+                else:
+                    break
+
+            end_idx = j - 1
+            end_date = timestamps[end_idx] if end_idx < len(timestamps) else None
+            bars = end_idx - start_idx + 1
+
+            segments.append({
+                "start_idx": start_idx,
+                "end_idx": end_idx,
+                "start_date": start_date,
+                "end_date": end_date,
+                "value": float(val),
+                "color": color,
+                "bars": bars,
+            })
+            i = j
+
+        return segments
+
+    @staticmethod
+    def _compute_levels(
+        flat_segments: List[dict],
+        current_close: Optional[float],
+        atr: Optional[float],
+    ) -> Tuple[Optional[dict], Optional[dict]]:
+        """Wyznacza active_level i breakout_level z płaskich odcinków SuperTrend.
+
+        - active_level = bieżący (ostatni, niezmieniony) odcinek SuperTrend —
+          poziom z którego cena może odbijać lub do którego może podejść.
+        - breakout_level = poprzedni odcinek (przed zmianą trendu) — poziom
+          wybicia z poprzedniego trendu.
+        """
+        if not flat_segments:
+            return None, None
+
+        active_segment = flat_segments[-1]
+        breakout_segment = flat_segments[-2] if len(flat_segments) >= 2 else None
+
+        def _build_level(seg: Optional[dict]) -> Optional[dict]:
+            if seg is None:
+                return None
+            price = seg["value"]
+            distance_pct = None
+            distance_atr = None
+            if current_close is not None and current_close != 0:
+                distance_pct = abs(price - current_close) / current_close * 100.0
+            if atr and atr > 0:
+                distance_atr = abs(price - current_close) / atr
+
+            if current_close is not None:
+                if abs(price - current_close) < 1e-9:
+                    status = "CENA PRZY POZIOMIE"
+                else:
+                    status = "CZEKAJ NA COFNIĘCIE"
+            else:
+                status = "BRAK POZIOMU"
+
+            return {
+                "price": round(price, 4) if price is not None else None,
+                "color": seg["color"],
+                "start_date": seg["start_date"],
+                "end_date": seg["end_date"],
+                "bars": seg["bars"],
+                "is_active": seg is active_segment,
+                "distance_pct": round(distance_pct, 2) if distance_pct is not None else None,
+                "distance_atr": round(distance_atr, 2) if distance_atr is not None else None,
+                "status": status,
+            }
+
+        return _build_level(active_segment), _build_level(breakout_segment)
 
     def _determine_run_status(
         self,

@@ -89,7 +89,7 @@ class YahooFinanceProvider(DataProvider):
                 interval=yf_interval,
                 start=start.strftime("%Y-%m-%d") if start else None,
                 end=end.strftime("%Y-%m-%d") if end else None,
-                period=None if (start or end) else "10y",
+                period=None if (start or end) else "max",
                 auto_adjust=False,
                 progress=False,
             )

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { formatPrice } from '../../utils/format.js';
 
 const LAMP_COLORS = {
   GREEN: '#22ff88',
@@ -29,6 +30,8 @@ export default function InstrumentDetail({ symbol, instruments, timeframes, onBa
           <div className="rp-detail-symbol">{inst.symbol.toUpperCase()} · {providerSymbol}</div>
         </div>
         <div className="rp-detail-price">
+          {price != null ? <span className="rp-detail-value">{formatPrice(inst.symbol, price)}</span> : <span className="rp-muted">—</span>}
+        </div>
       <div className="rp-detail-columns">
         {timeframes.map(tf => {
           const tfData = inst.getTimeframe(tf);
@@ -78,17 +81,17 @@ export default function InstrumentDetail({ symbol, instruments, timeframes, onBa
                   </div>
                   <div className="rp-detail-section">
                     <h3>Wskaźniki</h3>
-                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 9:</span> <span className="rp-detail-value">{tfData.ema9 != null ? tfData.ema9.toFixed(4) : '—'}</span></div>
-                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 107:</span> <span className="rp-detail-value">{tfData.ema107 != null ? tfData.ema107.toFixed(4) : '—'}</span></div>
-                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 200:</span> <span className="rp-detail-value">{tfData.ema200 != null ? tfData.ema200.toFixed(4) : '—'}</span></div>
-                    <div className="rp-detail-row"><span className="rp-detail-label">SuperTrend:</span> <span className="rp-detail-value" style={{ color: st.color === 'bullish' ? '#22ff88' : '#ff2d3d' }}>{st.value != null ? st.value.toFixed(4) : '—'} ({st.color || '—'})</span></div>
+                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 9:</span> <span className="rp-detail-value">{tfData.ema9 != null ? formatPrice(inst.symbol, tfData.ema9) : '—'}</span></div>
+                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 107:</span> <span className="rp-detail-value">{tfData.ema107 != null ? formatPrice(inst.symbol, tfData.ema107) : '—'}</span></div>
+                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 200:</span> <span className="rp-detail-value">{tfData.ema200 != null ? formatPrice(inst.symbol, tfData.ema200) : '—'}</span></div>
+                    <div className="rp-detail-row"><span className="rp-detail-label">SuperTrend:</span> <span className="rp-detail-value" style={{ color: st.color === 'bullish' ? '#22ff88' : '#ff2d3d' }}>{st.value != null ? formatPrice(inst.symbol, st.value) : '—'} ({st.color || '—'})</span></div>
                   </div>
               <div className="rp-detail-section">
                 <h3>Poziomy</h3>
                 {active.price != null ? (
                   <div className="rp-detail-level">
                     <strong>Active Level:</strong>
-                    <div className="rp-detail-row"><span>Cena:</span> <span>{active.price.toFixed(4)}</span></div>
+                    <div className="rp-detail-row"><span>Cena:</span> <span>{active.price != null ? formatPrice(inst.symbol, active.price) : '—'}</span></div>
                     <div className="rp-detail-row"><span>Kolor:</span> <span>{active.color || '—'}</span></div>
                     <div className="rp-detail-row"><span>Start:</span> <span>{active.start_date || '—'}</span></div>
                     <div className="rp-detail-row"><span>Koniec:</span> <span>{active.end_date || '—'}</span></div>
@@ -102,7 +105,7 @@ export default function InstrumentDetail({ symbol, instruments, timeframes, onBa
                 {breakout.price != null ? (
                   <div className="rp-detail-level">
                     <strong>Breakout Level:</strong>
-                    <div className="rp-detail-row"><span>Cena:</span> <span>{breakout.price.toFixed(4)}</span></div>
+                    <div className="rp-detail-row"><span>Cena:</span> <span>{breakout.price != null ? formatPrice(inst.symbol, breakout.price) : '—'}</span></div>
                     <div className="rp-detail-row"><span>Kolor:</span> <span>{breakout.color || '—'}</span></div>
                     <div className="rp-detail-row"><span>Start:</span> <span>{breakout.start_date || '—'}</span></div>
                     <div className="rp-detail-row"><span>Koniec:</span> <span>{breakout.end_date || '—'}</span></div>

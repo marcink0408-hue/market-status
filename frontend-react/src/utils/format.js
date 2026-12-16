@@ -4,8 +4,14 @@ export const PRICE_DECIMALS = {
   us500: 2,
   uk100: 2,
   gold: 2,
-  usdjpy: 2,
+  silver: 2,
+  copper: 2,
+  eu50: 2,
+  bitcoin: 2,
   eurusd: 4,
+  europln: 4,
+  usdpln: 4,
+  usdjpy: 3,
 };
 
 function _decimalsFor(symbol) {

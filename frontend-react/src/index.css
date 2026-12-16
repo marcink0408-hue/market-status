@@ -1535,3 +1535,130 @@ body { margin: 0; background: var(--rp-bg); color: var(--rp-silver); font-family
 .rp-okazja-dir.rp-dir-long { color: var(--rp-green); }
 .rp-okazja-dir.rp-dir-short { color: var(--rp-red); }
 .rp-okazja-stage { font-size: 0.7rem; color: var(--rp-silver-dim); }
+
+/* ==========================================================================
+   RED PLASMA — Karty instrumentów (InstrumentCard)
+   ========================================================================== */
+.rp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 180px;
+  border: 1px solid var(--rp-border);
+  border-radius: var(--rp-border-bright);
+  background: linear-gradient(135deg, var(--rp-panel), var(--rp-bg-surface));
+  box-shadow: 0 0 14px var(--rp-red-glow);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.rp-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--rp-red);
+  box-shadow: 0 0 24px rgba(255, 45, 61, 0.3);
+}
+.rp-card-inner { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; height: 100%; }
+.rp-card-header { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.rp-card-name { font-weight: 900; font-size: 1rem; color: var(--rp-silver); letter-spacing: 0.05em; }
+.rp-card-symbol { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--rp-silver-dim); }
+.rp-card-price { font-family: "Orbitron", system-ui, sans-serif; font-weight: 900; font-size: 1.25rem; color: var(--rp-silver); }
+.rp-card-status { display: flex; justify-content: center; margin-top: 0.25rem; }
+.rp-status-pill {
+  display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.65rem;
+  font-family: "Orbitron", system-ui, sans-serif; font-weight: 900; text-transform: uppercase;
+  letter-spacing: 0.15em; padding: 0.15rem 0.5rem; border: 1px solid; border-radius: 0.4rem;
+}
+.rp-status-pill.AKTUALNE { background: rgba(34, 255, 136, 0.1); border-color: var(--rp-green); color: var(--rp-green); }
+.rp-status-pill.NIEAKTUALNE { background: rgba(255, 45, 61, 0.1); border-color: var(--rp-red); color: var(--rp-red); }
+.rp-status-pill.NIEWIARYGODNE { background: rgba(255, 45, 61, 0.15); border-color: var(--rp-red); color: var(--rp-red); }
+.rp-status-pill.ZA_MALO_HISTORII { background: rgba(108, 114, 144, 0.1); border-color: var(--rp-silver-dim); color: var(--rp-silver-dim); }
+.rp-lamps-row { display: flex; gap: 0.75rem; margin-top: 0.5rem; }
+.rp-lamp-group { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; flex: 1; }
+.rp-lamp-group-title { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--rp-silver-dim); }
+.rp-lamps { display: flex; gap: 0.3rem; }
+.rp-stage-count { font-size: 0.7rem; font-weight: 900; color: var(--rp-silver); margin-top: 0.2rem; }
+.rp-card-stage { display: flex; gap: 1rem; margin-top: 0.5rem; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--rp-silver-dim); }
+.rp-stage-label { color: var(--rp-silver); }
+.rp-card-level { margin-top: 0.5rem; font-size: 0.7rem; display: flex; justify-content: space-between; }
+.rp-level-label { color: var(--rp-silver-dim); text-transform: uppercase; letter-spacing: 0.1em; }
+.rp-level-value { color: var(--rp-silver); font-family: "Orbitron", system-ui, sans-serif; font-weight: 900; }
+
+/* ==========================================================================
+   RED PLASMA — Lampka (Lamp.jsx)
+   ========================================================================== */
+.rp-lamp-container { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
+.rp-lamp { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #333; box-shadow: 0 0 8px currentColor; }
+.rp-lamp-label { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--rp-silver-dim); text-align: center; line-height: 1.1; }
+.rp-lamp-order { font-size: 0.55rem; font-weight: 900; color: #fff; }
+
+/* ==========================================================================
+   RED PLASMA — Szczegóły instrumentu (InstrumentDetail.jsx)
+   ========================================================================== */
+.rp-detail { display: flex; flex-direction: column; gap: 1rem; padding: 1rem; }
+.rp-detail-header { display: flex; flex-direction: column; gap: 0.75rem; border-bottom: 1px solid var(--rp-border); padding-bottom: 0.75rem; }
+.rp-detail-title { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.rp-detail-title h1 { margin: 0; font-size: clamp(1.25rem, 2.7vw, 2rem); font-weight: 900; letter-spacing: 0.04em; background: linear-gradient(135deg, #fff, var(--rp-silver)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.rp-detail-symbol { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--rp-silver-dim); font-family: "Orbitron", system-ui, sans-serif; }
+.rp-detail-price { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+.rp-detail-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+.rp-detail-col { display: flex; flex-direction: column; gap: 0.75rem; }
+.rp-detail-tf { font-size: 0.85rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.15em; color: var(--rp-red); border-bottom: 1px solid var(--rp-border); padding-bottom: 0.25rem; }
+.rp-detail-section { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.5rem; }
+.rp-detail-section h3 { margin: 0; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.15em; color: var(--rp-silver-dim); }
+.rp-detail-direction { display: flex; flex-direction: column; gap: 0.3rem; }
+.rp-detail-lamps { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.rp-detail-lamp { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.35rem; border: 1px solid var(--rp-border); border-radius: 0.5rem; background: var(--rp-panel); }
+.rp-detail-lamp-name { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--rp-silver-dim); }
+.rp-detail-lamp-status { font-size: 0.7rem; font-weight: 900; text-transform: uppercase; }
+.rp-detail-lamp-info { font-size: 0.6rem; color: var(--rp-silver-dim); margin-top: 0.2rem; }
+.rp-detail-row { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; }
+.rp-detail-label { color: var(--rp-silver-dim); }
+.rp-detail-value { color: var(--rp-silver); font-family: "Orbitron", system-ui, sans-serif; font-weight: 700; }
+.rp-detail-level { border: 1px solid var(--rp-border); border-radius: 0.5rem; padding: 0.5rem; background: var(--rp-panel2); margin-top: 0.25rem; }
+.rp-muted { color: var(--rp-silver-dim); font-size: 0.7rem; }
+.rp-disclaimer { margin-top: 1rem; font-size: 0.65rem; color: var(--rp-silver-dim); text-align: center; font-style: italic; }
+
+/* ==========================================================================
+   RED PLASMA — Przyciski i stany aplikacji
+   ========================================================================== */
+.rp-btn-back {
+  display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid var(--rp-border);
+  border-radius: 0.65rem; background: var(--rp-panel); color: var(--rp-silver);
+  font-size: 0.72rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em;
+  padding: 0.55rem 0.9rem; cursor: pointer; transition: var(--transition);
+}
+.rp-btn-back:hover {
+  border-color: var(--rp-red); color: var(--rp-red); box-shadow: 0 0 16px var(--rp-red-glow);
+}
+.rp-loading, .rp-error {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 60vh; text-align: center; padding: 2rem;
+}
+.rp-spinner {
+  width: 40px; height: 40px; border: 3px solid var(--rp-border);
+  border-top: 3px solid var(--rp-red); border-radius: 50%;
+  animation: rp-spin 1s linear infinite; margin-bottom: 1rem;
+}
+@keyframes rp-spin { to { transform: rotate(360deg); } }
+.rp-error h2 { margin: 0 0 0.5rem; font-size: 1.25rem; color: var(--rp-red); }
+.rp-error p { color: var(--rp-silver); margin: 0 0 1rem; }
+.rp-btn {
+  display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid var(--rp-border);
+  border-radius: 0.65rem; background: var(--rp-panel); color: var(--rp-silver);
+  font-size: 0.72rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em;
+  padding: 0.55rem 0.9rem; cursor: pointer; transition: var(--transition);
+}
+.rp-btn:hover {
+  border-color: var(--rp-red); color: var(--rp-red); box-shadow: 0 0 16px var(--rp-red-glow);
+}
+.rp-detail-wrapper { display: flex; flex-direction: column; gap: 1rem; padding: 1rem; }
+.rp-main { max-width: 1400px; margin: 0 auto; padding: 1rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-spinner { animation: none; border-top: 3px solid var(--rp-red); }
+  .rp-card { transition: none; }
+  .rp-card:hover { transform: none; }
+  .rp-okazja { animation: none; }
+  .rp-detail-lamp { transition: none; }
+}

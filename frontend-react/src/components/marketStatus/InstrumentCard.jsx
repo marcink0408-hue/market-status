@@ -1,4 +1,5 @@
 import Lamp from './Lamp.jsx';
+import { formatPrice } from '../../utils/format.js';
 
 const STAGE_LABELS = {
   0: 'BRAK',
@@ -51,7 +52,7 @@ export default function InstrumentCard({ instrument, timeframe, onSelect }) {
         </div>
 
         <div className="rp-card-price">
-          {price != null ? price.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
+          {price != null ? formatPrice(instrument.symbol, price) : '—'}
         </div>
 
         <div className="rp-card-status">

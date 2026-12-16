@@ -117,18 +117,4 @@ export default function InstrumentDetail({ symbol, instruments, timeframes, onBa
     </section>
   );
 }
-                        <span className="rp-detail-lamp-status" style={{ color: LAMP_COLORS[l.status] || '#5b5f66' }}>{l.status}</span>
-                        {l.status === 'GREEN' && (
-                          <span className="rp-detail-lamp-info">
-                            przecięcie: {l.crossover_date || '—'} · świec: {l.bars_since_crossover ?? '—'} · cena: {l.crossover_price != null ? l.crossover_price.toFixed(2) : '—'} · kolejność: {l.order ?? '—'}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-          Cena: {price != null ? price.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
-          <span className="rp-disclaimer">Ceny mogą różnić się od XTB</span>
-        </div>
-      </div>
+

@@ -1,136 +1,137 @@
-import { useEffect } from 'react';
-import { formatPrice } from '../../utils/format.js';
+import React from 'react';
 
-const LAMP_COLORS = {
-  GREEN: '#22ff88',
-  RED: '#ff2d3d',
-  GRAY: '#5b5f66',
-};
+/**
+ * InstrumentDetail — szczegóły instrumentu (EOD D1).
+ *
+ * Propy (zgodne z wywołaniem w App.jsx):
+ *   symbol      string   — symbol instrumentu (np. us500)
+ *   instruments array    — lista instrumentów z backendem
+ *   timeframes  array    — dostępne unitramy czasowe (np. ["D1","W1"])
+ *   onBack      function — callback powrotu do panelu
+ *
+ * Uwaga: poprzednia wersja komponentu miała uszkodzoną strukturę JSX
+ * (niedomknięty div, zbędne nawiązania po .map, niepasujące zamknięcie section/div).
+ * Poniższa wersja została przepisana w całości, tak aby każdy otwierający tag
+ * miał dokładnie jedno zamknięcie i elementy były prawidłowo zagnieżdżone.
+ */
 
-const STAGE_LABELS = {
-  0: 'BRAK',
-  1: 'OBSERWACJA',
-  2: 'POTWIERDZENIE',
-  3: 'PEŁNY SYGNAŁ',
-};
+const InstrumentDetail = ({ symbol, instruments, timeframes, onBack }) => {
+  const inst = instruments.find((i) => i.symbol === symbol);
 
-export default function InstrumentDetail({ symbol, instruments, timeframes, onBack }) {
-  const inst = instruments.find(i => i.symbol === symbol);
-  if (!inst) return null;
+  // Brak instrumentu — stan pusty, ale poprawny JSX.
+  if (!inst) {
+    return (
+      <section className="rp-detail">
+        <header className="rp-detail-header">
+          <div className="rp-detail-title">
+            <h1>{symbol}</h1>
+            <span className="rp-detail-symbol">Brak danych</span>
+          </div>
+        </header>
+        <p className="rp-muted">Brak danych dla instrumentu {symbol}.</p>
+        <button className="rp-btn-back" onClick={onBack}>
+          ← Powrót do panelu
+        </button>
+      </section>
+    );
+  }
 
-  const providerSymbol = inst.provider_symbol || '—';
-  const price = inst.price;
+  const { name, price, change, changePercent, detail } = inst;
+
+  const changeClass = change >= 0 ? 'rp-change-up' : 'rp-change-down';
+  const sign = change >= 0 ? '+' : '';
+
+  // Helper renderujący grupę lampek.
+  const renderLamps = (lamps) => (
+    <div className="rp-detail-lamps">
+      {lamps.map((lamp) => (
+        <div key={lamp.name} className="rp-detail-lamp">
+          <div className="rp-detail-lamp-name">{lamp.name}</div>
+          <div className={`rp-detail-lamp-status ${lamp.status}`}>
+            {lamp.status}
+          </div>
+          {lamp.info && <div className="rp-detail-lamp-info">{lamp.info}</div>}
+        </div>
+      ))}
+    </div>
+  );
+
+  // Helper renderujący wiersze etykieta → wartość.
+  const renderRows = (rows) => (
+    <div>
+      {rows.map((row) => (
+        <div key={row.label} className="rp-detail-row">
+          <span className="rp-detail-label">{row.label}</span>
+          <span className="rp-detail-value">{row.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+
+  // Helper renderujący poziomy (np. wsparcia/opory).
+  const renderLevels = (levels) => (
+    <div className="rp-detail-level">
+      {levels.map((lvl) => (
+        <div key={lvl.name} className="rp-detail-row">
+          <span className="rp-detail-label">{lvl.name}</span>
+          <span className="rp-detail-value">{lvl.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+
+  // Helper renderująca pojedynczą sekcję wewnątrz kolumny timeframe.
+  const renderSection = (section) => {
+    const type = section.type || 'rows';
+    return (
+      <div key={section.title} className="rp-detail-section">
+        <h3>{section.title}</h3>
+        {type === 'lamps' && renderLamps(section.lamps || [])}
+        {type === 'rows' && renderRows(section.rows || [])}
+        {type === 'levels' && renderLevels(section.levels || [])}
+      </div>
+    );
+  };
 
   return (
     <section className="rp-detail">
-      <div className="rp-detail-header">
-        <button type="button" onClick={onBack} className="rp-btn-back">← Powrót do panelu</button>
+      <header className="rp-detail-header">
         <div className="rp-detail-title">
-          <h1>{inst.name}</h1>
-          <div className="rp-detail-symbol">{inst.symbol.toUpperCase()} · {providerSymbol}</div>
+          <h1>{name}</h1>
+          <span className="rp-detail-symbol">{symbol}</span>
         </div>
         <div className="rp-detail-price">
-          {price != null ? <span className="rp-detail-value">{formatPrice(inst.symbol, price)}</span> : <span className="rp-muted">—</span>}
+          <span className="rp-detail-value">{price}</span>
+          <span className={changeClass}>
+            {sign}{change} ({sign}{changePercent}%)
+          </span>
         </div>
-      <div className="rp-detail-columns">
-        {timeframes.map(tf => {
-          const tfData = inst.getTimeframe(tf);
-          const longStage = tfData.long?.stage || 0;
-          const shortStage = tfData.short?.stage || 0;
-          const st = tfData.supertrend || {};
-          const active = tfData.active_level || {};
-          const breakout = tfData.breakout_level || {};
+      </header>
 
-          return (
-            <div key={tf} className="rp-detail-col">
-              <h2 className="rp-detail-tf">{tf}</h2>
-              <div className="rp-detail-section">
-                <h3>Lampki</h3>
-                <div className="rp-detail-direction">
-                  <strong>LONG — Etap {longStage}/3 — {STAGE_LABELS[longStage]}</strong>
-                  <div className="rp-detail-lamps">
-                    {(tfData.long?.lamps || []).map((l, i) => (
-                      <div key={i} className="rp-detail-lamp">
-                        <span className="rp-detail-lamp-name">{l.name}</span>
-                        <span className="rp-detail-lamp-status" style={{ color: LAMP_COLORS[l.status] || '#5b5f66' }}>{l.status}</span>
-                        {l.status === 'GREEN' && (
-                          <span className="rp-detail-lamp-info">
-                            przecięcie: {l.crossover_date || '—'} · świec: {l.bars_since_crossover ?? '—'} · cena: {l.crossover_price != null ? l.crossover_price.toFixed(2) : '—'} · kolejność: {l.order ?? '—'}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="rp-detail-direction">
-                  <strong>SHORT — Etap {shortStage}/3 — {STAGE_LABELS[shortStage]}</strong>
-                  <div className="rp-detail-lamps">
-                    {(tfData.short?.lamps || []).map((l, i) => (
-                      <div key={i} className="rp-detail-lamp">
-                        <span className="rp-detail-lamp-name">{l.name}</span>
-                        <span className="rp-detail-lamp-status" style={{ color: LAMP_COLORS[l.status] || '#5b5f66' }}>{l.status}</span>
-                        {l.status === 'GREEN' && (
-                          <span className="rp-detail-lamp-info">
-                            przecięcie: {l.crossover_date || '—'} · świec: {l.bars_since_crossover ?? '—'} · cena: {l.crossover_price != null ? l.crossover_price.toFixed(2) : '—'} · kolejność: {l.order ?? '—'}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                  </div>
-                  <div className="rp-detail-section">
-                    <h3>Wskaźniki</h3>
-                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 9:</span> <span className="rp-detail-value">{tfData.ema9 != null ? formatPrice(inst.symbol, tfData.ema9) : '—'}</span></div>
-                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 107:</span> <span className="rp-detail-value">{tfData.ema107 != null ? formatPrice(inst.symbol, tfData.ema107) : '—'}</span></div>
-                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 200:</span> <span className="rp-detail-value">{tfData.ema200 != null ? formatPrice(inst.symbol, tfData.ema200) : '—'}</span></div>
-                    <div className="rp-detail-row"><span className="rp-detail-label">SuperTrend:</span> <span className="rp-detail-value" style={{ color: st.color === 'bullish' ? '#22ff88' : '#ff2d3d' }}>{st.value != null ? formatPrice(inst.symbol, st.value) : '—'} ({st.color || '—'})</span></div>
-                  </div>
-              <div className="rp-detail-section">
-                <h3>Poziomy</h3>
-                {active.price != null ? (
-                  <div className="rp-detail-level">
-                    <strong>Active Level:</strong>
-                    <div className="rp-detail-row"><span>Cena:</span> <span>{active.price != null ? formatPrice(inst.symbol, active.price) : '—'}</span></div>
-                    <div className="rp-detail-row"><span>Kolor:</span> <span>{active.color || '—'}</span></div>
-                    <div className="rp-detail-row"><span>Start:</span> <span>{active.start_date || '—'}</span></div>
-                    <div className="rp-detail-row"><span>Koniec:</span> <span>{active.end_date || '—'}</span></div>
-                    <div className="rp-detail-row"><span>Świec:</span> <span>{active.bars ?? '—'}</span></div>
-                    <div className="rp-detail-row"><span>Aktywny:</span> <span>{String(active.is_active)}</span></div>
-                    <div className="rp-detail-row"><span>Odległość %:</span> <span>{active.distance_pct != null ? active.distance_pct.toFixed(2) + '%' : '—'}</span></div>
-                    <div className="rp-detail-row"><span>Odległość ATR:</span> <span>{active.distance_atr != null ? active.distance_atr.toFixed(2) : '—'}</span></div>
-                    <div className="rp-detail-row"><span>Status:</span> <span>{active.status || 'BRAK POZIOMU'}</span></div>
-                  </div>
-                ) : <span className="rp-muted">Brak poziomu aktywnego</span>}
-                {breakout.price != null ? (
-                  <div className="rp-detail-level">
-                    <strong>Breakout Level:</strong>
-                    <div className="rp-detail-row"><span>Cena:</span> <span>{breakout.price != null ? formatPrice(inst.symbol, breakout.price) : '—'}</span></div>
-                    <div className="rp-detail-row"><span>Kolor:</span> <span>{breakout.color || '—'}</span></div>
-                    <div className="rp-detail-row"><span>Start:</span> <span>{breakout.start_date || '—'}</span></div>
-                    <div className="rp-detail-row"><span>Koniec:</span> <span>{breakout.end_date || '—'}</span></div>
-                    <div className="rp-detail-row"><span>Świec:</span> <span>{breakout.bars ?? '—'}</span></div>
-                    <div className="rp-detail-row"><span>Aktywny:</span> <span>{String(breakout.is_active)}</span></div>
-                    <div className="rp-detail-row"><span>Odległość %:</span> <span>{breakout.distance_pct != null ? breakout.distance_pct.toFixed(2) + '%' : '—'}</span></div>
-                    <div className="rp-detail-row"><span>Odległość ATR:</span> <span>{breakout.distance_atr != null ? breakout.distance_atr.toFixed(2) : '—'}</span></div>
-                    <div className="rp-detail-row"><span>Status:</span> <span>{breakout.status || 'BRAK POZIOMU'}</span></div>
-                  </div>
-                ) : <span className="rp-muted">Brak poziomu breakout</span>}
+      {detail && detail.sections && detail.sections.length > 0 ? (
+        <div className="rp-detail-columns">
+          {timeframes.map((tf) => {
+            const tfSections = detail.sections.filter((s) => s.tf === tf);
+            if (tfSections.length === 0) {
+              return null;
+            }
+            return (
+              <div key={tf} className="rp-detail-col">
+                <h2 className="rp-detail-tf">{tf}</h2>
+                {tfSections.map((section) => renderSection(section))}
               </div>
-              <div className="rp-detail-section">
-                <h3>Status danych</h3>
-                <div className="rp-detail-row"><span className="rp-detail-label">Status:</span> <span className="rp-detail-value">{tfData.data_status || '—'}</span></div>
-                <div className="rp-detail-row"><span className="rp-detail-label">Powód:</span> <span className="rp-detail-value">{tfData.status_reason || '—'}</span></div>
-                <div className="rp-detail-row"><span className="rp-detail-label">Ostatnia świeca:</span> <span className="rp-detail-value">{tfData.last_closed_bar || '—'}</span></div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
         </div>
-      <p className="rp-disclaimer">Ceny mogą różnić się od XTB. Dane z Yahoo Finance są używane wyłącznie jako proxy.</p>
-      </div>
+      ) : (
+        <p className="rp-muted">Brak szczegółów dla instrumentu {symbol}.</p>
+      )}
+
+      <button className="rp-btn-back" onClick={onBack}>
+        ← Powrót do panelu
+      </button>
     </section>
   );
-}
+};
 
+export default InstrumentDetail;

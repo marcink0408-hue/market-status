@@ -19,55 +19,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class InstrumentPublication(BaseModel):
-    """Jeden instrument w kontrakcie publikacji (zgodny z oczekiwaniami frontendu)."""
+    """Jeden instrument w kontrakcie publikacji (nowy kontrakt danych — state.json)."""
 
     model_config = ConfigDict(frozen=True)
 
-    symbol: str = Field(..., description="Klucz instrumentu: us500, uk100, eurusd, usdjpy, gold")
-    xtb_symbol: str = Field(..., description="Symbol XTB, np. US500")
-    group: str = Field(..., description="Grupa: INDEKSY / USD")
-    price: Optional[float] = Field(None, description="Ostatnie zamknięcie")
-    atr: Optional[float] = Field(None, description="ATR14")
-    atr_pct: Optional[float] = Field(None, description="ATR w % ceny")
-    regime: Optional[str] = Field(None, description="Reżim: UP / DOWN / RANGE")
-    status: str = Field(..., description="READY / WATCH / NO_SETUP / DATA_ERROR")
-    signal: Optional[dict] = Field(None, description="Sygnał setupu (tylko gdy READY i dane wiarygodne)")
-    order_ticket: Optional[dict] = Field(None, description="Zlecenie oczekujące (tylko gdy READY)")
-    correlation_warning: Optional[List[str]] = Field(None)
-    watch_text: Optional[str] = None
-    reason: Optional[str] = None
-    lot_info: Optional[dict] = None
-    error: Optional[str] = None
-    strategies: Optional[List[dict]] = None
-    najlepsza: Optional[str] = None
-
-    # Nowy system postępu setupu — światła drogowe (LONG / SHORT)
-    long_stage: Optional[int] = Field(None, description="Etap setupu LONG: 0-3")
-    short_stage: Optional[int] = Field(None, description="Etap setupu SHORT: 0-3")
-    long_direction: Optional[str] = Field(None, description="Kierunek setupu LONG: LONG/NONE")
-    short_direction: Optional[str] = Field(None, description="Kierunek setupu SHORT: SHORT/NONE")
-    checklist_long: Optional[List[dict]] = Field(None, description="Checklista warunków LONG")
-    checklist_short: Optional[List[dict]] = Field(None, description="Checklista warunków SHORT")
-    missing_long: Optional[List[str]] = Field(None, description="Czego brakuje do następnego etapu LONG")
-    missing_short: Optional[List[str]] = Field(None, description="Czego brakuje do następnego etapu SHORT")
-    long_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla LONG")
-    short_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla SHORT")
-    long_next_condition: Optional[str] = Field(None, description="Opis następnego wymaganego warunku LONG")
-    short_next_condition: Optional[str] = Field(None, description="Opis następnego wymaganego warunku SHORT")
-
-    # Wskaźniki na ostatniej zamkniętej świecy D1
-    ema200: Optional[float] = Field(None, description="EMA 200 na ostatniej świecy")
-    ema9: Optional[float] = Field(None, description="EMA 9 na ostatniej świecy")
-    ema107: Optional[float] = Field(None, description="EMA 107 na ostatniej świecy")
-    supertrend_value: Optional[float] = Field(None, description="Wartość SuperTrend (17,4)")
-    supertrend_direction: Optional[str] = Field(None, description="Kierunek SuperTrend: bullish/bearish")
-
-    # Świeżość i jakość danych dla tego instrumentu (diagnostyka publiczna, bez sekretów)
-    data_freshness: Dict[str, str] = Field(default_factory=dict, description="timeframe -> poziom świeżości")
-    last_bar_time: Optional[str] = None
-    data_age_days: Optional[float] = None
-    data_reliable: bool = True
-    last_bar_date: Optional[str] = Field(None, description="Data najświeższej znanej świecy instrumentu")
+    symbol: Optional[str] = Field(None, description="Symbol instrumentu (np. us500)")
+    name: Optional[str] = Field(None, description="Nazwa wyświetlana (np. US500 CFD)")
+    provider_symbol: Optional[str] = Field(None, description="Symbol Yahoo Finance (np. ^GSPC)")
+    price: Optional[float] = Field(None, description="Cena bieżąca (osobne notowanie)")
+    price_time: Optional[str] = Field(None, description="Czas aktualizacji ceny (ISO)")
+    timeframes: Optional[Dict[str, Any]] = Field(None, description="Dokładnie trzy klucze: D1, W1, MN1")
 
 
 class PublicationContract(BaseModel):
@@ -75,13 +36,13 @@ class PublicationContract(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    schema_version: str = Field("1.0.0", description="Wersja schematu kontraktu publikacji")
-    engine_version: str = Field("3.0.0-clean", description="Wersja silnika w momencie publikacji")
+    schema_version: str = Field("2.0.0", description="Wersja schematu kontraktu publikacji")
+    engine_version: str = Field("4.0.0-clean", description="Wersja silnika w momencie publikacji")
     run_id: str = Field(..., description="Identyfikator źródłowego przebiegu")
     generated_at: str = Field(..., description="Czas wygenerowania publikacji (UTC)")
     last_good_analysis_at: Optional[str] = Field(None, description="Czas ostatniej poprawnej analizy")
     run_status: str = Field(..., description="Status całego przebiegu")
-    data_status: str = Field(..., description="Agregowany status danych: CURRENT / DELAYED_OK / STALE / INCOMPLETE / UNRELIABLE")
+    data_status: str = Field(..., description="Agregowany status danych")
     instruments: List[InstrumentPublication] = Field(default_factory=list)
     active_signals: List[dict] = Field(default_factory=list, description="Aktywne sygnały (lifecycle monitorowane)")
     candidates: List[dict] = Field(default_factory=list, description="Kandydaci na sygnały")
@@ -91,11 +52,6 @@ class PublicationContract(BaseModel):
     warnings: List[str] = Field(default_factory=list, description="Ostrzeżenia dla odbiorcy")
     data_freshness: Dict[str, Dict[str, str]] = Field(default_factory=dict, description="instrument -> timeframe -> poziom świeżości")
     last_bar_date: Optional[str] = Field(None, description="Data najświeższej znanej świecy wśród wszystkich instrumentów")
-    research: List[dict] = Field(
-        default_factory=list,
-        description="Podsumowanie wyników modułu RESEARCH (klasy dowodów per strategia). "
-                    "Puste gdy brak badan w danym przebiegu — nigdy nie zawiera fikcyjnych wyników.",
-    )
 
 
 class PublicationResult:

@@ -44,7 +44,7 @@ from ..data.quality import assess_quality
 from ..data.registry import DEFAULT_REGISTRY, InstrumentRegistry
 from ..indicators.calculations import add_all_indicators
 from ..indicators.framework import IndicatorEngine, default_indicator_engine
-from ..indicators.setup_stages import compute_setup_states, SetupStage, SetupDirection, stage_label_pl, stage_color
+from ..indicators.setup_stages import compute_lamps, SetupResult, DirectionState, Lamp, LampStatus, LampName, Direction, Stage, stage_label_pl, stage_color
 from ..market.context import build_market_context
 from ..market.multi_timeframe import MultiTimeframeAnalyzer
 from ..market.structure import build_market_structure
@@ -243,48 +243,25 @@ class MarketEngine:
         # Cena zamknięcia per świeca D1 (potrzebna do maszyny stanów)
         close_series = _series("close")
 
-        # Oblicz stany setupu LONG/SHORT (światła drogowe)
-        setup_result = compute_setup_states(
-            candles=[
-                {"close": close_series[i]} if i < len(close_series) else {"close": None}
-                for i in range(len(d1_df))
-            ],
-            ema200_values=ema200_series,
+        # Oblicz stany lampek LONG/SHORT (nowa logika trzech lampek)
+        setup_result = compute_lamps(
+            closes=close_series,
             ema9_values=ema9_series,
             ema107_values=ema107_series,
-            supertrend_values=st_values_series,
-            supertrend_directions=st_directions_series,
+            ema200_values=ema200_series,
+            st_values=st_values_series,
+            st_directions=st_directions_series,
+            bar_count=len(d1_df),
         )
-        long_state = setup_result["long"]
-        short_state = setup_result["short"]
+        long_state = setup_result.long
+        short_state = setup_result.short
 
-        def _checklist_items(state: SetupState) -> list[dict]:
+        def _checklist_items(state: DirectionState) -> list[dict]:
             items = []
-            if state.direction == SetupDirection.LONG:
+            for lamp in state.lamps:
                 items.append({
-                    "name": "SuperTrend bullish",
-                    "met": state.supertrend_direction == "bullish",
-                })
-                items.append({
-                    "name": "Przecięcie EMA 9 nad EMA 107 w górę",
-                    "met": state.crossover_confirmed,
-                })
-                items.append({
-                    "name": "Close powyżej EMA 200",
-                    "met": state.close_vs_ema200_ok,
-                })
-            else:
-                items.append({
-                    "name": "SuperTrend bearish",
-                    "met": state.supertrend_direction == "bearish",
-                })
-                items.append({
-                    "name": "Przecięcie EMA 9 pod EMA 107 w dół",
-                    "met": state.crossover_confirmed,
-                })
-                items.append({
-                    "name": "Close poniżej EMA 200",
-                    "met": state.close_vs_ema200_ok,
+                    "name": lamp.name,
+                    "met": lamp.status == LampStatus.GREEN,
                 })
             return items
 
@@ -356,16 +333,16 @@ class MarketEngine:
             supertrend_directions=st_directions_series,
             long_stage=long_state.stage,
             short_stage=short_state.stage,
-            long_direction=long_state.direction if long_state.stage > SetupStage.NEUTRAL else None,
-            short_direction=short_state.direction if short_state.stage > SetupStage.NEUTRAL else None,
+            long_direction=Direction.LONG if long_state.stage > 0 else None,
+            short_direction=Direction.SHORT if short_state.stage > 0 else None,
             long_checklist=_checklist_items(long_state),
             short_checklist=_checklist_items(short_state),
             long_missing=long_state.missing,
             short_missing=short_state.missing,
-            long_insufficient_data=long_state.insufficient_data,
-            short_insufficient_data=short_state.insufficient_data,
-            long_next_condition=long_state.next_condition,
-            short_next_condition=short_state.next_condition,
+            long_insufficient_data=long_state.stage == 0 and any(l.status == LampStatus.GRAY for l in long_state.lamps),
+            short_insufficient_data=short_state.stage == 0 and any(l.status == LampStatus.GRAY for l in short_state.lamps),
+            long_next_condition=None,
+            short_next_condition=None,
         )
 
     # ------------------------------------------------------------------ #

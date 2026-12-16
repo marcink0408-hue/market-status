@@ -87,6 +87,19 @@ class Timeframe:
     MN1 = "MN1"
 
 
+class LampStatus:
+    GREEN = "GREEN"
+    RED = "RED"
+    GRAY = "GRAY"
+
+
+class DataStatus:
+    AKTUALNE = "AKTUALNE"
+    NIEAKTUALNE = "NIEAKTUALNE"
+    NIEWIARYGODNE = "NIEWIARYGODNE"
+    ZA_MALO_HISTORII = "ZA MAŁO HISTORII"
+
+
 class StrategyType:
     """Typ strategii — określa rodzinę reguł, nie narzuca konkretnej implementacji."""
     TREND = "TREND"            # strategia trendowa (kierunek D1)
@@ -640,3 +653,97 @@ class StrategyAggregationResult(BaseModel):
     watch_strategies: list[str] = Field(default_factory=list, description="Id strategii w obserwacji")
     best_strategy_id: Optional[str] = Field(None, description="Id najlepszej strategii (wyjaśnione, nie ukryte)")
     notes: list[str] = Field(default_factory=list, description="Uwagi agregacji")
+
+
+# ---------------------------------------------------------------------------
+# Nowe modele kontraktu danych — trzy lampki LONG/SHORT, poziomy SuperTrend
+# ---------------------------------------------------------------------------
+
+
+class LampData(BaseModel):
+    """Pojedyncza lampka z pełnymi metadanymi."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(..., description="Nazwa lampki: EMA 9 × EMA 107 / EMA 9 × EMA 200 / EMA 9 × SuperTrend")
+    status: str = Field(..., description="GREEN / RED / GRAY")
+    crossover_date: Optional[str] = Field(None, description="Data ostatniego przejścia fałszywego→prawdziwego (ISO)")
+    bars_since_crossover: Optional[int] = Field(None, description="Liczba zamkniętych świec od przecięcia")
+    crossover_price: Optional[float] = Field(None, description="Cena Close świecy przecięcia")
+    order: Optional[int] = Field(None, description="Numer kolejności zapalenia wśród aktualnie zielonych lampek")
+
+
+class DirectionLamps(BaseModel):
+    """Lampki dla jednego kierunku (LONG lub SHORT)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    stage: int = Field(..., description="Etap: liczba zielonych lampek (0-3)")
+    lamps: list[LampData] = Field(default_factory=list, description="Dokładnie trzy lampki")
+
+
+class SuperTrendData(BaseModel):
+    """Wartość i kierunek SuperTrend."""
+
+    model_config = ConfigDict(frozen=True)
+
+    value: Optional[float] = Field(None, description="Wartość linii SuperTrend na ostatniej zamkniętej świecy")
+    color: Optional[str] = Field(None, description="bullish / bearish")
+
+
+class LevelData(BaseModel):
+    """Poziom wejścia z płaskiej linii SuperTrend (active_level / breakout_level)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    price: Optional[float] = Field(None, description="Cena poziomu")
+    color: Optional[str] = Field(None, description="Kolor SuperTrend w momencie odcinka")
+    start_date: Optional[str] = Field(None, description="Data początku odcinka (ISO)")
+    end_date: Optional[str] = Field(None, description="Data końca odcinka (ISO)")
+    bars: Optional[int] = Field(None, description="Liczba świec w odcinku")
+    is_active: Optional[bool] = Field(None, description="Czy odcinek nadal trwa")
+    distance_pct: Optional[float] = Field(None, description="Odległość od aktualnej ceny w procentach")
+    distance_atr: Optional[float] = Field(None, description="Odległość od aktualnej ceny w wielokrotnościach ATR")
+    status: Optional[str] = Field(None, description="CENA PRZY POZIOMIE / CZEKAJ NA COFNIĘCIE / BRAK POZIOMU")
+
+
+class TimeframeData(BaseModel):
+    """Dane dla jednego interwału (D1 / W1 / MN1)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    data_status: str = Field(..., description="AKTUALNE / NIEAKTUALNE / NIEWIARYGODNE / ZA MAŁO HISTORII")
+    status_reason: str = Field(..., description="Krótkie wyjaśnienie statusu po polsku")
+    last_closed_bar: Optional[str] = Field(None, description="Data ostatniej zamkniętej świecy (ISO)")
+    close: Optional[float] = Field(None, description="Cena Close ostatniej zamkniętej świecy")
+    ema9: Optional[float] = Field(None, description="Wartość EMA 9")
+    ema107: Optional[float] = Field(None, description="Wartość EMA 107")
+    ema200: Optional[float] = Field(None, description="Wartość EMA 200")
+    supertrend: SuperTrendData = Field(default_factory=SuperTrendData)
+    long: DirectionLamps = Field(default_factory=DirectionLamps)
+    short: DirectionLamps = Field(default_factory=DirectionLamps)
+    active_level: Optional[LevelData] = Field(None, description="Poziom aktywny z bieżącego trendu")
+    breakout_level: Optional[LevelData] = Field(None, description="Poziom wybicia z poprzedniego trendu")
+
+
+class InstrumentData(BaseModel):
+    """Dane jednego instrumentu w state.json."""
+
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str = Field(..., description="Symbol instrumentu (np. us500)")
+    name: str = Field(..., description="Nazwa wyświetlana (np. US500 CFD)")
+    provider_symbol: str = Field(..., description="Symbol Yahoo Finance (np. ^GSPC)")
+    price: Optional[float] = Field(None, description="Cena bieżąca (osobne notowanie, nie wpływa na wskaźniki)")
+    price_time: Optional[str] = Field(None, description="Cena czasu aktualizacji ceny (ISO)")
+    timeframes: dict[str, TimeframeData] = Field(..., description="Dokładnie trzy klucze: D1, W1, MN1")
+
+
+class PublicationData(BaseModel):
+    """Cały opublikowany stan — state.json."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: str = Field(..., description="Identyfikator przebiegu pipeline")
+    generated_at: str = Field(..., description="Czas wygenerowania (ISO)")
+    instruments: list[InstrumentData] = Field(default_factory=list, description="Wszystkie instrumenty z danymi")

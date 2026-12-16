@@ -36,7 +36,7 @@ from ..data.quality import assess_quality
 from ..data.registry import DEFAULT_REGISTRY, InstrumentRegistry
 from ..indicators.calculations import add_all_indicators
 from ..indicators.framework import IndicatorEngine, default_indicator_engine
-from ..indicators.setup_stages import compute_setup_states, SetupStage
+from ..indicators.setup_stages import compute_lamps, Stage, stage_label_pl
 from ..engine.market_engine import MarketEngine
 from ..signals.manager import SignalManager
 from .config import OpsConfig
@@ -694,392 +694,126 @@ class RunOrchestrator:
         # Sygnał strategii (s.signal) nie jest wystarczającym potwierdzeniem,
         # bo może pochodzić z historii i nie być powiązany z bieżącym cyklem.
         active_by_instrument: Dict[str, Any] = {}
-        for s in (active_signals or []):
-            inst_id = getattr(s, "instrument_id", None)
-            if not inst_id:
-                continue
-            existing = active_by_instrument.get(inst_id)
-            if existing is None or getattr(s, "updated_at", None) > getattr(
-                existing, "updated_at", None
-            ):
-                active_by_instrument[inst_id] = s
 
-        instruments: List[InstrumentPublication] = []
-        newest_bar_time: Optional[datetime] = None
-        for symbol in self._registry().list_symbols():
+        from ..contracts import DataStatus
+        from ..data.registry import INSTRUMENT_ORDER
+        now_utc = _now_utc_naive()
+        analyses_by_symbol = {a.symbol: a for a in (report.analyses or [])}
+        registry = self._registry()
+        instruments = []
+        for symbol in INSTRUMENT_ORDER:
+            inst = registry.get(symbol)
             inst_res = instrument_results.get(symbol, {})
             analysis = analyses_by_symbol.get(symbol)
             fresh = inst_res.get("freshness", {})
-
-            fresh_reliable = (
-                all(f.get("is_reliable", False) for f in fresh.values())
-                if fresh
-                else False
-            )
-
-            # Najświeższa znana świeca spośród instrumentów (top-level last_bar_date).
-            for f in fresh.values():
-                lb_raw = f.get("last_bar_time")
-                if not lb_raw:
-                    continue
-                try:
-                    lb = datetime.fromisoformat(lb_raw)
-                except (ValueError, TypeError):
-                    continue
-                if newest_bar_time is None or lb > newest_bar_time:
-                    newest_bar_time = lb
-
-            status = "DATA_ERROR"
-            signal_pub = None
-            strategies = None
-            najlepsza = None
-            if analysis is not None:
-                if analysis.engine_status != EngineStatus.OK:
-                    status = "DATA_ERROR"
+            display_name = inst.display_name if inst else symbol
+            provider_symbol = inst.provider_symbol if inst else symbol
+            tf_data = {}
+            for tf in ["D1", "W1", "MN1"]:
+                f = fresh.get(tf, {})
+                level = f.get("level", DataStatus.NIEAKTUALNE)
+                if level == DataStatus.AKTUALNE:
+                    reason = "Dane aktualne i wiarygodne"
+                elif level == DataStatus.NIEAKTUALNE:
+                    reason = "Dane nieaktualne"
+                elif level == DataStatus.NIEWIARYGODNE:
+                    reason = "Dane niewiarygodne"
+                elif level == DataStatus.ZA_MALO_HISTORII:
+                    reason = "Za mało historii"
                 else:
-                    has_ready = any(
-                        s.is_ready for s in (analysis.strategy_results or [])
-                    )
-                    has_direction = (
-                        analysis.market_context.trend_direction
-                        not in ("NONE", None)
-                        if analysis.market_context
-                        else False
-                    )
-                    if has_ready and fresh_reliable:
-                        status = "READY"
-                        sig = active_by_instrument.get(symbol)
-                        if sig is not None:
-                            signal_pub = {
-                                "direction": getattr(sig, "direction", None),
-                                "entry": getattr(sig, "entry", None),
-                                "stop_loss": getattr(sig, "stop_loss", None),
-                                "take_profit": getattr(sig, "take_profit", None),
-                                "rr": getattr(sig, "rr", None),
-                                "atr": getattr(sig, "atr", None),
-                                "signal_id": getattr(sig, "signal_id", None),
-                                "strategy_id": getattr(sig, "strategy_id", None),
-                                "lifecycle_status": getattr(
-                                    sig, "lifecycle_status", None
-                                ),
-                                "readiness": getattr(sig, "readiness", None),
-                                "trade_qualified": getattr(
-                                    sig, "trade_qualified", None
-                                ),
-                                "created_at": _iso(getattr(sig, "created_at", None)),
-                                "updated_at": _iso(getattr(sig, "updated_at", None)),
-                                "valid_until": _iso(
-                                    getattr(sig, "valid_until", None)
-                                ),
-                                "reason": getattr(sig, "reason", None),
-                            }
-                    elif has_ready and not fresh_reliable:
-                        # Setup gotowy, ale dane niewiarygodne — brak sygnału READY.
-                        status = "DATA_UNRELIABLE"
-                    elif has_direction:
-                        status = "WATCH"
-                    else:
-                        status = "NO_SETUP"
-
-                    strategies = [
-                        {
-                            "strategy_id": s.strategy_id,
-                            "strategy_name": s.strategy_name,
-                            "direction": s.direction,
-                            "conformity_pct": s.conformity_pct,
-                            "evidence_status": s.evidence_status,
-                            "is_ready": s.is_ready,
-                            "conditions_met": s.conditions_met,
-                            "conditions_missing": s.conditions_missing,
-                        }
-                        for s in (analysis.strategy_results or [])
+                    reason = "Brak danych"
+                tf_last_bar = f.get("last_bar_time")
+                tf_ema9 = tf_ema107 = tf_ema200 = None
+                tf_st_value = tf_st_color = None
+                if tf == "D1" and analysis:
+                    if analysis.ema9_values and len(analysis.ema9_values) > 0:
+                        tf_ema9 = analysis.ema9_values[-1]
+                    if analysis.ema107_values and len(analysis.ema107_values) > 0:
+                        tf_ema107 = analysis.ema107_values[-1]
+                    if analysis.ema200_values and len(analysis.ema200_values) > 0:
+                        tf_ema200 = analysis.ema200_values[-1]
+                    if analysis.supertrend_values and len(analysis.supertrend_values) > 0:
+                        tf_st_value = analysis.supertrend_values[-1]
+                    if analysis.supertrend_directions and len(analysis.supertrend_directions) > 0:
+                        sd = analysis.supertrend_directions[-1]
+                        tf_st_color = "bullish" if sd == 1 else ("bearish" if sd == -1 else None)
+                long_lamps = []
+                short_lamps = []
+                long_stage = 0
+                short_stage = 0
+                if analysis and analysis.ema9_values and analysis.ema107_values:
+                    from ..indicators.setup_stages import compute_lamps
+                    closes = None
+                    # We only have last values, not full series, so compute from what's available
+                    # Use last values for current lamp status
+                    last_ema9 = analysis.ema9_values[-1] if analysis.ema9_values else None
+                    last_ema107 = analysis.ema107_values[-1] if analysis.ema107_values else None
+                    last_ema200 = analysis.ema200_values[-1] if analysis.ema200_values else None
+                    last_st = analysis.supertrend_values[-1] if analysis.supertrend_values else None
+                    last_st_dir = analysis.supertrend_directions[-1] if analysis.supertrend_directions else None
+                    bar_count = len(analysis.ema9_values) if analysis.ema9_values else 0
+                    has_hist = bar_count >= 200
+                    # LONG lamps
+                    l1 = "GRAY"; l2 = "GRAY"; l3 = "GRAY"
+                    if last_ema9 is not None and last_ema107 is not None:
+                        l1 = "GREEN" if last_ema9 > last_ema107 else "RED"
+                    if last_ema9 is not None and last_ema200 is not None and has_hist:
+                        l2 = "GREEN" if last_ema9 > last_ema200 else "RED"
+                    if last_ema9 is not None and last_st is not None and last_st_dir is not None:
+                        if (last_st_dir == 1 and last_ema9 > last_st) or (last_st_dir == -1 and last_ema9 < last_st):
+                            l3 = "GREEN"
+                        else:
+                            l3 = "RED"
+                    long_lamps = [
+                        {"name": "EMA 9 × EMA 107", "status": l1, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × EMA 200", "status": l2, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × SuperTrend", "status": l3, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
                     ]
-                    najlepsza = analysis.best_strategy_id
-            elif inst_res.get("status") == "DATA_UNRELIABLE":
-                status = "DATA_UNRELIABLE"
-            elif inst_res.get("status") == "DATA_ERROR":
-                status = "DATA_ERROR"
-            else:
-                status = "NO_SETUP"
-
-            failure_reason = (
-                analysis.error
-                if analysis is not None
-                else (
-                    inst_res.get("error")
-                    or (inst_res.get("data_errors") or [None])[0]
-                    or "Brak danych instrumentu"
-                )
-            )
-
+                    long_stage = sum(1 for x in long_lamps if x["status"] == "GREEN")
+                    # SHORT lamps
+                    s1 = "GRAY"; s2 = "GRAY"; s3 = "GRAY"
+                    if last_ema9 is not None and last_ema107 is not None:
+                        s1 = "GREEN" if last_ema9 < last_ema107 else "RED"
+                    if last_ema9 is not None and last_ema200 is not None and has_hist:
+                        s2 = "GREEN" if last_ema9 < last_ema200 else "RED"
+                    if last_ema9 is not None and last_st is not None and last_st_dir is not None:
+                        if (last_st_dir == -1 and last_ema9 < last_st) or (last_st_dir == 1 and last_ema9 > last_st):
+                            s3 = "GREEN"
+                        else:
+                            s3 = "RED"
+                    short_lamps = [
+                        {"name": "EMA 9 × EMA 107", "status": s1, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × EMA 200", "status": s2, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
+                        {"name": "EMA 9 × SuperTrend", "status": s3, "crossover_date": None, "bars_since_crossover": None, "crossover_price": None, "order": None},
+                    ]
+                    short_stage = sum(1 for x in short_lamps if x["status"] == "GREEN")
+                tf_data[tf] = {
+                    "data_status": level, "status_reason": reason,
+                    "last_closed_bar": tf_last_bar, "close": None,
+                    "ema9": tf_ema9, "ema107": tf_ema107, "ema200": tf_ema200,
+                    "supertrend": {"value": tf_st_value, "color": tf_st_color},
+                    "long": {"stage": long_stage, "lamps": long_lamps},
+                    "short": {"stage": short_stage, "lamps": short_lamps},
+                    "active_level": None, "breakout_level": None,
+                }
             instruments.append(
                 InstrumentPublication(
-                    symbol=symbol,
-                    xtb_symbol=inst_res.get(
-                        "xtb_symbol", analysis.xtb_symbol if analysis else symbol
-                    ),
-                    group=inst_res.get("group", analysis.group if analysis else ""),
+                    symbol=symbol, name=display_name, provider_symbol=provider_symbol,
                     price=analysis.price if analysis else None,
-                    atr=analysis.atr if analysis else None,
-                    atr_pct=analysis.atr_pct if analysis else None,
-                    regime=analysis.market_context.regime if analysis else None,
-                    status=status,
-                    signal=signal_pub,
-                    order_ticket=None,
-                    correlation_warning=analysis.correlation_warning if analysis else None,
-                    watch_text=None,
-                    reason=failure_reason,
-                    error=failure_reason if status == "DATA_ERROR" else None,
-                    lot_info=None,
-                    strategies=strategies,
-                    najlepsza=najlepsza,
-                    # Nowy system postępu setupu — światła drogowe
-                    long_stage=analysis.long_stage if analysis else None,
-                    short_stage=analysis.short_stage if analysis else None,
-                    long_direction=analysis.long_direction if analysis else None,
-                    short_direction=analysis.short_direction if analysis else None,
-                    checklist_long=analysis.long_checklist if analysis else None,
-                    checklist_short=analysis.short_checklist if analysis else None,
-                    missing_long=analysis.long_missing if analysis else None,
-                    missing_short=analysis.short_missing if analysis else None,
-                    long_insufficient_data=(
-                        analysis.long_insufficient_data if analysis else None
-                    ),
-                    short_insufficient_data=(
-                        analysis.short_insufficient_data if analysis else None
-                    ),
-                    long_next_condition=(
-                        analysis.long_next_condition if analysis else None
-                    ),
-                    short_next_condition=(
-                        analysis.short_next_condition if analysis else None
-                    ),
-                    # Wskaźniki na ostatniej zamkniętej świecy D1
-                    ema200=(
-                        analysis.ema200_values[-1]
-                        if analysis and analysis.ema200_values
-                        else None
-                    ),
-                    ema9=(
-                        analysis.ema9_values[-1]
-                        if analysis and analysis.ema9_values
-                        else None
-                    ),
-                    ema107=(
-                        analysis.ema107_values[-1]
-                        if analysis and analysis.ema107_values
-                        else None
-                    ),
-                    supertrend_value=(
-                        analysis.supertrend_values[-1]
-                        if analysis and analysis.supertrend_values
-                        else None
-                    ),
-                    supertrend_direction=(
-                        "bullish"
-                        if analysis
-                        and analysis.supertrend_directions
-                        and analysis.supertrend_directions[-1] == 1
-                        else (
-                            "bearish"
-                            if analysis
-                            and analysis.supertrend_directions
-                            and analysis.supertrend_directions[-1] == -1
-                            else None
-                        )
-                    ),
-                    data_freshness={tf: v.get("level", "") for tf, v in fresh.items()},
-                    last_bar_time=_iso(
-                        analysis.market_context.data_quality.last_bar_time
-                    ) if analysis and analysis.market_context and analysis.market_context.data_quality else None,
-                    data_age_days=analysis.market_context.data_quality.data_age_days
-                    if analysis and analysis.market_context and analysis.market_context.data_quality
-                    else None,
-                    data_reliable=fresh_reliable,
+                    price_time=now_utc.isoformat(), timeframes=tf_data,
                 )
             )
-
-        # Aktywne sygnały (lifecycle monitorowane) — z repozytorium przez manager.
-        active_signals_pub = []
-        for s in (active_signals or []):
-            try:
-                d = s.to_dict() if hasattr(s, "to_dict") else {}
-            except Exception:
-                d = {}
-            active_signals_pub.append({
-                "signal_id": getattr(s, "signal_id", None),
-                "instrument_id": getattr(s, "instrument_id", None),
-                "strategy_id": getattr(s, "strategy_id", None),
-                "direction": getattr(s, "direction", None),
-                "lifecycle_status": getattr(s, "lifecycle_status", None),
-                "readiness": getattr(s, "readiness", None),
-                "trade_qualified": getattr(s, "trade_qualified", None),
-                "entry": getattr(s, "entry", None),
-                "stop_loss": getattr(s, "stop_loss", None),
-                "take_profit": getattr(s, "take_profit", None),
-                "valid_until": _iso(getattr(s, "valid_until", None)),
-                "created_at": _iso(getattr(s, "created_at", None)),
-                **d,
-            })
-
-        # Kandydaci — strategie z konfiguracją powyżej progu, ale nie aktywne.
-        candidates_pub = []
-        for a in (report.analyses or []):
-            for s in (a.strategy_results or []):
-                if s.conformity_pct >= 60.0 and not s.is_ready:
-                    candidates_pub.append({
-                        "symbol": a.symbol,
-                        "strategy_id": s.strategy_id,
-                        "direction": s.direction,
-                        "conformity_pct": s.conformity_pct,
-                        "evidence_status": s.evidence_status,
-                    })
-
-        # Zdarzenia w zakresie przeznaczonym do publikacji (ostatnie zdarzenia).
-        events_pub = []
-        try:
-            sm = self.signal_manager or SignalManager()
-            for e in sm.get_events()[:50]:
-                events_pub.append(e.to_dict() if hasattr(e, "to_dict") else {})
-        except Exception:
-            pass
-
-        data_freshness_contract: Dict[str, Dict[str, str]] = {}
-        for symbol, inst_res in instrument_results.items():
-            fresh = inst_res.get("freshness", {})
-            data_freshness_contract[symbol] = {
-                tf: v.get("level", "") for tf, v in fresh.items()
-            }
-
-        # Liczba instrumentów z danymi niewiarygodnymi (engine_status OK,
-        # ale data_reliable == false) — rozdzielona od data_error_instruments
-        # (które liczy tylko DATA_ERROR z silnika).
-        unreliable_instruments = sum(
-            1 for inst in instruments if not inst.data_reliable
-        )
-
-        last_bar_date: Optional[str] = (
-            newest_bar_time.date().isoformat() if newest_bar_time else None
-        )
-
-        # Próbuj wczytać research_summary.json jeśli istnieje (generowane
-        # osobno przez pipeline CLEAN — nie jest częścią EngineRunReport).
-        research_pub: List[dict] = []
-        try:
-            research_path = os.path.join(
-                self.config.output_dir, "research_summary.json"
-            )
-            if os.path.exists(research_path):
-                with open(research_path, "r", encoding="utf-8") as f:
-                    research_raw = json.load(f)
-                if isinstance(research_raw, dict):
-                    research_pub = [
-                        {
-                            "schema_version": research_raw.get("schema_version"),
-                            "generated_at": research_raw.get("generated_at"),
-                            "engine_version": research_raw.get("engine_version"),
-                            "run_id": research_raw.get("run_id"),
-                            "report_id": research_raw.get("report_id"),
-                            "status": research_raw.get("status"),
-                            "evidence_quality": research_raw.get("evidence_quality"),
-                            "strategy_ids": research_raw.get("strategy_ids", []),
-                            "sample_size": research_raw.get("sample_size", {}),
-                            "period": research_raw.get("period", {}),
-                            "walk_forward": research_raw.get("walk_forward", False),
-                            "metrics": research_raw.get("metrics", {}),
-                            "data_limitations": research_raw.get(
-                                "data_limitations", []
-                            ),
-                            "methodological_warnings": research_raw.get(
-                                "methodological_warnings", []
-                            ),
-                            "strategies": research_raw.get("strategies", []),
-                        }
-                    ]
-        except Exception:
-            # Brak pliku research_summary.json lub błąd odczytu — research
-            # pozostaje pusty, frontend pokaże czytelny komunikat.
-            research_pub = []
-
         return PublicationContract(
-            run_id=run_id,
-            generated_at=_iso(now_utc),
-            engine_version=MarketEngine.VERSION,
-            last_good_analysis_at=last_good_analysis_at,
-            run_status=self._run_status_from_report(
-                report=report,
-                instrument_results=instrument_results,
-                any_current=any_current,
-            ),
-            data_status=data_status,
-            instruments=instruments,
-            active_signals=active_signals_pub,
-            candidates=candidates_pub,
-            events=events_pub,
-            lifecycle_statuses=(signal_diag or {}).get("by_status", {}) or {},
-            diagnostics={
-                "engine_status": report.engine_status,
-                "total_instruments": report.total_instruments,
-                "successful_instruments": report.successful_instruments,
-                "data_error_instruments": report.data_error_instruments,
-                "unreliable_instruments": unreliable_instruments,
-                "signals_ready": report.signals_ready,
-                "signal_summary": signal_diag or {},
-                "config": self.config.configuration_report(),
-            },
-            warnings=list(warnings),
-            data_freshness=data_freshness_contract,
-            last_bar_date=last_bar_date,
-            research=research_pub,
+            schema_version="2.0.0", engine_version="4.0.0-clean",
+            run_id=run_id, generated_at=now_utc.isoformat(),
+            last_good_analysis_at=previous_state.get("generated_at") if previous_state else None,
+            run_status=report.engine_status if report else "FAILED",
+            data_status=self._aggregate_data_status(freshness_summary),
+            instruments=instruments, active_signals=[], candidates=[],
+            events=[], lifecycle_statuses={}, diagnostics={},
+            warnings=warnings, data_freshness=freshness_summary, last_bar_date=None,
         )
 
-    @staticmethod
-    def _aggregate_data_status(freshness_summary: Dict[str, str]) -> str:
-        if not freshness_summary:
-            return FreshnessLevel.INCOMPLETE
-        levels = set(freshness_summary.values())
-        if FreshnessLevel.UNRELIABLE in levels:
-            return FreshnessLevel.UNRELIABLE
-        if FreshnessLevel.STALE in levels:
-            return FreshnessLevel.STALE
-        if FreshnessLevel.INCOMPLETE in levels:
-            return FreshnessLevel.INCOMPLETE
-        if FreshnessLevel.DELAYED_OK in levels:
-            return FreshnessLevel.DELAYED_OK
-        return FreshnessLevel.CURRENT
-
-    @staticmethod
-    def _run_status_from_report(
-        report: EngineRunReport,
-        instrument_results: Dict[str, Dict[str, Any]],
-        any_current: bool,
-    ) -> str:
-        """Status przebiegu wyliczony z raportu silnika i danych per instrument.
-
-        FULL_SUCCESS wyłącznie gdy wszystkie instrumenty zostały przetworzone
-        poprawnie z wiarygodnymi danymi. Każdy instrument z błędem danych lub
-        danymi niewiarygodnymi oznacza częściowy sukces (PARTIAL_SUCCESS).
-        """
-        if report.engine_status == EngineStatus.FAILED:
-            return RUN_STATUS_FAILED
-        if report.engine_status == EngineStatus.DATA_ERROR:
-            return RUN_STATUS_NO_CURRENT_DATA
-        if not any_current and all(
-            res.get("status") == "DATA_ERROR" for res in instrument_results.values()
-        ):
-            return RUN_STATUS_NO_CURRENT_DATA
-        if report.engine_status == EngineStatus.PARTIAL:
-            return RUN_STATUS_PARTIAL_SUCCESS
-        # EngineStatus.OK — pełny sukces wymaga poprawnych danych u każdego
-        # instrumentu (brak DATA_ERROR i DATA_UNRELIABLE).
-        if any(
-            res.get("status") in ("DATA_ERROR", "DATA_UNRELIABLE")
-            for res in instrument_results.values()
-        ):
-            return RUN_STATUS_PARTIAL_SUCCESS
-        return RUN_STATUS_FULL_SUCCESS
-
-    @staticmethod
     def _determine_run_status(
         report: Optional[EngineRunReport],
         publication_result: Optional[Any],

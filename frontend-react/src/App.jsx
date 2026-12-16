@@ -1,42 +1,33 @@
 import { useState, useMemo } from 'react';
-import { useMarketData } from './hooks/useMarketData.js';
 import { usePublication } from './hooks/usePublication.js';
-import { MAX_DATA_AGE_DAYS, formatSymbolName } from './config.js';
-import { computeOpportunities } from './utils/opportunities.js';
+import { INSTRUMENT_ORDER, DEFAULT_INSTRUMENT, INSTRUMENT_GROUPS, GROUP_LABELS } from './config.js';
 import Header from './components/layout/Header.jsx';
-import OkazjaBanners from './components/okazja/OkazjaBanners.jsx';
-import MarketDashboard from './components/marketStatus/MarketDashboard.jsx';
+import OpportunitiesBar from './components/layout/OpportunitiesBar.jsx';
+import InstrumentGrid from './components/marketStatus/InstrumentGrid.jsx';
+import InstrumentDetail from './components/marketStatus/InstrumentDetail.jsx';
+
+const TIMEFRAMES = ['D1', 'W1', 'MN1'];
 
 export default function App() {
-  const {
-    demo,
-    dataAgeWarning,
-    lastBarDate,
-  } = useMarketData();
-
   const {
     contract,
     error,
     fetchError,
     source,
-    lastGood,
     isLoading,
     hasData,
-    isLastGoodFallback,
     refresh: refreshPublication,
   } = usePublication();
 
-  const instruments = contract ? contract.instruments : [];
-  const readyInstruments = instruments.filter((i) => i.status === 'READY');
-  const opportunities = computeOpportunities(instruments);
-
-  const headerContext = null;
+  const [timeframe, setTimeframe] = useState('D1');
+  const [detailSymbol, setDetailSymbol] = useState(null);
 
   if (isLoading) {
     return (
-      <div className="app-shell min-h-screen text-text flex items-center justify-center p-6">
-        <div className="text-center">
-          <h2 className="text-lg font-bold">Ładowanie danych...</h2>
+      <div className="rp-app min-h-screen flex items-center justify-center p-6">
+        <div className="rp-loading">
+          <div className="rp-spinner"></div>
+          <h2>Ładowanie danych rynku...</h2>
         </div>
       </div>
     );
@@ -44,15 +35,11 @@ export default function App() {
 
   if (!hasData && !contract) {
     return (
-      <div className="app-shell min-h-screen text-text flex items-center justify-center p-6">
-        <div className="text-center">
-          <h2 className="text-lg font-bold text-red-400">Brak danych</h2>
-          <p className="mb-4">{fetchError || error || 'Nie udało się wczytać danych rynku.'}</p>
-          <button
-            type="button"
-            onClick={refreshPublication}
-            className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded"
-          >
+      <div className="rp-app min-h-screen flex items-center justify-center p-6">
+        <div className="rp-error">
+          <h2>Brak danych</h2>
+          <p>{fetchError || error || 'Nie udało się wczytać danych rynku.'}</p>
+          <button type="button" onClick={refreshPublication} className="rp-btn">
             Spróbuj ponownie
           </button>
         </div>
@@ -60,44 +47,60 @@ export default function App() {
     );
   }
 
+  const instruments = contract ? contract.instruments : [];
+  const ordered = [...instruments].sort((a, b) => {
+    const ai = INSTRUMENT_ORDER.indexOf(a.symbol);
+    const bi = INSTRUMENT_ORDER.indexOf(b.symbol);
+    return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+  });
+
+  const showDetail = detailSymbol != null;
+
   return (
-    <div className="app-shell min-h-screen text-text">
-      {demo && (
-        <div className="demo-banner">TRYB DEMO - dane przykładowe</div>
-      )}
-      {dataAgeWarning && !demo && (
-        <div className="warning-banner">
-          Dane mogą być nieaktualne (ostatnia świeca {lastBarDate}, próg {MAX_DATA_AGE_DAYS} dni).
-        </div>
-      )}
-      <Header demo={demo} context={headerContext} />
-      {readyInstruments.length > 0 && (
-        <OkazjaBanners instruments={instruments} opportunities={opportunities} />
-      )}
+    <div className="rp-app min-h-screen">
+      <Header
+        timeframe={timeframe}
+        onTimeframeChange={setTimeframe}
+        generatedAt={contract && contract.generated_at}
+        onRefresh={refreshPublication}
+        source={source}
+      />
 
-      <nav className="ms-nav" aria-label="Nawigacja główna">
-        <button
-          type="button"
-          className="ms-nav-btn ms-nav-active"
-        >
-          Panel sytuacji rynkowej
-        </button>
-        <button
-          type="button"
-          onClick={refreshPublication}
-          className="ms-nav-btn ms-nav-refresh"
-        >
-          ↻ Odśwież
-        </button>
-        <span className="ms-nav-source">
-          Źródło: {source === 'current' ? 'aktualne' : source === 'last_good' ? 'ostatni poprawny stan' : 'brak'}
-        </span>
-      </nav>
-
-      <main className="dashboard-enter w-full p-4 md:p-6 space-y-6">
-        <MarketDashboard
-          contract={contract}
+      {!showDetail && (
+        <OpportunitiesBar
+          instruments={ordered}
+          timeframe={timeframe}
+          INSTRUMENT_ORDER={INSTRUMENT_ORDER}
         />
+      )}
+
+      <main className="rp-main p-4 md:p-6 space-y-6">
+        {!showDetail ? (
+          <InstrumentGrid
+            instruments={ordered}
+            timeframe={timeframe}
+            INSTRUMENT_GROUPS={INSTRUMENT_GROUPS}
+            GROUP_LABELS={GROUP_LABELS}
+            onSelect={setDetailSymbol}
+          />
+        ) : (
+          <div className="rp-detail-wrapper">
+            <button
+              type="button"
+              onClick={() => setDetailSymbol(null)}
+              className="rp-btn-back"
+              aria-label="Zamknij szczegóły"
+            >
+              ← Powrót do panelu
+            </button>
+            <InstrumentDetail
+              symbol={detailSymbol}
+              instruments={ordered}
+              timeframes={TIMEFRAMES}
+              onBack={() => setDetailSymbol(null)}
+            />
+          </div>
+        )}
       </main>
     </div>
   );

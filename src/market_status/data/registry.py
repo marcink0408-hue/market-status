@@ -27,38 +27,6 @@ from ..contracts import (
 # Nie stosuje się płatnych dostawców danych ani integracji z rachunkiem XTB.
 #
 DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
-    "w20": Instrument(
-        instrument_id="w20",
-        display_name="W20 CFD",
-        symbol="w20",
-        instrument_class=InstrumentClass.INDEX,
-        provider_symbol="^WIG20",
-        yahoo="^WIG20",
-        xtb_symbol="W20",
-        group="INDEKSY",
-        intervals=["D1", "W1", "MN1"],
-        quote_ccy="PLN",
-        market_tz="Europe/Warsaw",
-        params={},
-        is_active=True,
-        is_default=False,
-        decimals=2,
-        spec=InstrumentSpec(
-            contract_size_text="10 PLN za punkt",
-            value_per_point=10.0,
-            value_per_point_verified=False,
-            quote_ccy="PLN",
-            min_lot=0.01,
-            min_lot_verified=False,
-            lot_step=0.01,
-            lot_step_verified=False,
-            pip_size=1.0,
-            pip_size_verified=False,
-            verified=False,
-            source="mapowanie Yahoo Finance (proxy: ^WIG20)",
-            note="Yahoo ^WIG20 to indeks WIG20 (rakieta). Cena może różnić się od CFD XTB W20.",
-        ),
-    ),
     "us500": Instrument(
         instrument_id="us500",
         display_name="US500 CFD",
@@ -99,14 +67,14 @@ DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
         provider_symbol="GC=F",
         yahoo="GC=F",
         xtb_symbol="GOLD",
-        group="USD",
+        group="SUROWCE",
         intervals=["D1", "W1", "MN1"],
         quote_ccy="USD",
         market_tz="America/New_York",
         params={},
         is_active=True,
         is_default=False,
-        decimals=3,
+        decimals=2,
         spec=InstrumentSpec(
             contract_size_text="100 USD nominalnej wartości",
             value_per_point=100.0,
@@ -131,14 +99,14 @@ DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
         provider_symbol="EURPLN=X",
         yahoo="EURPLN=X",
         xtb_symbol="EURPLN",
-        group="USD",
+        group="WALUTY",
         intervals=["D1", "W1", "MN1"],
         quote_ccy="PLN",
         market_tz="UTC",
         params={},
         is_active=True,
         is_default=False,
-        decimals=5,
+        decimals=4,
         spec=InstrumentSpec(
             contract_size_text="100 000 EUR",
             value_per_point=100000.0,
@@ -163,14 +131,14 @@ DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
         provider_symbol="SI=F",
         yahoo="SI=F",
         xtb_symbol="SILVER",
-        group="USD",
+        group="SUROWCE",
         intervals=["D1", "W1", "MN1"],
         quote_ccy="USD",
         market_tz="America/New_York",
         params={},
         is_active=True,
         is_default=False,
-        decimals=4,
+        decimals=2,
         spec=InstrumentSpec(
             contract_size_text="5 000 USD nominalnej wartości",
             value_per_point=5000.0,
@@ -195,14 +163,14 @@ DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
         provider_symbol="EURUSD=X",
         yahoo="EURUSD=X",
         xtb_symbol="EURUSD",
-        group="USD",
+        group="WALUTY",
         intervals=["D1", "W1", "MN1"],
         quote_ccy="USD",
         market_tz="UTC",
         params={},
         is_active=True,
         is_default=False,
-        decimals=5,
+        decimals=4,
         spec=InstrumentSpec(
             contract_size_text="100 000 EUR",
             value_per_point=100000.0,
@@ -227,14 +195,14 @@ DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
         provider_symbol="USDPLN=X",
         yahoo="USDPLN=X",
         xtb_symbol="USDPLN",
-        group="USD",
+        group="WALUTY",
         intervals=["D1", "W1", "MN1"],
         quote_ccy="PLN",
         market_tz="UTC",
         params={},
         is_active=True,
         is_default=False,
-        decimals=5,
+        decimals=4,
         spec=InstrumentSpec(
             contract_size_text="100 000 USD",
             value_per_point=100000.0,
@@ -259,7 +227,7 @@ DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
         provider_symbol="USDJPY=X",
         yahoo="USDJPY=X",
         xtb_symbol="USDJPY",
-        group="USD",
+        group="WALUTY",
         intervals=["D1", "W1", "MN1"],
         quote_ccy="JPY",
         market_tz="UTC",
@@ -292,14 +260,14 @@ DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
         provider_symbol="HG=F",
         yahoo="HG=F",
         xtb_symbol="COPPER",
-        group="USD",
+        group="SUROWCE",
         intervals=["D1", "W1", "MN1"],
         quote_ccy="USD",
         market_tz="America/New_York",
         params={},
         is_active=True,
         is_default=False,
-        decimals=4,
+        decimals=2,
         spec=InstrumentSpec(
             contract_size_text="25 000 USD nominalnej wartości",
             value_per_point=25000.0,
@@ -388,7 +356,7 @@ DEFAULT_INSTRUMENTS: Dict[str, Instrument] = {
         provider_symbol="BTC-USD",
         yahoo="BTC-USD",
         xtb_symbol="BITCOIN",
-        group="USD",
+        group="KRIPTO",
         intervals=["D1", "W1", "MN1"],
         quote_ccy="USD",
         market_tz="UTC",
@@ -497,5 +465,19 @@ class InstrumentRegistry:
         inst = self.get(instrument_id)
         return inst.provider_symbol if inst else None
 
+
+# Kolejność podstawowa instrumentów (zgodna z wymaganiami).
+INSTRUMENT_ORDER = [
+    "us500", "gold", "europln", "silver", "eurusd",
+    "usdpln", "usdjpy", "copper", "eu50", "uk100", "bitcoin",
+]
+
+# Etykiety grup po polsku.
+GROUP_LABELS_PL = {
+    "INDEKSY": "Indeksy",
+    "SUROWCE": "Surowce",
+    "WALUTY": "Waluty",
+    "KRIPTO": "Kryptowaluty",
+}
 
 DEFAULT_REGISTRY = InstrumentRegistry(DEFAULT_INSTRUMENTS)

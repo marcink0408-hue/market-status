@@ -2,18 +2,32 @@
  * Frontend nie oblicza sygnałów — tylko interpretuje i prezentuje.
  */
 
-export const SCHEMA_VERSION = '1.0.0';
+export const SCHEMA_VERSION = '2.0.0';
 
-// --- Statusy świeżości danych (backend FreshnessLevel) ---
-export const FRESHNESS = {
-  CURRENT: 'CURRENT',
-  DELAYED_OK: 'DELAYED_OK',
-  STALE: 'STALE',
-  INCOMPLETE: 'INCOMPLETE',
-  UNRELIABLE: 'UNRELIABLE',
+// --- Statusy danych (backend DataStatus) ---
+export const DATA_STATUS = {
+  AKTUALNE: 'AKTUALNE',
+  NIEAKTUALNE: 'NIEAKTUALNE',
+  NIEWIARYGODNE: 'NIEWIARYGODNE',
+  ZA_MALO_HISTORII: 'ZA MAŁO HISTORII',
 };
 
-// --- Statusy przebiegu (EngineRunReport / PublicationContract) ---
+// --- Statusy lampki ---
+export const LAMP_STATUS = {
+  GREEN: 'GREEN',
+  RED: 'RED',
+  GRAY: 'GRAY',
+};
+
+// --- Etapy ---
+export const STAGE = {
+  BRAK: 0,
+  OBSERWACJA: 1,
+  POTWIERDZENIE: 2,
+  PELNY_SYGNAL: 3,
+};
+
+// --- Statusy przebiegu ---
 export const RUN_STATUS = {
   FULL_SUCCESS: 'FULL_SUCCESS',
   PARTIAL_SUCCESS: 'PARTIAL_SUCCESS',
@@ -84,60 +98,17 @@ export const DATA_SOURCE = {
 // --- Modele frontendu (mapowane z kontraktu) ---
 
 export class InstrumentModel {
-  constructor({
-    symbol, xtb_symbol, group, price, atr, atr_pct, regime, status,
-    signal, order_ticket, correlation_warning, watch_text, reason, error,
-    lot_info, strategies, najlepsza,
-    data_freshness, last_bar_time, data_age_days, data_reliable,
-    run_id, generated_at, source,
-    // Nowy system postępu setupu — światła drogowe
-    long_stage, short_stage, long_direction, short_direction,
-    checklist_long, checklist_short, missing_long, missing_short,
-    long_insufficient_data, short_insufficient_data,
-    // Wskaźniki D1
-    ema200, ema9, ema107, supertrend_value, supertrend_direction,
-  }) {
-    this.symbol = symbol;
-    this.xtb_symbol = xtb_symbol;
-    this.group = group;
-    this.price = price;
-    this.atr = atr;
-    this.atr_pct = atr_pct;
-    this.regime = regime;
-    this.status = status;
-    this.signal = signal || null;
-    this.order_ticket = order_ticket || null;
-    this.correlation_warning = correlation_warning || [];
-    this.watch_text = watch_text || null;
-    this.reason = reason || null;
-    this.error = error || null;
-    this.lot_info = lot_info || null;
-    this.strategies = strategies || [];
-    this.najlepsza = najlepsza || null;
-    this.data_freshness = data_freshness || {};
-    this.last_bar_time = last_bar_time || null;
-    this.data_age_days = data_age_days || null;
-    this.data_reliable = data_reliable !== false;
-    this.run_id = run_id || null;
-    this.generated_at = generated_at || null;
-    this.source = source || DATA_SOURCE.NONE;
-    // Nowy system postępu setupu
-    this.long_stage = long_stage != null ? long_stage : 0;
-    this.short_stage = short_stage != null ? short_stage : 0;
-    this.long_direction = long_direction || 'NONE';
-    this.short_direction = short_direction || 'NONE';
-    this.checklist_long = checklist_long || [];
-    this.checklist_short = checklist_short || [];
-    this.missing_long = missing_long || [];
-    this.missing_short = missing_short || [];
-    this.long_insufficient_data = long_insufficient_data === true;
-    this.short_insufficient_data = short_insufficient_data === true;
-    // Wskaźniki D1
-    this.ema200 = ema200;
-    this.ema9 = ema9;
-    this.ema107 = ema107;
-    this.supertrend_value = supertrend_value;
-    this.supertrend_direction = supertrend_direction || 'NONE';
+  constructor(raw) {
+    this.symbol = raw && raw.symbol;
+    this.name = raw && raw.name;
+    this.provider_symbol = raw && raw.provider_symbol;
+    this.price = raw && raw.price;
+    this.price_time = raw && raw.price_time;
+    this.timeframes = raw && raw.timeframes || {};
+  }
+
+  getTimeframe(tf) {
+    return this.timeframes[tf] || {};
   }
 }
 

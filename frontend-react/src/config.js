@@ -7,12 +7,11 @@
  */
 export const XSTATION_URL = 'https://xstation5.com/'; // DO POTWIERDZENIA przez uzytkownika
 
-export const INSTRUMENT_ORDER = ['w20', 'us500', 'gold', 'europln', 'silver', 'eurusd', 'usdpln', 'usdjpy', 'copper', 'eu50', 'uk100', 'bitcoin'];
+export const INSTRUMENT_ORDER = ['us500', 'gold', 'europln', 'silver', 'eurusd', 'usdpln', 'usdjpy', 'copper', 'eu50', 'uk100', 'bitcoin'];
 
 export const DEFAULT_INSTRUMENT = 'us500';
 
 export const SYMBOL_DISPLAY_NAMES = {
-  w20: 'W20 CFD',
   us500: 'US500 CFD',
   gold: 'GOLD CFD',
   europln: 'EURPLN CFD',
@@ -27,7 +26,6 @@ export const SYMBOL_DISPLAY_NAMES = {
 };
 
 export const XTB_SYMBOLS = {
-  w20: 'W20',
   us500: 'US500',
   gold: 'GOLD',
   europln: 'EURPLN',
@@ -42,8 +40,31 @@ export const XTB_SYMBOLS = {
 };
 
 export const GROUP_LABELS = {
-  INDEKSY: 'INDEKSY',
-  USD: 'USD',
+  INDEKSY: 'Indeksy',
+  SUROWCE: 'Surowce',
+  WALUTY: 'Waluty',
+  KRIPTO: 'Kryptowaluty',
+};
+
+export const INSTRUMENT_GROUPS = {
+  INDEKSY: ['us500', 'eu50', 'uk100'],
+  SUROWCE: ['gold', 'silver', 'copper'],
+  WALUTY: ['europln', 'eurusd', 'usdpln', 'usdjpy'],
+  KRIPTO: ['bitcoin'],
+};
+
+export const PRICE_DECIMALS = {
+  us500: 2,
+  uk100: 2,
+  gold: 2,
+  silver: 2,
+  copper: 2,
+  eu50: 2,
+  eurusd: 4,
+  europln: 4,
+  usdpln: 4,
+  usdjpy: 3,
+  bitcoin: 2,
 };
 
 export function formatSymbolName(symbol) {

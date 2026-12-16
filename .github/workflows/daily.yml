@@ -1,26 +1,12 @@
 name: Daily Analysis v3
 
 on:
-  schedule:
-    # 05:30 UTC, poniedziałek–piątek (po zamknięciu D1 poprzedniego dnia;
-    # w poniedziałek rano przychodzą sygnały z piątkowego zamknięcia).
-    - cron: '30 5 * * 1-5'
   workflow_dispatch:
-  push:
-    branches:
-      - v3
-    paths:
-      - 'frontend-react/**'
-      - 'core/**'
-      - 'scripts/**'
-      - 'run_daily.py'
-      - 'requirements.txt'
-      - '.github/workflows/daily.yml'
 
 permissions:
-  contents: write   # automatyczny commit historii przez github-actions[bot]
-  pages: write      # publikacja GitHub Pages (actions/deploy-pages)
-  id-token: write   # OIDC dla actions/deploy-pages
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: publish-${{ github.ref }}
@@ -45,23 +31,6 @@ jobs:
 
       - name: Uruchom Orchestrator (cykl analityczny)
         run: python run_ops.py --once
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        # Kod wyjścia 0 przy pełnym lub częściowym sukcesie z publikacją;
-        # 1 przy błędzie krytycznym lub braku publikacji. Telegram jest
-        # opcjonalny — brak sekretów nie blokuje uruchomienia.
-
-      - name: Commit zmienioną historię sygnałów ([skip ci])
-        if: success()
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: '[skip ci] automatyczna aktualizacja historii sygnałów (history/signals.json)'
-          branch: v3
-          file_pattern: history/signals.json
-          commit_user_name: github-actions[bot]
-          commit_user_email: github-actions[bot]@github.com
-          commit_author: github-actions[bot] <github-actions[bot]@github.com>
 
       - name: Set up Node
         uses: actions/setup-node@v5
@@ -91,13 +60,6 @@ jobs:
         with:
           path: frontend-react/dist
 
-      - name: Upload state.json dla zadania telegram
-        uses: actions/upload-artifact@v4
-        with:
-          name: state-json
-          path: output/state.json
-          retention-days: 7
-
   publish:
     needs: analyze
     runs-on: ubuntu-latest
@@ -111,30 +73,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-  telegram:
-    needs: [analyze, publish]
-    if: always() && needs.analyze.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'telegram test'))
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout v3
-        uses: actions/checkout@v5.1.0
-        with:
-          ref: v3
-
-      - name: Set up Python
-        uses: actions/setup-python@v6.3.0
-        with:
-          python-version: '3.12'
-
-      - name: Pobierz artefakt state.json
-        uses: actions/download-artifact@v4
-        with:
-          name: state-json
-          path: output/
-
-      - name: Wyślij komunikat na Telegrama
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_message.py

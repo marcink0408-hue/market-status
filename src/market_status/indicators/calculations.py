@@ -173,64 +173,160 @@ def ichimoku_last(df: pd.DataFrame, **kwargs) -> dict[str, float | None]:
 # SuperTrend
 # ---------------------------------------------------------------------------
 
+def _wilder_rma(tr: pd.Series, period: int) -> pd.Series:
+    """Wilder's RMA (Moving Average) — rekurencyjna średnia ATR.
+
+    Pierwsza wartość = SMA z pierwszych `period` wartości TR.
+    Kolejne: ATR = (ATR_poprzedni * (period - 1) + TR_bieżący) / period.
+    """
+    n = len(tr)
+    result = pd.Series(index=tr.index, dtype=float)
+
+    if n < period:
+        return result
+
+    # Pierwsza wartość ATR = SMA z pierwszych `period` wartości TR
+    first_sma = tr.iloc[:period].mean()
+    result.iloc[period - 1] = first_sma
+
+    # Kolejne wartości metodą Wildera
+    for i in range(period, n):
+        prev_atr = result.iloc[i - 1]
+        curr_tr = tr.iloc[i]
+        if pd.notna(prev_atr) and pd.notna(curr_tr):
+            result.iloc[i] = (prev_atr * (period - 1) + curr_tr) / period
+        else:
+            result.iloc[i] = prev_atr if pd.notna(prev_atr) else float("nan")
+
+    return result
+
+
 def supertrend(
     df: pd.DataFrame,
     atr_period: int = 17,
     multiplier: float = 4.0,
 ) -> dict[str, pd.Series]:
-    """Oblicza SuperTrend — przyczynowo, bez lookahead."""
+    """Oblicza SuperTrend zgodnie ze standardem TradingView (Wilder's RMA).
+
+    Rekurencja:
+      1. True Range z uwzględnieniem poprzedniego zamknięcia.
+      2. Pierwsza ATR = SMA z pierwszych `atr_period` wartości TR.
+      3. Kolejne ATR: (ATR_poprzedni * (atr_period - 1) + TR_bieżący) / atr_period.
+      4. hl2 = (high + low) / 2.
+      5. basicUpper = hl2 + multiplier * ATR.
+      6. basicLower = hl2 - multiplier * ATR.
+      7. finalUpper / finalLower rekurencyjnie.
+      8. Kierunek: zmiana na wzrostowy gdy Close > poprzedni finalUpper;
+         zmiana na spadkowy gdy Close < poprzedni finalLower.
+      9. Linia SuperTrend: bullish → finalLower; bearish → finalUpper.
+
+    Świece bez wystarczających danych (rozgrzewkowe) mają None, nie sztuczne wartości.
+    """
     high = df["high"]
     low = df["low"]
     close = df["close"]
 
-    hl2 = (high + low) / 2.0
-    atr_vals = atr_series(df, period=atr_period)
+    # True Range
+    prev_close = close.shift(1)
+    tr1 = high - low
+    tr2 = (high - prev_close).abs()
+    tr3 = (low - prev_close).abs()
+    tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
 
-    upper_band = hl2 + multiplier * atr_vals
-    lower_band = hl2 - multiplier * atr_vals
+    # ATR metodą Wildera (RMA)
+    atr_vals = _wilder_rma(tr, atr_period)
+
+    hl2 = (high + low) / 2.0
+    basic_upper = hl2 + multiplier * atr_vals
+    basic_lower = hl2 - multiplier * atr_vals
 
     n = len(df)
-    direction = pd.Series(1, index=df.index, dtype=float)
-    st = pd.Series(0.0, index=df.index, dtype=float)
+
+    final_upper = pd.Series(index=df.index, dtype=float)
+    final_lower = pd.Series(index=df.index, dtype=float)
+    direction = pd.Series(index=df.index, dtype=float)
+    st = pd.Series(index=df.index, dtype=float)
+
+    warmup = atr_period - 1  # indeksy < warmup nie mają ATR
 
     for i in range(n):
-        if i == 0:
-            direction.iloc[i] = 1
-            st.iloc[i] = lower_band.iloc[i] if pd.notna(lower_band.iloc[i]) else 0.0
+        if i < warmup:
+            # Brak wystarczających danych do obliczenia ATR — None
+            final_upper.iloc[i] = float("nan")
+            final_lower.iloc[i] = float("nan")
+            direction.iloc[i] = float("nan")
+            st.iloc[i] = float("nan")
             continue
 
-        prev_dir = direction.iloc[i - 1]
-        prev_st = st.iloc[i - 1]
-        curr_upper = upper_band.iloc[i]
-        curr_lower = lower_band.iloc[i]
+        curr_basic_upper = basic_upper.iloc[i]
+        curr_basic_lower = basic_lower.iloc[i]
         curr_close = close.iloc[i]
+        prev_close_val = close.iloc[i - 1] if i > 0 else float("nan")
 
-        if prev_dir == 1:
-            # W trybie byka dolny wskaźnik może tylko rosnąć (max z poprzednim ST)
-            if pd.notna(curr_lower) and pd.notna(prev_st) and curr_lower < prev_st:
-                curr_lower = prev_st
-            if pd.notna(curr_close) and pd.notna(curr_lower) and curr_close <= curr_lower:
-                direction.iloc[i] = -1
-                st.iloc[i] = curr_upper if pd.notna(curr_upper) else prev_st
-            else:
-                direction.iloc[i] = 1
-                st.iloc[i] = curr_lower if pd.notna(curr_lower) else prev_st
+        if i == warmup:
+            # Pierwsza wartość z ATR — inicjalizacja
+            final_upper.iloc[i] = curr_basic_upper
+            final_lower.iloc[i] = curr_basic_lower
+            direction.iloc[i] = 1.0  # domyślnie byczy
+            st.iloc[i] = curr_basic_lower
         else:
-            # W trybie niedźwiedzia górny wskaźnik może tylko maleć (min z poprzednim ST)
-            if pd.notna(curr_upper) and pd.notna(prev_st) and curr_upper > prev_st:
-                curr_upper = prev_st
-            if pd.notna(curr_close) and pd.notna(curr_upper) and curr_close >= curr_upper:
-                direction.iloc[i] = 1
-                st.iloc[i] = curr_lower if pd.notna(curr_lower) else prev_st
+            prev_final_upper = final_upper.iloc[i - 1]
+            prev_final_lower = final_lower.iloc[i - 1]
+            prev_direction = direction.iloc[i - 1]
+            prev_close_val = close.iloc[i - 1]
+
+            # finalUpper rekurencyjnie
+            if pd.notna(curr_basic_upper) and pd.notna(prev_final_upper):
+                if (curr_basic_upper < prev_final_upper) or (
+                    pd.notna(prev_close_val) and prev_close_val > prev_final_upper
+                ):
+                    final_upper.iloc[i] = curr_basic_upper
+                else:
+                    final_upper.iloc[i] = prev_final_upper
+            elif pd.notna(prev_final_upper):
+                final_upper.iloc[i] = prev_final_upper
             else:
-                direction.iloc[i] = -1
-                st.iloc[i] = curr_upper if pd.notna(curr_upper) else prev_st
+                final_upper.iloc[i] = curr_basic_upper
+
+            # finalLower rekurencyjnie
+            if pd.notna(curr_basic_lower) and pd.notna(prev_final_lower):
+                if (curr_basic_lower > prev_final_lower) or (
+                    pd.notna(prev_close_val) and prev_close_val < prev_final_lower
+                ):
+                    final_lower.iloc[i] = curr_basic_lower
+                else:
+                    final_lower.iloc[i] = prev_final_lower
+            elif pd.notna(prev_final_lower):
+                final_lower.iloc[i] = prev_final_lower
+            else:
+                final_lower.iloc[i] = curr_basic_lower
+
+            # Kierunek
+            if pd.notna(curr_close) and pd.notna(prev_final_upper):
+                if curr_close > prev_final_upper:
+                    direction.iloc[i] = 1.0  # wzrostowy
+                elif pd.notna(prev_final_lower) and curr_close < prev_final_lower:
+                    direction.iloc[i] = -1.0  # spadkowy
+                else:
+                    direction.iloc[i] = prev_direction
+            else:
+                direction.iloc[i] = prev_direction if pd.notna(prev_direction) else 1.0
+
+        # Linia SuperTrend
+        dir_val = direction.iloc[i]
+        if pd.notna(dir_val):
+            if dir_val == 1.0:
+                # bullish → finalLower
+                st.iloc[i] = final_lower.iloc[i] if pd.notna(final_lower.iloc[i]) else float("nan")
+            else:
+                # bearish → finalUpper
+                st.iloc[i] = final_upper.iloc[i] if pd.notna(final_upper.iloc[i]) else float("nan")
 
     return {
         "supertrend": st,
         "direction": direction,
-        "upper_band": upper_band,
-        "lower_band": lower_band,
+        "upper_band": final_upper,
+        "lower_band": final_lower,
     }
 
 

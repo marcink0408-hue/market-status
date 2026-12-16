@@ -773,6 +773,151 @@
 .strategy-name { color: #e0e0e0; }
 .conformity { color: #b0b0b0; font-size: 0.85rem; }
 .missing { color: #ff5147; font-size: 0.8rem; }
+
+/* ==========================================================================
+   Nagłówek — chip interwału i symbolu
+   ========================================================================== */
+.context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #b8b2b2;
+  border: 1px solid #3a3939;
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: #161515;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Panel sytuacji rynkowej — poziomy rząd kompaktowych kart
+   ========================================================================== */
+.ms-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0 4px 0;
+}
+.ms-inst-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 260px;
+  min-height: 150px;
+  border: 1px solid #2a2929;
+  border-radius: 8px;
+  background: #161515;
+  padding: 10px 12px;
+  color: #e0e0e0;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  overflow: hidden;
+}
+.ms-inst-card:hover {
+  border-color: #388eff;
+  box-shadow: 0 0 16px rgba(56,142,255,0.15);
+}
+.ms-inst-symbol {
+  font-weight: 900;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  color: #fff;
+}
+.ms-inst-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ms-inst-direction {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ms-inst-dir-tag {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: #8a8a8a;
+}
+.ms-inst-lamps {
+  display: flex;
+  gap: 6px;
+}
+.ms-inst-lamp {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1px solid #444;
+  box-shadow: 0 0 6px currentColor;
+}
+.ms-inst-stage {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.ms-inst-warn {
+  margin-left: auto;
+  color: #ff5147;
+  font-weight: 800;
+}
+
+/* ==========================================================================
+   Szczegół instrumentu — wykres i sekcje poziome
+   ========================================================================== */
+.detail-chart-wrap {
+  width: 100%;
+}
+.ms-detail-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.ms-section {
+  min-width: 0;
+}
+.ms-section .card-title {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #8a8a8a;
+  margin-bottom: 8px;
+}
+.ms-stage {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+}
+.ms-lamps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.ms-lamp {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid #444;
+  box-shadow: 0 0 8px currentColor;
+  flex-shrink: 0;
+}
+.ms-missing {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #b0b0b0;
+}
+.dir-UP { color: #45e18c; }
+.dir-DOWN { color: #ff5147; }
 .best-strategy { margin-top: 8px; font-size: 0.85rem; color: #b0b0b0; }
 .mt-6 { margin-top: 16px; }
 

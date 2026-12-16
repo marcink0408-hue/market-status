@@ -1,15 +1,12 @@
 import { useState, useMemo } from 'react';
 import { useMarketData, isDemo } from './hooks/useMarketData.js';
 import { usePublication } from './hooks/usePublication.js';
-import { MAX_DATA_AGE_DAYS } from './config.js';
+import { MAX_DATA_AGE_DAYS, formatSymbolName } from './config.js';
 import { computeOpportunities } from './utils/opportunities.js';
 import Header from './components/layout/Header.jsx';
 import OkazjaBanners from './components/okazja/OkazjaBanners.jsx';
 import MarketDashboard from './components/marketStatus/MarketDashboard.jsx';
 import InstrumentDetail from './components/marketStatus/InstrumentDetail.jsx';
-import SignalsPanel from './components/marketStatus/SignalsPanel.jsx';
-import MonitoringPanel from './components/marketStatus/MonitoringPanel.jsx';
-import ResearchPanel from './components/marketStatus/ResearchPanel.jsx';
 
 export default function App() {
   const {
@@ -73,6 +70,11 @@ export default function App() {
     return [...ready].sort((a, b) => rank(a) - rank(b))[0]?.symbol || null;
   }, [instruments]);
 
+  const activeChart = activeSymbol ? charts[String(activeSymbol)] : null;
+  const headerContext = activeSymbol
+    ? { interval: activeChart?.interval || 'D1', symbol: formatSymbolName(activeSymbol) }
+    : null;
+
   if (isLoading) {
     return (
       <div className="app-shell min-h-screen text-text flex items-center justify-center p-6">
@@ -113,7 +115,7 @@ export default function App() {
           Dane mogą być nieaktualne (ostatnia świeca {lastBarDate}, próg {MAX_DATA_AGE_DAYS} dni).
         </div>
       )}
-      <Header demo={demo} />
+      <Header demo={demo} context={headerContext} />
       {readyInstruments.length > 0 && (
         <OkazjaBanners instruments={instruments} opportunities={opportunities} />
       )}
@@ -128,27 +130,6 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => goToView('signals')}
-          className={`ms-nav-btn ${view === 'signals' ? 'ms-nav-active' : ''}`}
-        >
-          Sygnały i cykl życia
-        </button>
-        <button
-          type="button"
-          onClick={() => goToView('monitoring')}
-          className={`ms-nav-btn ${view === 'monitoring' ? 'ms-nav-active' : ''}`}
-        >
-          Monitoring i wiarygodność
-        </button>
-        <button
-          type="button"
-          onClick={() => goToView('research')}
-          className={`ms-nav-btn ${view === 'research' ? 'ms-nav-active' : ''}`}
-        >
-          Research i jakość strategii
-        </button>
-        <button
-          type="button"
           onClick={refreshPublication}
           className="ms-nav-btn ms-nav-refresh"
         >
@@ -159,18 +140,12 @@ export default function App() {
         </span>
       </nav>
 
-      <main className="dashboard-enter w-full max-w-[1800px] mx-auto p-4 md:p-6 space-y-8">
+      <main className="dashboard-enter w-full p-4 md:p-6 space-y-6">
         {isInstrumentView ? (
           <InstrumentDetail
             activeSymbol={activeSymbol}
             onBack={goBack}
           />
-        ) : view === 'signals' ? (
-          <SignalsPanel contract={contract} onBack={goBack} />
-        ) : view === 'monitoring' ? (
-          <MonitoringPanel contract={contract} onBack={goBack} />
-        ) : view === 'research' ? (
-          <ResearchPanel contract={contract} onBack={goBack} />
         ) : (
           <MarketDashboard
             contract={contract}

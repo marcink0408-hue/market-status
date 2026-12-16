@@ -1,13 +1,38 @@
 import { useState } from 'react';
 import { usePublication } from '../../hooks/usePublication.js';
-import { DATA_SOURCE } from '../../types/contract.js';
-import { freshnessPl, runStatusPl } from '../../utils/marketStatusPl.js';
-import { formatPrice, formatIsoShort } from '../../utils/format.js';
+import { freshnessPl } from '../../utils/marketStatusPl.js';
+import { formatIsoShort } from '../../utils/format.js';
 import { formatSymbolName } from '../../config.js';
+
+const STAGE_LABELS = {
+  0: { id: 0, name: 'BRAK SETUPU', color: '#ef4444' },
+  1: { id: 1, name: 'RADAR / IMPULS', color: '#f59e0b' },
+  2: { id: 2, name: 'POTWIERDZENIE', color: '#f59e0b' },
+  3: { id: 3, name: 'PEŁNE WYRÓWNANIE', color: '#22c55e' },
+};
+
+function stageInfo(stage) {
+  return STAGE_LABELS[stage] || STAGE_LABELS[0];
+}
+
+// Lampki warunków: zielone = spełniony, czerwony = niespełniony,
+// żółty tylko tam, gdzie wynika to z logiki etapu/statusu (brak danych).
+function lamps(flags, insufficient) {
+  if (!Array.isArray(flags) || flags.length === 0) {
+    return [null, null, null].map(() => ({ color: '#6b6b6b', title: '—' }));
+  }
+  if (insufficient) {
+    return [null, null, null].map(() => ({ color: '#ffd474', title: 'Brak danych — nie wyliczono' }));
+  }
+  return flags.map((f) => ({
+    color: f === true ? '#45e18c' : '#ff5147',
+    title: f === true ? 'Spełniony' : 'Niespełniony',
+  }));
+}
 
 export default function MarketDashboard({ onSelect }) {
   const {
-    contract, error, fetchError, source, lastGood, isLoading, hasData,
+    contract, error, fetchError, lastGood, isLoading, hasData,
     isLastGoodFallback, refresh,
   } = usePublication();
 
@@ -32,9 +57,6 @@ export default function MarketDashboard({ onSelect }) {
   }
 
   const instruments = contract ? contract.instruments : [];
-  const runInfo = contract
-    ? { run_status: contract.run_status, data_status: contract.data_status, run_id: contract.run_id, generated_at: contract.generated_at }
-    : null;
 
   const instrumentWarnings = new Map();
   for (const inst of instruments) {
@@ -52,20 +74,6 @@ export default function MarketDashboard({ onSelect }) {
     <section className="ms-dashboard">
       <div className="ms-header">
         <h1 className="ms-title">Panel sytuacji rynkowej</h1>
-        <div className="ms-run-status">
-          {runInfo && (
-            <>
-              <span className={`badge rs-${runInfo.run_status && runInfo.run_status.toLowerCase()}`}>
-                {runStatusPl(runInfo.run_status).label}
-              </span>
-              <span className="badge ds">
-                {runInfo.data_status ? freshnessPl(runInfo.data_status).label : '—'}
-              </span>
-              <span className="meta">Run: {runInfo.run_id || '—'}</span>
-              <span className="meta">{runInfo.generated_at ? formatIsoShort(runInfo.generated_at) : '—'}</span>
-            </>
-          )}
-        </div>
       </div>
 
       {isLastGoodFallback && lastGood && (
@@ -95,73 +103,59 @@ export default function MarketDashboard({ onSelect }) {
         </div>
       )}
 
-      <div className="ms-toolbar">
-        <button type="button" onClick={refresh} className="btn-grafik btn-grafik-glowny">
-          ↻ Odśwież
-        </button>
-        <span className="source-tag" title={source}>
-          Źródło: {source === DATA_SOURCE.CURRENT ? 'aktualne' : source === DATA_SOURCE.LAST_GOOD ? 'ostatni poprawny stan' : 'brak'}
-        </span>
-      </div>
-
       <div className="ms-grid-label">Instrumenty ({instruments.length})</div>
-      <div className="ms-grid" role="grid" aria-label="Sytuacja rynkowa per instrument">
+      <div className="ms-row" role="grid" aria-label="Sytuacja rynkowa per instrument">
         {instruments.map((inst) => {
           const warning = instrumentWarnings.get(inst.symbol);
-          const signal = inst.signal || {};
-          const strategies = inst.strategies || [];
-          const bestSignal = strategies.find((s) => s.is_ready) || strategies.find((s) => s.conformity_pct >= 60) || null;
-          const directionLabel = signal.direction || inst.regime || 'NONE';
-          const dirClass = directionLabel === 'LONG' ? 'long' : directionLabel === 'SHORT' ? 'short' : 'none';
-          const isOpportunity = inst.status === 'READY' && signal.entry != null;
+          const longStage = inst.long_stage != null ? inst.long_stage : 0;
+          const shortStage = inst.short_stage != null ? inst.short_stage : 0;
+          const longLI = stageInfo(longStage);
+          const shortLI = stageInfo(shortStage);
+          const longLamps = lamps(inst.checklist_long, inst.long_insufficient_data);
+          const shortLamps = lamps(inst.checklist_short, inst.short_insufficient_data);
 
           return (
             <button
               key={inst.symbol}
               type="button"
-              className={`instrument-card-grafik ${isOpportunity ? 'selected' : ''}`}
+              className="ms-inst-card"
               onClick={() => onSelect?.(inst.symbol)}
+              title={warning ? `${formatSymbolName(inst.symbol)}: ${warning}` : undefined}
             >
-              <div className="card-symbol">{formatSymbolName(inst.symbol)}</div>
-              <div className="card-name">{inst.group || '—'}</div>
-              <div className="card-price">
-                {inst.price != null ? formatPrice(inst.symbol, inst.price) : '—'}
+              <div className="ms-inst-symbol">{formatSymbolName(inst.symbol)}</div>
+              <div className="ms-inst-body">
+                <div className="ms-inst-direction">
+                  <span className="ms-inst-dir-tag">LONG</span>
+                  <div className="ms-inst-lamps">
+                    {longLamps.map((l, i) => (
+                      <span key={i} className="ms-inst-lamp" style={{ background: l.color }} title={l.title} />
+                    ))}
+                  </div>
+                  <span className="ms-inst-stage" style={{ color: longLI.color }}>
+                    {longLI.name} — {longStage}/3
+                  </span>
+                </div>
+                <div className="ms-inst-direction">
+                  <span className="ms-inst-dir-tag">SHORT</span>
+                  <div className="ms-inst-lamps">
+                    {shortLamps.map((l, i) => (
+                      <span key={i} className="ms-inst-lamp" style={{ background: l.color }} title={l.title} />
+                    ))}
+                  </div>
+                  <span className="ms-inst-stage" style={{ color: shortLI.color }}>
+                    {shortLI.name} — {shortStage}/3
+                  </span>
+                </div>
               </div>
-              <div className={`card-direction ${dirClass}`}>
-                {directionLabel === 'LONG' ? 'LONG' : directionLabel === 'SHORT' ? 'SHORT' : '—'}
-              </div>
-              {isOpportunity && (
-                <div className="status-pill-grafik ready">OKAZJA</div>
-              )}
-              {!isOpportunity && signal.direction && (
-                <div className="status-pill-grafik watch">ANALIZA</div>
-              )}
-              {!signal.direction && (
-                <div className="status-pill-grafik none">BRAK SETUPU</div>
-              )}
               {warning && (
-                <div className="status-pill-grafik error" title={warning}>{warning}</div>
+                <span className="ms-inst-warn" title={warning}>⚠</span>
               )}
-              <div className="strategy-chip">
-                {bestSignal ? (
-                  <>
-                    <span style={{ fontSize: '0.6rem', color: '#888' }}>STRATEGIA:</span>
-                    <span>{bestSignal.strategy_id}</span>
-                  </>
-                ) : (
-                  <span>Brak setupu</span>
-                )}
-              </div>
             </button>
           );
         })}
         {instruments.length === 0 && (
           <div className="ms-empty">Brak instrumentów w rejestrze backendu.</div>
         )}
-      </div>
-
-      <div className="ms-footer-note">
-        Źródło prawdy: backend (PublicationContract). Frontend tylko wyświetla dane — nie oblicza sygnałów.
       </div>
     </section>
   );

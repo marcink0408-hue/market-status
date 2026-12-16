@@ -65,13 +65,24 @@ export default function InstrumentDetail({ symbol, instruments, timeframes, onBa
                     {(tfData.short?.lamps || []).map((l, i) => (
                       <div key={i} className="rp-detail-lamp">
                         <span className="rp-detail-lamp-name">{l.name}</span>
-              <div className="rp-detail-section">
-                <h3>Wskaźniki</h3>
-                <div className="rp-detail-row"><span className="rp-detail-label">EMA 9:</span> <span className="rp-detail-value">{tfData.ema9 != null ? tfData.ema9.toFixed(4) : '—'}</span></div>
-                <div className="rp-detail-row"><span className="rp-detail-label">EMA 107:</span> <span className="rp-detail-value">{tfData.ema107 != null ? tfData.ema107.toFixed(4) : '—'}</span></div>
-                <div className="rp-detail-row"><span className="rp-detail-label">EMA 200:</span> <span className="rp-detail-value">{tfData.ema200 != null ? tfData.ema200.toFixed(4) : '—'}</span></div>
-                <div className="rp-detail-row"><span className="rp-detail-label">SuperTrend:</span> <span className="rp-detail-value" style={{ color: st.color === 'bullish' ? '#22ff88' : '#ff2d3d' }}>{st.value != null ? st.value.toFixed(4) : '—'} ({st.color || '—'})</span></div>
-              </div>
+                        <span className="rp-detail-lamp-status" style={{ color: LAMP_COLORS[l.status] || '#5b5f66' }}>{l.status}</span>
+                        {l.status === 'GREEN' && (
+                          <span className="rp-detail-lamp-info">
+                            przecięcie: {l.crossover_date || '—'} · świec: {l.bars_since_crossover ?? '—'} · cena: {l.crossover_price != null ? l.crossover_price.toFixed(2) : '—'} · kolejność: {l.order ?? '—'}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                  </div>
+                  <div className="rp-detail-section">
+                    <h3>Wskaźniki</h3>
+                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 9:</span> <span className="rp-detail-value">{tfData.ema9 != null ? tfData.ema9.toFixed(4) : '—'}</span></div>
+                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 107:</span> <span className="rp-detail-value">{tfData.ema107 != null ? tfData.ema107.toFixed(4) : '—'}</span></div>
+                    <div className="rp-detail-row"><span className="rp-detail-label">EMA 200:</span> <span className="rp-detail-value">{tfData.ema200 != null ? tfData.ema200.toFixed(4) : '—'}</span></div>
+                    <div className="rp-detail-row"><span className="rp-detail-label">SuperTrend:</span> <span className="rp-detail-value" style={{ color: st.color === 'bullish' ? '#22ff88' : '#ff2d3d' }}>{st.value != null ? st.value.toFixed(4) : '—'} ({st.color || '—'})</span></div>
+                  </div>
               <div className="rp-detail-section">
                 <h3>Poziomy</h3>
                 {active.price != null ? (
@@ -113,7 +124,9 @@ export default function InstrumentDetail({ symbol, instruments, timeframes, onBa
           );
         })}
       </div>
+        </div>
       <p className="rp-disclaimer">Ceny mogą różnić się od XTB. Dane z Yahoo Finance są używane wyłącznie jako proxy.</p>
+      </div>
     </section>
   );
 }

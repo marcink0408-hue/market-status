@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import React from 'react';
 import { usePublication } from '../../hooks/usePublication.js';
 import { freshnessPl } from '../../utils/marketStatusPl.js';
 import { formatIsoShort } from '../../utils/format.js';
-import { formatSymbolName, XTB_SYMBOLS, DEFAULT_INSTRUMENT } from '../../config.js';
+import { formatSymbolName, XTB_SYMBOLS, DEFAULT_INSTRUMENT, INSTRUMENT_ORDER } from '../../config.js';
 
 const STAGE_LABELS = {
   0: { id: 0, name: 'BRAK SETUPU', color: '#ef4444' },
@@ -67,6 +67,15 @@ export default function MarketDashboard({ contract }) {
   }
 
   const instruments = contract ? contract.instruments : [];
+
+  const ordered = [...instruments].sort((a, b) => {
+    const aIdx = INSTRUMENT_ORDER.indexOf(String(a.symbol));
+    const bIdx = INSTRUMENT_ORDER.indexOf(String(b.symbol));
+    const aPos = aIdx === -1 ? Infinity : aIdx;
+    const bPos = bIdx === -1 ? Infinity : bIdx;
+    if (aPos !== bPos) return aPos - bPos;
+    return String(a.symbol).localeCompare(String(b.symbol));
+  });
 
   const instrumentWarnings = new Map();
   for (const inst of instruments) {

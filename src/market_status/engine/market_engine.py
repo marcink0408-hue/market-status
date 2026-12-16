@@ -364,6 +364,8 @@ class MarketEngine:
             short_missing=short_state.missing,
             long_insufficient_data=long_state.insufficient_data,
             short_insufficient_data=short_state.insufficient_data,
+            long_next_condition=long_state.next_condition,
+            short_next_condition=short_state.next_condition,
         )
 
     # ------------------------------------------------------------------ #

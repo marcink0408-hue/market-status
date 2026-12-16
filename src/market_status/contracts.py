@@ -167,6 +167,7 @@ class Instrument(BaseModel):
     market_tz: str = Field("UTC", description="Strefa czasowa rynku instrumentu")
     params: dict = Field(default_factory=dict, description="Parametry specyficzne dla instrumentu")
     is_active: bool = Field(True, description="Czy instrument jest aktywny")
+    is_default: bool = Field(False, description="Czy instrument jest domyślnie aktywny/wyróżniany")
     decimals: int = Field(..., ge=0, description="Liczba miejsc dziesiętnych do wyświetlania ceny")
     spec: InstrumentSpec = Field(..., description="Specyfikacja instrumentu XTB")
 
@@ -360,6 +361,8 @@ class MarketAnalysis(BaseModel):
     short_missing: Optional[list[str]] = Field(None, description="Czego brakuje do następnego etapu SHORT")
     long_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla LONG")
     short_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla SHORT")
+    long_next_condition: Optional[str] = Field(None, description="Opis następnego wymaganego warunku LONG")
+    short_next_condition: Optional[str] = Field(None, description="Opis następnego wymaganego warunku SHORT")
 
 
 # ---------------------------------------------------------------------------

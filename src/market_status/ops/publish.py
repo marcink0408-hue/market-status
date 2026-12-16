@@ -52,6 +52,8 @@ class InstrumentPublication(BaseModel):
     missing_short: Optional[List[str]] = Field(None, description="Czego brakuje do następnego etapu SHORT")
     long_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla LONG")
     short_insufficient_data: Optional[bool] = Field(None, description="Brak danych dla SHORT")
+    long_next_condition: Optional[str] = Field(None, description="Opis następnego wymaganego warunku LONG")
+    short_next_condition: Optional[str] = Field(None, description="Opis następnego wymaganego warunku SHORT")
 
     # Wskaźniki na ostatniej zamkniętej świecy D1
     ema200: Optional[float] = Field(None, description="EMA 200 na ostatniej świecy")

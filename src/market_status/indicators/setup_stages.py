@@ -53,6 +53,7 @@ class SetupState:
     last_crossover: Optional[CrossoverEvent] = None
     missing: List[str] = field(default_factory=list)
     insufficient_data: bool = False
+    next_condition: Optional[str] = None
 
 
 def _detect_crossover(
@@ -88,6 +89,7 @@ def compute_long_stage(
         state.insufficient_data = True
         state.stage = SetupStage.NEUTRAL
         state.missing = ["Brak wystarczających danych do obliczenia wskaźników"]
+        state.next_condition = "Brak wystarczających danych do obliczenia wskaźników"
         return state
 
     state.supertrend_direction = supertrend_direction
@@ -111,6 +113,7 @@ def compute_long_stage(
     if supertrend_direction != "bullish":
         state.stage = SetupStage.NEUTRAL
         state.missing = ["SuperTrend musi zmienić kierunek na bullish"]
+        state.next_condition = "SuperTrend musi zmienić kierunek na wzrostowy"
         return state
 
     if prev_supertrend_direction != "bullish" and supertrend_direction == "bullish":
@@ -133,6 +136,14 @@ def compute_long_stage(
         if not close_ok:
             missing.append("Zamknięcie świecy powyżej EMA 200")
         state.missing = missing
+
+        # Opis następnego wymaganego warunku na podstawie aktualnego etapu.
+        if state.stage >= SetupStage.FULL_ALIGNMENT:
+            state.next_condition = "Wszystkie warunki LONG spełnione (3/3)"
+        elif state.stage >= SetupStage.CONFIRMATION:
+            state.next_condition = "Cena musi znaleźć się powyżej EMA 200"
+        else:
+            state.next_condition = "EMA 9 musi przeciąć EMA 107 w górę"
     else:
         # SuperTrend nie wspiera kierunku LONG — setup unieważniony,
         # żaden warunek nie jest traktowany jako spełniony (etap 0).
@@ -140,6 +151,7 @@ def compute_long_stage(
         state.crossover_confirmed = False
         state.close_vs_ema200_ok = False
         state.missing = ["SuperTrend musi zmienić kierunek na bullish"]
+        state.next_condition = "SuperTrend musi zmienić kierunek na wzrostowy"
 
     return state
 
@@ -162,6 +174,7 @@ def compute_short_stage(
         state.insufficient_data = True
         state.stage = SetupStage.NEUTRAL
         state.missing = ["Brak wystarczających danych do obliczenia wskaźników"]
+        state.next_condition = "Brak wystarczających danych do obliczenia wskaźników"
         return state
 
     state.supertrend_direction = supertrend_direction
@@ -185,6 +198,7 @@ def compute_short_stage(
     if supertrend_direction != "bearish":
         state.stage = SetupStage.NEUTRAL
         state.missing = ["SuperTrend musi zmienić kierunek na bearish"]
+        state.next_condition = "SuperTrend musi zmienić kierunek na spadkowy"
         return state
 
     if prev_supertrend_direction != "bearish" and supertrend_direction == "bearish":
@@ -205,6 +219,14 @@ def compute_short_stage(
         if not close_ok:
             missing.append("Zamknięcie świecy poniżej EMA 200")
         state.missing = missing
+
+        # Opis następnego wymaganego warunku na podstawie aktualnego etapu.
+        if state.stage >= SetupStage.FULL_ALIGNMENT:
+            state.next_condition = "Wszystkie warunki SHORT spełnione (3/3)"
+        elif state.stage >= SetupStage.CONFIRMATION:
+            state.next_condition = "Cena musi znaleźć się poniżej EMA 200"
+        else:
+            state.next_condition = "EMA 9 musi przeciąć EMA 107 w dół"
     else:
         # SuperTrend nie wspiera kierunku SHORT — setup unieważniony,
         # żaden warunek nie jest traktowany jako spełniony (etap 0).
@@ -212,6 +234,7 @@ def compute_short_stage(
         state.crossover_confirmed = False
         state.close_vs_ema200_ok = False
         state.missing = ["SuperTrend musi zmienić kierunek na bearish"]
+        state.next_condition = "SuperTrend musi zmienić kierunek na spadkowy"
 
     return state
 

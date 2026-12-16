@@ -1,20 +1,15 @@
 import { useState, useMemo } from 'react';
-import { useMarketData, isDemo } from './hooks/useMarketData.js';
+import { useMarketData } from './hooks/useMarketData.js';
 import { usePublication } from './hooks/usePublication.js';
 import { MAX_DATA_AGE_DAYS, formatSymbolName } from './config.js';
 import { computeOpportunities } from './utils/opportunities.js';
 import Header from './components/layout/Header.jsx';
 import OkazjaBanners from './components/okazja/OkazjaBanners.jsx';
 import MarketDashboard from './components/marketStatus/MarketDashboard.jsx';
-import InstrumentDetail from './components/marketStatus/InstrumentDetail.jsx';
 
 export default function App() {
   const {
     demo,
-    charts,
-    chartLoading,
-    chartError,
-    loadChart,
     dataAgeWarning,
     lastBarDate,
   } = useMarketData();
@@ -35,45 +30,7 @@ export default function App() {
   const readyInstruments = instruments.filter((i) => i.status === 'READY');
   const opportunities = computeOpportunities(instruments);
 
-  const [view, setView] = useState('dashboard');
-  const [activeSymbol, setActiveSymbol] = useState(null);
-  const [viewHistory, setViewHistory] = useState([]);
-
-  const goToView = (nextView, symbol = null) => {
-    setViewHistory((prev) => [...prev, view]);
-    setView(nextView);
-    setActiveSymbol(symbol);
-  };
-
-  const goBack = () => {
-    setViewHistory((prev) => {
-      if (prev.length === 0) {
-        setView('dashboard');
-        setActiveSymbol(null);
-        return [];
-      }
-      const previous = prev[prev.length - 1];
-      setView(previous);
-      setActiveSymbol(null);
-      return prev.slice(0, -1);
-    });
-  };
-
-  const defaultSymbol = useMemo(() => {
-    const ready = instruments.filter((i) => i.status === 'READY');
-    if (ready.length === 0) return instruments[0]?.symbol || null;
-    const rank = (i) => {
-      if (i.symbol === 'gold') return 100;
-      const e = i.signal?.evidence_status;
-      return e === 'KANDYDAT' ? 0 : e === 'OBSERWACJA' ? 1 : 2;
-    };
-    return [...ready].sort((a, b) => rank(a) - rank(b))[0]?.symbol || null;
-  }, [instruments]);
-
-  const activeChart = activeSymbol ? charts[String(activeSymbol)] : null;
-  const headerContext = activeSymbol
-    ? { interval: activeChart?.interval || 'D1', symbol: formatSymbolName(activeSymbol) }
-    : null;
+  const headerContext = null;
 
   if (isLoading) {
     return (
@@ -103,8 +60,6 @@ export default function App() {
     );
   }
 
-  const isInstrumentView = view === 'instrument' && activeSymbol;
-
   return (
     <div className="app-shell min-h-screen text-text">
       {demo && (
@@ -123,8 +78,7 @@ export default function App() {
       <nav className="ms-nav" aria-label="Nawigacja główna">
         <button
           type="button"
-          onClick={() => { setView('dashboard'); setActiveSymbol(null); }}
-          className={`ms-nav-btn ${view === 'dashboard' ? 'ms-nav-active' : ''}`}
+          className="ms-nav-btn ms-nav-active"
         >
           Panel sytuacji rynkowej
         </button>
@@ -141,17 +95,9 @@ export default function App() {
       </nav>
 
       <main className="dashboard-enter w-full p-4 md:p-6 space-y-6">
-        {isInstrumentView ? (
-          <InstrumentDetail
-            activeSymbol={activeSymbol}
-            onBack={goBack}
-          />
-        ) : (
-          <MarketDashboard
-            contract={contract}
-            onSelect={(symbol) => goToView('instrument', symbol)}
-          />
-        )}
+        <MarketDashboard
+          contract={contract}
+        />
       </main>
     </div>
   );

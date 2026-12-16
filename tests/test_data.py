@@ -64,7 +64,7 @@ def _unique_candles(n: int = 10) -> list[Candle]:
 
 def test_registry_list_and_get():
     assert list_instruments() == list(DEFAULT_REGISTRY.list_instruments())
-    assert len(DEFAULT_REGISTRY.list_symbols()) == 5
+    assert len(DEFAULT_REGISTRY.list_symbols()) == 12
     inst = get_instrument("us500")
     assert inst is not None
     assert inst.symbol == "us500"

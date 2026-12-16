@@ -7,14 +7,38 @@
  */
 export const XSTATION_URL = 'https://xstation5.com/'; // DO POTWIERDZENIA przez uzytkownika
 
-export const INSTRUMENT_ORDER = ['us500', 'uk100', 'eurusd', 'usdjpy', 'gold'];
+export const INSTRUMENT_ORDER = ['w20', 'us500', 'gold', 'europln', 'silver', 'eurusd', 'usdpln', 'usdjpy', 'copper', 'eu50', 'uk100', 'bitcoin'];
+
+export const DEFAULT_INSTRUMENT = 'us500';
 
 export const SYMBOL_DISPLAY_NAMES = {
+  w20: 'W20 CFD',
+  us500: 'US500 CFD',
+  gold: 'GOLD CFD',
+  europln: 'EURPLN CFD',
+  silver: 'SILVER CFD',
+  eurusd: 'EURUSD CFD',
+  usdpln: 'USDPLN CFD',
+  usdjpy: 'USDJPY CFD',
+  copper: 'COPPER CFD',
+  eu50: 'EU50 CFD',
+  uk100: 'UK100 CFD',
+  bitcoin: 'BITCOIN CFD',
+};
+
+export const XTB_SYMBOLS = {
+  w20: 'W20',
   us500: 'US500',
-  uk100: 'UK100',
-  eurusd: 'EUR/USD',
-  usdjpy: 'USD/JPY',
   gold: 'GOLD',
+  europln: 'EURPLN',
+  silver: 'SILVER',
+  eurusd: 'EURUSD',
+  usdpln: 'USDPLN',
+  usdjpy: 'USDJPY',
+  copper: 'COPPER',
+  eu50: 'EU50',
+  uk100: 'UK100',
+  bitcoin: 'BITCOIN',
 };
 
 export const GROUP_LABELS = {
@@ -28,8 +52,8 @@ export function formatSymbolName(symbol) {
   return SYMBOL_DISPLAY_NAMES[key] || String(symbol).toUpperCase();
 }
 
-export const DECIMALS = { us500: 2, uk100: 2, eurusd: 5, usdjpy: 3, gold: 3 };
-export const PIP_SIZE = { us500: 1.0, uk100: 1.0, eurusd: 0.0001, usdjpy: 0.01, gold: 1.0 };
+export const DECIMALS = { w20: 2, us500: 2, gold: 3, europln: 5, silver: 4, eurusd: 5, usdpln: 5, usdjpy: 3, copper: 4, eu50: 2, uk100: 2, bitcoin: 2 };
+export const PIP_SIZE = { w20: 1.0, us500: 1.0, gold: 1.0, europln: 0.0001, silver: 0.01, eurusd: 0.0001, usdpln: 0.0001, usdjpy: 0.01, copper: 0.01, eu50: 1.0, uk100: 1.0, bitcoin: 1.0 };
 
 export const STATUS_LABELS = {
   READY: 'READY',

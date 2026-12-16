@@ -848,6 +848,12 @@ class RunOrchestrator:
                     short_insufficient_data=(
                         analysis.short_insufficient_data if analysis else None
                     ),
+                    long_next_condition=(
+                        analysis.long_next_condition if analysis else None
+                    ),
+                    short_next_condition=(
+                        analysis.short_next_condition if analysis else None
+                    ),
                     # Wskaźniki na ostatniej zamkniętej świecy D1
                     ema200=(
                         analysis.ema200_values[-1]

@@ -1123,5 +1123,230 @@
   .ms-instrument-card .checklist { grid-template-columns: 1fr; }
 }
 
+/* ==========================================================================
+   Market Status — Tabela sygnałów (zastępuje wykresy i kafelki)
+   ========================================================================== */
+.ms-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #2a2929;
+  border-radius: 8px;
+  background: #181414;
+  margin: 8px 0;
+}
+
+.ms-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.ms-table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #b8b2b2;
+  border-bottom: 1px solid #472321;
+  font-size: 0.68rem;
+  background: #161515;
+}
+
+.ms-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #211818;
+  color: #e0e0e0;
+}
+
+.ms-table tr:last-child td {
+  border-bottom: none;
+}
+
+.ms-table-row:hover {
+  background: #1f1e1e;
+}
+
+.ms-table-row-default {
+  background: linear-gradient(135deg, rgba(69, 225, 140, 0.06), rgba(24, 20, 20, 0.94));
+  border-left: 3px solid #45e18c;
+}
+
+.ms-cell {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.ms-cell-name .inst-name {
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.ms-cell-xtb {
+  font-size: 0.75rem;
+  color: #388eff;
+  font-weight: 700;
+}
+
+.ms-cell-price {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.ms-cell-date {
+  font-size: 0.78rem;
+  color: #8a8a8a;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-cell-status {
+  text-align: center;
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #fff;
+}
+
+.ms-cell-progress {
+  text-align: center;
+}
+
+.progress-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+}
+
+.progress-label {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #b0b0b0;
+}
+
+.progress-value {
+  font-size: 1rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #e0e0e0;
+}
+
+.ms-cell-lamps {
+  text-align: center;
+}
+
+.lamps-row {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.ms-table-lamp {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid #333;
+}
+
+.stage-text {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.ms-cell-next {
+  font-size: 0.75rem;
+  color: #b0b0b0;
+  line-height: 1.4;
+}
+
+.next-text {
+  color: #e0e0e0;
+}
+
+.next-empty {
+  color: #666;
+  font-style: italic;
+}
+
+.ms-empty {
+  color: #8a8a8a;
+  padding: 24px;
+  text-align: center;
+}
+
+/* Legenda */
+.ms-legend {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #2a2929;
+  border-radius: 8px;
+  background: #181414;
+}
+
+.ms-legend h3 {
+  margin: 0 0 10px 0;
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #b8b2b2;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  margin: 4px 0;
+  color: #e0e0e0;
+}
+
+.lamp-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid #333;
+  flex-shrink: 0;
+}
+
+.default-row {
+  width: 12px;
+  height: 12px;
+  border-left: 3px solid #45e18c;
+  background: linear-gradient(135deg, rgba(69, 225, 140, 0.06), rgba(24, 20, 20, 0.94));
+  flex-shrink: 0;
+}
+
+.note-text {
+  color: #ffd474;
+  font-size: 0.72rem;
+  font-style: italic;
+}
+
+.ms-footer-note {
+  font-size: 0.75rem;
+  color: #6a6a6a;
+  margin-top: 10px;
+  border-top: 1px solid #2a2929;
+  padding-top: 8px;
+}
+
+/* Responsywność tabeli */
+@media (max-width: 900px) {
+  .ms-table { font-size: 0.75rem; }
+  .ms-table th, .ms-table td { padding: 6px 8px; }
+  .ms-cell-next { font-size: 0.7rem; }
+}
 
 

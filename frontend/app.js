@@ -1,5 +1,3 @@
-"""Frontend: renderuje dane JSON dla wybranego interwału."""
-
 const DATA_DIR = "data"; // pliki D1.json, W1.json, MN1.json obok index.html (GitHub Pages)
 
 let currentTimeframe = "D1";

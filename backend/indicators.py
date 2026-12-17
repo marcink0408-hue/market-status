@@ -29,7 +29,8 @@ def detect_crossover(ema_fast: pd.Series, ema_slow: pd.Series) -> dict | None:
         date: data świecy, na której doszło do przecięcia (ISO string)
         ema_fast: wartość EMA szybkiej na tej świecy
         ema_slow: wartość EMA wolnej na tej świecy
-        close: cena zamknięcia tej świecy
+        close: cena zamknięcia tej świecy (uzupełniane przez wywołującego)
+        bar_index: pozycja świecy przecięcia w serii (0 = najstarsza)
 
     Zasady:
     - LONG: EMA_fast[t-1] <= EMA_slow[t-1] oraz EMA_fast[t] > EMA_slow[t]
@@ -61,6 +62,7 @@ def detect_crossover(ema_fast: pd.Series, ema_slow: pd.Series) -> dict | None:
                 "ema_fast": round(float(fast_curr), 6),
                 "ema_slow": round(float(slow_curr), 6),
                 "close": None,  # zostanie uzupełnione przez wywołującego
+                "bar_index": i,
             }
 
         # SHORT: szybka przecina wolną od góry do dołu
@@ -71,6 +73,7 @@ def detect_crossover(ema_fast: pd.Series, ema_slow: pd.Series) -> dict | None:
                 "ema_fast": round(float(fast_curr), 6),
                 "ema_slow": round(float(slow_curr), 6),
                 "close": None,
+                "bar_index": i,
             }
 
     return None

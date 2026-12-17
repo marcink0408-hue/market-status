@@ -27,5 +27,13 @@ TIMEFRAMES = ["D1", "W1", "MN1"]
 # Minimalna liczba świec wymagana do obliczenia EMA 200
 MIN_BARS_FOR_EMA_200 = 200
 
+# Liczba zamkniętych świec po której sygnał przecięcia EMA wygasa (per interwał)
+# Ważność liczona od świecy, na której wystąpiło przecięcie.
+SIGNAL_EXPIRATION_BARS = {
+    "D1": 30,
+    "W1": 12,
+    "MN1": 6,
+}
+
 # Interwał domyślny
 DEFAULT_TIMEFRAME = "D1"

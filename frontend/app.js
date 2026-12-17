@@ -64,7 +64,7 @@ function lightText(direction) {
     switch (direction) {
         case "LONG": return "LONG";
         case "SHORT": return "SHORT";
-        default: return "BRAK SYGNAŁU";
+        default: return "BRAK AKTYWNEGO SYGNAŁU";
     }
 }
 
@@ -117,12 +117,12 @@ function renderCard(inst) {
             <div class="crossovers">
                 <div class="crossover-row">
                     <span>9/107:</span>
-                    <span class="direction ${dir107 ? ('direction-' + dir107.toLowerCase()) : ''}">${dir107 || "—"}</span>
+                    <span class="direction ${dir107 ? ('direction-' + dir107.toLowerCase()) : ''}">${dir107 || "BRAK AKTYWNEGO SYGNAŁU"}</span>
                     <span class="date">${date107}</span>
                 </div>
                 <div class="crossover-row">
                     <span>9/200:</span>
-                    <span class="direction ${dir200 ? ('direction-' + dir200.toLowerCase()) : ''}">${dir200 || "—"}</span>
+                    <span class="direction ${dir200 ? ('direction-' + dir200.toLowerCase()) : ''}">${dir200 || "BRAK AKTYWNEGO SYGNAŁU"}</span>
                     <span class="date">${date200}</span>
                 </div>
             </div>

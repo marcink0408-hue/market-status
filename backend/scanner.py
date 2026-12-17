@@ -7,7 +7,7 @@ Interwały: D1, W1, MN1.
 import pandas as pd
 import yfinance as yf
 
-from .config import INSTRUMENTS, TIMEFRAMES, MIN_BARS_FOR_EMA_200
+from .config import INSTRUMENTS, TIMEFRAMES, MIN_BARS_FOR_EMA_200, SIGNAL_EXPIRATION_BARS
 from .indicators import calculate_ema, detect_crossover
 
 # Statusy danych
@@ -135,18 +135,33 @@ def analyze_instrument(instrument: dict, timeframe: str) -> dict:
     # Detekcja przecięć EMA 9 / EMA 107
     cross_9_107 = detect_crossover(ema_9, ema_107)
     if cross_9_107 is not None:
-        # Uzupełniamy cenę zamknięcia świecy przecięcia
-        cross_date = cross_9_107["date"]
-        close_at_cross = round(float(closes.loc[cross_date]), 6)
+        bar_index = cross_9_107["bar_index"]
+        close_at_cross = round(float(closes.iloc[bar_index]), 6)
         cross_9_107["close"] = close_at_cross
+        # Sprawdź ważność sygnału (liczona w zamkniętych świecach od daty przecięcia)
+        bars_since = len(closes) - 1 - bar_index
+        max_bars = SIGNAL_EXPIRATION_BARS.get(timeframe, 30)
+        if bars_since >= max_bars:
+            cross_9_107 = None  # sygnał wygasł – nie pokazuj starej daty ani kierunku
+    # Usuń wewnętrzny klucz bar_index z wynikowego JSON
+    if cross_9_107 is not None:
+        cross_9_107.pop("bar_index", None)
     result["crossover_9_107"] = cross_9_107
 
     # Detekcja przecięć EMA 9 / EMA 200
     cross_9_200 = detect_crossover(ema_9, ema_200)
     if cross_9_200 is not None:
-        cross_date = cross_9_200["date"]
-        close_at_cross = round(float(closes.loc[cross_date]), 6)
+        bar_index = cross_9_200["bar_index"]
+        close_at_cross = round(float(closes.iloc[bar_index]), 6)
         cross_9_200["close"] = close_at_cross
+        # Sprawdź ważność sygnału (liczona w zamkniętych świecach od daty przecięcia)
+        bars_since = len(closes) - 1 - bar_index
+        max_bars = SIGNAL_EXPIRATION_BARS.get(timeframe, 30)
+        if bars_since >= max_bars:
+            cross_9_200 = None  # sygnał wygasł – nie pokazuj starej daty ani kierunku
+    # Usuń wewnętrzny klucz bar_index z wynikowego JSON
+    if cross_9_200 is not None:
+        cross_9_200.pop("bar_index", None)
     result["crossover_9_200"] = cross_9_200
 
     return result

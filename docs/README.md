@@ -124,10 +124,11 @@ Dane publikowane jako pliki JSON (`frontend/data/D1.json`, `W1.json`, `MN1.json`
 ## Automatyczna aktualizacja
 
 Workflow `.github/workflows/update.yml`:
-- Uruchamiany automatycznie codziennie o 06:00 UTC od poniedziałku do piątku.
-- Można uruchomić ręcznie (workflow_dispatch).
-- Pobiera dane z Yahoo Finance, oblicza EMA i przecięcia, publikuje JSON.
-- Wdraża frontend na GitHub Pages.
+
+- Uruchamiany automatycznie po każdym pushu na gałąź `market-status-clean`.
+- Można uruchomić ręcznie przez zakładkę Actions w GitHubie (`workflow_dispatch`).
+- Pobiera dane z Yahoo Finance, oblicza EMA i przecięcia, generuje pliki JSON.
+- Wdraża frontend na GitHub Pages pod ścieżką `/market-status/` w środowisku `github-pages`.
 
 Gałąź publikująca: `market-status-clean`.
 

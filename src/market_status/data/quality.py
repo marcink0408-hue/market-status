@@ -39,7 +39,6 @@ def assess_quality(
 
     is_complete = (
         bars_count >= min_bars
-        and is_fresh
         and (val_result is None or val_result.is_valid)
     )
 

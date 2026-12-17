@@ -24,6 +24,24 @@
 
 ## Dziennik
 
+- 2026-12-17: Kompleksowa naprawa pobierania, normalizacji i oceny wiarygodności danych Yahoo Finance (gałąź market-status-clean, 11 instrumentów × D1/W1/MN1, wyłącznie Yahoo Finance).
+  * Rzeczywiste przyczyny problemów:
+    - `max_data_age_days_mn1 = 1` (oraz W1 = 2) oznaczało, że ostatnia świeca miesięczna (zamykająca się pod koniec miesiąca) była automatycznie NIEAKTUALNA/ZA MAŁO HISTORII, mimo że dla MN1 to normalny stan kalendarzowy.
+    - Sztywne `min_bars = 250` dla wszystkich interwałów — dla MN1 wymagało ~20+ lat historii; np. bitcoin MN1 ma 148 świec, co jest rzeczywistym brakiem historii do EMA200 (zgłaszane prawidłowo jako ZA MAŁO HISTORII z liczbą 148 / wymagane 200).
+    - `OHLC_TOLERANCE_PCT` (0.0005) stosowane jako ułamek liczby świec zamiast odchylenia ceny — pojedyncze naturalne naruszenie OHLC w danych Yahoo (np. złoto 441 naruszeń D1) oznaczało NIEWIARYGODNE.
+    - Brak statusu `BRAK DANYCH` w `DataStatus` oraz brak szczegółowego uzasadnienia w publikowanym kontrakcie (brak symbolu Yahoo, liczby pobranych/poprawnych świec, wymaganej liczby, przyczyny odrzucenia).
+  * Zastosowane rozwiązania:
+    - `data/provider.py`: `period="max"` (pełna historia, bez sztucznego limitu — już stosowane), ujednolicona normalizacja (deduplikacja, sortowanie, UTC naive, pominięcie wierszy z brakującymi OHLC) wspólna dla wszystkich instrumentów.
+    - `data/validation.py`: `validate_candles` przyjmuje `ohlc_tolerance_pct` (0.5% ceny); naruszenia OHLC w granicach tolerancji to ostrzeżenie, powyżej to błąd krytyczny (NIEWIARYGODNE); dodano `ohlc_significant_count`.
+    - `data/quality.py`: `assess_quality` rozdziela kompletność (historia ≥ wymagana) od świeżości (wiek ostatniej świecy).
+    - `ops/freshness.py`: progi per interwał (D1: min 250/wiek 4d, W1: min 200/wiek 14d, MN1: min 200/wiek 45d); wyraźne rozróżnienie wystarczającej do obliczenia, stabilnej i niewystarczającej historii; brak świecy w zamkniętym rynku (weekend/święta) nie kara wieku.
+    - `ops/config.py`: `max_data_age_days` D1=4, W1=14, MN1=45.
+    - `ops/orchestrator.py`: pobieranie wszystkich 3 interwałów (nie tylko D1); per interwał `min_bars`/`max_data_age_days`; kontrakcie `tf_data` zawiera `provider_symbol` (Yahoo), `fetched_candles`, `valid_candles`, `required_candles`, `first_bar_time`, `last_bar_time`, `rejection_reason`, `indicators_calculated`, `fetch_failed`; brak danych = `BRAK DANYCH`, błąd OHLC/ujemna cena/duplikat = `NIEWIARYGODNE`, za mało świec = `ZA MAŁO HISTORII`, za stara świeca = `NIEAKTUALNE`; cena prezentowana to ostatnie zamknięcie D1 (nie zmieniono).
+    - `engine/market_engine.py`: per-interwał `min_bars_required`; naprawione `getattr(..., "missing", None)` w DirectionState oraz `st_dirs` → `st_directions` w `_detect_supertrend_flat_segments`.
+    - `contracts.py`: dodano `DataStatus.BRAK_DANYCH = "BRAK DANYCH"`.
+  * Weryfikacja na prawdziwych danych Yahoo: `python run_ops.py --once --force` → run_status OK, wszystkie 11 instrumentów READY, ceny zachowane (np. us500 6974,08; gold 3692,50; bitcoin 45122,75); D1/W1 AKTUALNE dla wszystkich; MN1 AKTUALNE poza bitcoin (ZA MAŁO HISTORII: 148 < 200 — rzeczywisty brak historii, nie deklaruje sukcesu tam, gdzie dane są niedostępne).
+  * Zmiany: src/market_status/contracts.py, src/market_status/data/validation.py, src/market_status/data/quality.py, src/market_status/data/provider.py, src/market_status/ops/config.py, src/market_status/ops/freshness.py, src/market_status/ops/orchestrator.py, src/market_status/engine/market_engine.py, docs/PROGRESS.md.
+
 - 2026-12-06: KROK 1 (czyszczenie repozytorium), KROK 2 (silnik core/ + testy), KROK 3 (dokumentacja README.md, SPEC.md, PROGRESS.md). Wszystko skommitowane i wypchnięte na v3.
 - 2026-12-06: Sesja bieżąca — naprawa pandas 3.x (fillna), spec XTB + risk/loty, historia w history/, run_daily v2, testy data_loader/risk/setups/risk, diag_setups, docs.
 

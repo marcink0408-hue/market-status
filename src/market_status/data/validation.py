@@ -56,6 +56,7 @@ class ValidationResult:
     invalid_timestamp_count: int = 0
     suspicious_jump_count: int = 0
     volume_anomaly_count: int = 0
+    ohlc_significant_count: int = 0
     first_timestamp: Optional[datetime] = None
     last_timestamp: Optional[datetime] = None
 
@@ -89,6 +90,7 @@ def validate_candles(
     max_data_age_days: int = 4,
     market_tz: str = "UTC",
     reference_now: Optional[datetime] = None,
+    ohlc_tolerance_pct: float = 0.005,
 ) -> ValidationResult:
     now = reference_now or datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -144,9 +146,22 @@ def validate_candles(
 
         if c.high < max(c.open, c.close) or c.low > min(c.open, c.close):
             msg = f"Świeca {i}: naruszenie relacji OHLC (h={c.high}, l={c.low}, o={c.open}, c={c.close})"
-            warnings.append(msg)
-            result.warnings.append(msg)
-            issues.append(ValidationIssue("warning", "OHLC_VIOLATION", msg, c.timestamp, i))
+            # Naruszenia w ramach tolerancji (artefakty float/sesyjne dostawcy) to ostrzeżenie;
+            # istotne odchylenia (> progu) to błąd danych obniżający wiarygodność.
+            ref_price = max(abs(c.open), abs(c.high), abs(c.low), abs(c.close)) or 1.0
+            worst_rel = max(
+                (max(c.open, c.close) - c.high) / ref_price if c.high < max(c.open, c.close) else 0.0,
+                (c.low - min(c.open, c.close)) / ref_price if c.low > min(c.open, c.close) else 0.0,
+            )
+            if worst_rel > ohlc_tolerance_pct:
+                errors.append(msg)
+                result.errors.append(msg)
+                issues.append(ValidationIssue("error", "OHLC_VIOLATION", msg, c.timestamp, i))
+                result.ohlc_significant_count += 1
+            else:
+                warnings.append(msg)
+                result.warnings.append(msg)
+                issues.append(ValidationIssue("warning", "OHLC_VIOLATION", msg, c.timestamp, i))
             result.ohlc_violations_count += 1
 
         if c.high == c.low:

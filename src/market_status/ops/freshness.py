@@ -35,10 +35,42 @@ class FreshnessLevel:
 
 
 # Tolerancja dla naruszeń relacji OHLC wynikających z precyzji zmiennoprzecinkowej
-# dostawcy (np. Yahoo Finance forex). Różnice poniżej tego progu są uznawane za
+# dostawcy (np. Yahoo Finance forex/futures). Różnice poniżej tego progu są uznawane za
 # artefakty float, a nie rzeczywiste błędy danych. Progi wyrażone w ułamku ceny
-# (0.0005 = 0.05%). Wartości powyżej progu traktowane są jako prawdziwe błędy OHLC.
-OHLC_TOLERANCE_PCT = 0.0005
+# (0.005 = 0.5%). Wartości powyżej progu traktowane są jako prawdziwe błędy OHLC.
+OHLC_TOLERANCE_PCT = 0.005
+
+# Minimalna liczba świec wymagana do obliczenia wskaźników (wg najbardziej wymagającego:
+# EMA 200). Rozróżniamy historię wystarczającą do obliczenia (min_bars) i
+# historię pozwalającą na stabilny wynik (ok. 2x okres, raportowana w diagnostyce,
+# ale nie blokująca statusu AKTUALNE).
+MIN_BARS_BY_TIMEFRAME = {
+    Timeframe.D1: 250,
+    Timeframe.W1: 200,
+    Timeframe.MN1: 200,
+}
+
+# Maksymalny dopuszczalny wiek ostatniej świecy w dniach, per interwał.
+# Uwzględnia realne kalendarze sesyjne: świeca miesięczna zamyka się pod koniec
+# miesiąca, więc w połowie kolejnego miesiąca ma naturalnie ~2-5 tygodni — nie jest
+# to nieaktualność. Tygodniowa świeca zamyka się w piątek.
+MAX_AGE_DAYS_BY_TIMEFRAME = {
+    Timeframe.D1: 4,
+    Timeframe.W1: 14,
+    Timeframe.MN1: 45,
+}
+
+# Dopuszczalne przesunięcie wieku wynikające z zamkniętego rynku (weekend/święta),
+# wyrażone w dodatkowych dniach poza max_age.
+SESSION_TOLERANCE_DAYS = 1.0
+
+
+def _min_bars_for_timeframe(timeframe: str) -> int:
+    return int(MIN_BARS_BY_TIMEFRAME.get(timeframe, MIN_BARS_BY_TIMEFRAME[Timeframe.D1]))
+
+
+def _max_age_for_timeframe_from_map(timeframe: str) -> float:
+    return float(MAX_AGE_DAYS_BY_TIMEFRAME.get(timeframe, MAX_AGE_DAYS_BY_TIMEFRAME[Timeframe.D1]))
 
 
 @dataclass
@@ -125,6 +157,9 @@ class FreshnessEvaluator:
         }
         return mapping.get(timeframe, float(self.config.max_data_age_days_d1))
 
+    def _min_bars_for_timeframe(self, timeframe: str) -> int:
+        return _min_bars_for_timeframe(timeframe)
+
     def evaluate(
         self,
         symbol: str,
@@ -140,17 +175,19 @@ class FreshnessEvaluator:
         now = _naive_utc(reference_now or datetime.now(timezone.utc))
         validation_errors = validation_errors or []
         validation_warnings = validation_warnings or []
+        min_bars = self._min_bars_for_timeframe(timeframe)
+        max_age = self._max_age_for_timeframe(timeframe)
+
         quality = quality or DataQuality(
             symbol=symbol,
             timeframe=timeframe,
             bars_count=0,
-            min_bars_required=250,
+            min_bars_required=min_bars,
             is_complete=False,
             error="Brak oceny jakości",
         )
 
         issues: List[str] = []
-        max_age = self._max_age_for_timeframe(timeframe)
 
         last_bar_time = _naive_utc(quality.last_bar_time)
         if candles:
@@ -166,38 +203,35 @@ class FreshnessEvaluator:
             except Exception:
                 age_in_sessions = None
 
-        # --- wiarygodność (błędy krytyczne danych źródłowych) -----------------
+        bars_count = int(quality.bars_count or 0)
+
+        # ------------------------------------------------------------------
+        # Wiarygodność (konkretne nieprawidłowości danych źródłowych)
+        # ------------------------------------------------------------------
         critical_errors = [
-            e for e in validation_errors
-            if any(code in e.upper() for code in (
-                "NEGATIVE_PRICE", "MISSING_OHLC", "INVALID_TIMESTAMP",
-                "STALE_DATA", "INSUFFICIENT_HISTORY",
-            ))
+            e
+            for e in validation_errors
+            if any(
+                code in e.upper()
+                for code in (
+                    "NEGATIVE_PRICE",
+                    "MISSING_OHLC",
+                    "INVALID_TIMESTAMP",
+                    "STALE_DATA",
+                    "INSUFFICIENT_HISTORY",
+                    "OHLC_VIOLATION",
+                    "BRAK DANYCH",
+                    "BRAK DANYCH OHLCV",
+                )
+            )
         ]
         has_ohlc_violations = quality.ohlc_violations_count > 0
-        has_duplicates = quality.duplicate_count if hasattr(quality, "duplicate_count") else 0
-
-        # Rozróżnij drobne błędy precyzji float od prawdziwych błędów OHLC.
-        # Naruszenia poniżej progu tolerancji (artefakty dostawcy) nie obniżają
-        # wiarygodności — idą tylko do ostrzeżeń diagnostycznych.
-        significant_ohlc_violations = 0
-        if has_ohlc_violations:
-            # Przybliżona ocena: jeśli liczba naruszeń jest niewielka (< 1% świec)
-            # i dane są w końcowym okresie aktualne, uznaj je za artefakty float.
-            total_bars = quality.bars_count or 1
-            ohlc_pct = quality.ohlc_violations_count / total_bars
-            if ohlc_pct <= OHLC_TOLERANCE_PCT:
-                significant_ohlc_violations = 0
-                issues.append(
-                    f"Drobne naruszenia OHLC (precyzja float, {quality.ohlc_violations_count} "
-                    f"z {total_bars} świec, {ohlc_pct*100:.2f}%) — nie wpływają na wiarygodność"
-                )
-            else:
-                significant_ohlc_violations = quality.ohlc_violations_count
-                issues.append(
-                    f"Istotne naruszenia relacji OHLC: {quality.ohlc_violations_count} "
-                    f"({ohlc_pct*100:.2f}% świec)"
-                )
+        has_duplicates = (
+            quality.duplicate_count if hasattr(quality, "duplicate_count") else 0
+        )
+        significant_ohlc_violations = int(
+            getattr(quality, "ohlc_significant_count", 0) or 0
+        )
 
         is_reliable = True
         if critical_errors:
@@ -205,6 +239,15 @@ class FreshnessEvaluator:
             issues.extend(critical_errors)
         if significant_ohlc_violations > 0:
             is_reliable = False
+            issues.append(
+                f"Istotne naruszenia relacji OHLC: {significant_ohlc_violations} "
+                f"(przekraczają tolerancję {OHLC_TOLERANCE_PCT*100:.2f}% ceny)"
+            )
+        if has_ohlc_violations and significant_ohlc_violations == 0:
+            issues.append(
+                f"Drobne naruszenia OHLC ({quality.ohlc_violations_count} świec, "
+                f"w granicach tolerancji float) — nie obniżają wiarygodności"
+            )
         if has_duplicates:
             is_reliable = False
             issues.append(f"Duplikaty świec: {has_duplicates}")
@@ -212,17 +255,25 @@ class FreshnessEvaluator:
             is_reliable = False
             issues.append(quality.error)
 
-        # --- kompletność ------------------------------------------------------
-        is_complete = bool(quality.is_complete) and quality.bars_count >= quality.min_bars_required
+        # ------------------------------------------------------------------
+        # Kompletność — historia wystarczająca do obliczenia wskaźników
+        # (EMA 9, EMA 107, EMA 200, SuperTrend ATR 17). Najbardziej wymagający
+        # to EMA 200 → wymaga co najmniej `min_bars` świec.
+        # ------------------------------------------------------------------
+        is_complete = bars_count >= min_bars
         if not is_complete:
             issues.append(
-                f"Niekompletne dane: {quality.bars_count} / {quality.min_bars_required} świec"
+                f"Za mało historii: {bars_count} / {min_bars} świec "
+                f"(wymagane m.in. do EMA 200 i SuperTrend ATR 17)"
             )
         if quality.has_gaps:
             issues.append("Wykryto luki w danych")
 
-        # --- świeżość ---------------------------------------------------------
-        level = FreshnessLevel.STALE
+        # ------------------------------------------------------------------
+        # Świeżość — wiek ostatniej świecy względem kalendarza rynku
+        # (weekendy i dni bez sesji nie karaą automatycznie).
+        # ------------------------------------------------------------------
+        level = FreshnessLevel.UNRELIABLE
         is_fresh = False
 
         if not is_reliable:
@@ -233,27 +284,24 @@ class FreshnessEvaluator:
             level = FreshnessLevel.INCOMPLETE
             issues.append("Brak ostatniej świecy — nie można ocenić wieku danych")
         else:
-            # Uwzględnij opóźnienie dostawcy: granica wieku jest przesuwana
-            # o provider_delay_minutes (dane mogą być „opóźnione, ale dopuszczalne").
+            # Skorygowany wiek z uwzględnieniem opóźnienia dostawcy.
             effective_age_days = age_days
             if self.config.provider_delay_minutes > 0:
                 effective_age_days -= (
                     self.config.provider_delay_minutes / (24.0 * 60.0)
                 )
 
-            # Jeśli rynek jest zamknięty (weekend w strefie instrumentu),
-            # ostatnia sesja może być sprzed kilku dni — nie karać za to wieku.
             last_session = _last_expected_session_day(now, instrument_market_tz)
             session_delta_days = (now - last_session).total_seconds() / 86400.0
 
             if effective_age_days <= max_age:
                 level = FreshnessLevel.CURRENT
                 is_fresh = True
-            elif effective_age_days <= max_age + 1.0:
-                # Dla D1 tolerancja jednego dnia (opóźnienie dostawcy / zamknięty rynek)
+            elif effective_age_days <= max_age + SESSION_TOLERANCE_DAYS:
+                # Tolerancja jednego dnia (opóźnienie dostawcy / zamknięty rynek).
                 level = FreshnessLevel.DELAYED_OK
                 is_fresh = True
-            elif 0 < session_delta_days <= max_age + 1.0:
+            elif 0 < session_delta_days <= max_age + SESSION_TOLERANCE_DAYS:
                 # Rynek zamknięty (weekend / dzień bez sesji), ostatnia świeca
                 # z ostatniej sesji — nie karać za wiek wynikający z zamknięcia.
                 level = FreshnessLevel.DELAYED_OK
@@ -277,8 +325,8 @@ class FreshnessEvaluator:
             age_in_sessions=age_in_sessions,
             max_age_days=max_age,
             provider_delay_minutes=self.config.provider_delay_minutes,
-            bars_count=quality.bars_count,
-            min_bars_required=quality.min_bars_required,
+            bars_count=bars_count,
+            min_bars_required=min_bars,
             is_complete=is_complete,
             is_fresh=is_fresh,
             is_reliable=is_reliable,

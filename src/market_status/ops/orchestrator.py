@@ -35,7 +35,7 @@ from ..contracts import (
     SuperTrendData,
     LevelData,
 )
-from ..data.provider import DataProvider, FetchResult
+from ..data.provider import DataProvider, FetchResult, YahooFinanceProvider
 from ..data.validation import validate_candles
 from ..data.quality import assess_quality
 from ..data.registry import DEFAULT_REGISTRY, InstrumentRegistry
@@ -52,7 +52,12 @@ from ..indicators.setup_stages import (
 from ..engine.market_engine import MarketEngine
 from ..signals.manager import SignalManager
 from .config import OpsConfig
-from .freshness import FreshnessEvaluator, FreshnessLevel
+from .freshness import (
+    FreshnessEvaluator,
+    FreshnessLevel,
+    MAX_AGE_DAYS_BY_TIMEFRAME,
+    MIN_BARS_BY_TIMEFRAME,
+)
 from .run_manager import (
     RunConcurrencyError,
     RunLock,
@@ -151,7 +156,7 @@ class RunOrchestrator:
     ):
         self.config = config or OpsConfig()
         self.config.ensure_directories()
-        self.provider = provider
+        self.provider = provider or YahooFinanceProvider()
         self.engine = engine
         self.signal_manager = signal_manager
         self.alert_manager = alert_manager or AlertManager()
@@ -385,11 +390,15 @@ class RunOrchestrator:
                         for c in candles
                     ]
 
+                    min_bars = int(MIN_BARS_BY_TIMEFRAME.get(tf, 250))
+                    max_age_days = int(MAX_AGE_DAYS_BY_TIMEFRAME.get(tf, 4))
+
                     validation = validate_candles(
                         candles,
                         instrument_id=symbol,
                         timeframe=tf,
-                        min_bars=250,
+                        min_bars=min_bars,
+                        max_data_age_days=max_age_days,
                         market_tz=instrument.market_tz,
                         reference_now=_now_utc_naive(),
                     )
@@ -397,7 +406,31 @@ class RunOrchestrator:
                     import pandas as pd
 
                     df = self._candles_to_dataframe(candles)
-                    quality = assess_quality(df, symbol, tf, min_bars=250)
+                    quality = assess_quality(
+                        df, symbol, tf, min_bars=min_bars,
+                        max_data_age_days=max_age_days,
+                    )
+
+                    # Liczba świec poprawnych (wszystkie OHLC présents, skończone,
+                    # dodatnie, zachowujące relacje OHLC) — podawana w kontrakcie.
+                    valid_count = sum(
+                        1
+                        for c in candles
+                        if all(
+                            v is not None and v == v and v > 0
+                            for v in (c.open, c.high, c.low, c.close)
+                        )
+                        and c.high >= max(c.open, c.close)
+                        and c.low <= min(c.open, c.close)
+                        and c.high >= c.low
+                    )
+
+                    first_bar = (
+                        candles[0].timestamp.isoformat() if candles else None
+                    )
+                    last_bar = (
+                        candles[-1].timestamp.isoformat() if candles else None
+                    )
 
                     freshness = self.freshness_evaluator.evaluate(
                         symbol=symbol,
@@ -411,14 +444,38 @@ class RunOrchestrator:
                         source=result.provider,
                     )
 
+                    # Przyczyna odrzucenia danych — konkretny komunikat lub None.
+                    rejection_reason: Optional[str] = None
+                    if result.error and not candles:
+                        rejection_reason = result.error
+                    elif validation.errors:
+                        rejection_reason = "; ".join(validation.errors[:3])
+                    elif freshness.issues:
+                        rejection_reason = "; ".join(freshness.issues[:3])
+
+                    # Wskaźniki (EMA 9/107/200, SuperTrend ATR 17) da się obliczyć
+                    # wyłącznie przy wystarczającej i wiarygodnej historii.
+                    indicators_calculated = bool(
+                        freshness.is_complete and freshness.is_reliable
+                    )
+
                     inst_result["freshness"][tf] = {
                         "level": freshness.level,
                         "is_fresh": freshness.is_fresh,
                         "is_reliable": freshness.is_reliable,
                         "is_complete": freshness.is_complete,
                         "bars_count": freshness.bars_count,
+                        "valid_count": valid_count,
+                        "required_bars": freshness.min_bars_required,
+                        "first_bar_time": first_bar,
                         "last_bar_time": _iso(freshness.last_bar_time),
                         "age_days": freshness.age_days,
+                        "max_age_days": freshness.max_age_days,
+                        "provider_symbol": instrument.provider_symbol if instrument else symbol,
+                        "provider": freshness.source,
+                        "fetch_failed": bool(result.error and not candles),
+                        "rejection_reason": rejection_reason,
+                        "indicators_calculated": indicators_calculated,
                         "issues": freshness.issues,
                     }
                     freshness_summary[f"{symbol}:{tf}"] = freshness.level
@@ -436,7 +493,16 @@ class RunOrchestrator:
 
                 d1 = inst_result["freshness"].get("D1", {})
                 d1_level = d1.get("level")
-                if d1_level == FreshnessLevel.STALE:
+                d1_fetch_failed = bool(d1.get("fetch_failed"))
+                if d1_fetch_failed:
+                    # D1 jest warunkiem koniecznym analizy — brak pobrania
+                    # danych D1 oznacza BRAK DANYCH dla instrumentu.
+                    inst_result["status"] = "DATA_ERROR"
+                    inst_result["data_errors"].append(
+                        "D1 BRAK DANYCH — " + (d1.get("rejection_reason") or "pobranie nie powiodło się")
+                    )
+                    stage_statuses["fetch_data"] = STAGE_FAILED
+                elif d1_level == FreshnessLevel.STALE:
                     inst_result["status"] = "DATA_ERROR"
                     inst_result["data_errors"].append("D1 dane nieaktualne (STALE)")
                     stage_statuses["fetch_data"] = STAGE_FAILED
@@ -705,7 +771,7 @@ class RunOrchestrator:
             return DataStatus.ZA_MALO_HISTORII, "Za mało historii"
         if level == FreshnessLevel.UNRELIABLE:
             return DataStatus.NIEWIARYGODNE, "Dane niewiarygodne"
-        return DataStatus.NIEAKTUALNE, "Brak danych"
+        return DataStatus.BRAK_DANYCH, "Brak danych"
 
     def _aggregate_data_status(self, freshness_summary: Dict[str, str]) -> str:
         """Agreguje status danych wszystkich instrumentów i interwałów (D1, W1, MN1).
@@ -813,7 +879,12 @@ class RunOrchestrator:
             for tf in ["D1", "W1", "MN1"]:
                 f = fresh.get(tf, {})
                 level = f.get("level")
-                data_status_tf, reason = self._map_freshness_to_data_status(level)
+                fetch_failed = bool(f.get("fetch_failed"))
+                if fetch_failed:
+                    data_status_tf = DataStatus.BRAK_DANYCH
+                    reason = f.get("rejection_reason") or "Brak danych — pobranie nie powiodło się"
+                else:
+                    data_status_tf, reason = self._map_freshness_to_data_status(level)
                 tf_last_bar = f.get("last_bar_time")
                 if tf_last_bar:
                     all_last_bars.append(tf_last_bar)
@@ -935,9 +1006,21 @@ class RunOrchestrator:
                     )
 
                 tf_data[tf] = {
-                    "data_status": data_status_tf, "status_reason": reason,
-                    "last_closed_bar": tf_last_bar, "close": tf_close,
-                    "ema9": tf_ema9, "ema107": tf_ema107, "ema200": tf_ema200,
+                    "data_status": data_status_tf,
+                    "status_reason": reason,
+                    "last_closed_bar": tf_last_bar,
+                    "close": tf_close,
+                    "provider_symbol": f.get("provider_symbol") or provider_symbol,
+                    "fetched_candles": f.get("bars_count"),
+                    "valid_candles": f.get("valid_count"),
+                    "required_candles": f.get("required_bars"),
+                    "first_bar_time": f.get("first_bar_time"),
+                    "last_bar_time": f.get("last_bar_time"),
+                    "rejection_reason": f.get("rejection_reason"),
+                    "indicators_calculated": f.get("indicators_calculated", False),
+                    "ema9": tf_ema9,
+                    "ema107": tf_ema107,
+                    "ema200": tf_ema200,
                     "supertrend": {"value": tf_st_value, "color": tf_st_color},
                     "long": {"stage": long_stage, "lamps": long_lamps},
                     "short": {"stage": short_stage, "lamps": short_lamps},
@@ -1025,7 +1108,7 @@ class RunOrchestrator:
         i = 0
         while i < n:
             val = st_values[i]
-            direction = st_directions[i] if i < len(st_dirs) else None
+            direction = st_directions[i] if i < len(st_directions) else None
             ts = timestamps[i] if i < len(timestamps) else None
             if val is None or direction is None:
                 i += 1
@@ -1038,7 +1121,7 @@ class RunOrchestrator:
             j = i + 1
             while j < n:
                 nxt_val = st_values[j]
-                nxt_dir = st_directions[j] if j < len(st_dirs) else None
+                nxt_dir = st_directions[j] if j < len(st_directions) else None
                 nxt_ts = timestamps[j] if j < len(timestamps) else None
                 if (
                     nxt_val is not None

@@ -42,6 +42,7 @@ from ..contracts import (
 from ..data.provider import DataProvider, FetchResult
 from ..data.quality import assess_quality
 from ..data.registry import DEFAULT_REGISTRY, InstrumentRegistry
+from ..ops.freshness import MIN_BARS_BY_TIMEFRAME, MAX_AGE_DAYS_BY_TIMEFRAME
 from ..indicators.calculations import add_all_indicators
 from ..indicators.framework import IndicatorEngine, default_indicator_engine
 from ..indicators.setup_stages import compute_lamps, SetupResult, DirectionState, Lamp, LampStatus, LampName, Direction, Stage, stage_label_pl, stage_color
@@ -153,12 +154,14 @@ class MarketEngine:
             result: FetchResult = self.provider.fetch_candles(
                 instrument.instrument_id, tf
             )
+            min_bars = int(MIN_BARS_BY_TIMEFRAME.get(tf, 250))
+            max_age_days = int(MAX_AGE_DAYS_BY_TIMEFRAME.get(tf, 4))
             if result.error or not result.candles:
                 qualities[tf] = DataQuality(
                     symbol=symbol,
                     timeframe=tf,
                     bars_count=0,
-                    min_bars_required=250,
+                    min_bars_required=min_bars,
                     is_complete=False,
                     error=result.error or "Brak danych",
                 )
@@ -166,7 +169,9 @@ class MarketEngine:
             candles_by_tf[tf] = result.candles
             df = _candles_to_dataframe(result.candles)
             dfs[tf] = df
-            qualities[tf] = assess_quality(df, symbol, tf)
+            qualities[tf] = assess_quality(
+                df, symbol, tf, min_bars=min_bars, max_data_age_days=max_age_days
+            )
 
         # Krok 3: ocena jakości — D1 jest warunkiem koniecznym
         d1_quality = qualities.get(Timeframe.D1)
@@ -337,8 +342,8 @@ class MarketEngine:
             short_direction=Direction.SHORT if short_state.stage > 0 else None,
             long_checklist=_checklist_items(long_state),
             short_checklist=_checklist_items(short_state),
-            long_missing=long_state.missing,
-            short_missing=short_state.missing,
+            long_missing=getattr(long_state, "missing", None),
+            short_missing=getattr(short_state, "missing", None),
             long_insufficient_data=long_state.stage == 0 and any(l.status == LampStatus.GRAY for l in long_state.lamps),
             short_insufficient_data=short_state.stage == 0 and any(l.status == LampStatus.GRAY for l in short_state.lamps),
             long_next_condition=None,

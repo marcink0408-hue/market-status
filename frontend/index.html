@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Marcin – Mój XTB | Skaner EMA 9/107/200</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>MARCIN – MÓJ XTB</h1>
+        <h2>SKANER EMA 9 / 107 / 200</h2>
+    </header>
+
+    <div class="toolbar">
+        <div class="tf-group">
+            <button class="tf-btn active" data-tf="D1">D1</button>
+            <button class="tf-btn" data-tf="W1">W1</button>
+            <button class="tf-btn" data-tf="MN1">MN1</button>
+        </div>
+        <div class="status-info" id="statusInfo">Ładowanie danych…</div>
+    </div>
+
+    <div class="grid" id="instrumentGrid">
+        <!-- Karty instrumentów wstrzykiwane przez JavaScript -->
+    </div>
+
+    <div class="footer-hint">
+        Źródło danych: Yahoo Finance (yfinance). Aktualizacja automatyczna przez GitHub Actions.
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

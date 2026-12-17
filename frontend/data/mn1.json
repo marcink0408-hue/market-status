@@ -1,0 +1,290 @@
+{
+  "interval": "MN1",
+  "instruments": [
+    {
+      "symbol": "us500",
+      "name": "US500",
+      "group": "INDEKSY",
+      "provider_symbol": "^GSPC",
+      "last_close": 6974.080078,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 7285.920924,
+      "ema_107": 4865.321414,
+      "ema_200": 3796.762975,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2010-12-01 00:00:00-05:00",
+        "ema_fast": 1150.89844,
+        "ema_slow": 1136.252144,
+        "close": 1257.640015
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2009-11-01 00:00:00-04:00",
+        "ema_fast": 1010.899557,
+        "ema_slow": 1006.316649,
+        "close": 1095.630005
+      },
+      "error": null
+    },
+    {
+      "symbol": "eu50",
+      "name": "EU50",
+      "group": "INDEKSY",
+      "provider_symbol": "^STOXX50E",
+      "last_close": 6013.740234,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 6091.358701,
+      "ema_107": 4592.002983,
+      "ema_200": 4161.702233,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2020-12-01 00:00:00+01:00",
+        "ema_fast": 3299.993604,
+        "ema_slow": 3277.216278,
+        "close": 3552.639893
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2021-02-01 00:00:00+01:00",
+        "ema_fast": 3396.314285,
+        "ema_slow": 3374.298616,
+        "close": 3636.439941
+      },
+      "error": null
+    },
+    {
+      "symbol": "uk100",
+      "name": "UK100",
+      "group": "INDEKSY",
+      "provider_symbol": "^FTSE",
+      "last_close": 10518.589844,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 10533.221712,
+      "ema_107": 8187.670398,
+      "ema_200": 7358.009353,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2021-06-01 00:00:00+01:00",
+        "ema_fast": 6683.17197,
+        "ema_slow": 6609.187397,
+        "close": 7037.5
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2020-11-01 00:00:00+00:00",
+        "ema_fast": 6116.345533,
+        "ema_slow": 6114.081076,
+        "close": 6266.200195
+      },
+      "error": null
+    },
+    {
+      "symbol": "gold",
+      "name": "GOLD",
+      "group": "SUROWCE",
+      "provider_symbol": "GC=F",
+      "last_close": 3697.5,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 4053.206461,
+      "ema_107": 2382.868793,
+      "ema_200": 1853.200921,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2002-02-01 00:00:00-05:00",
+        "ema_fast": 281.016522,
+        "ema_slow": 277.534635,
+        "close": 296.700012
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2002-02-01 00:00:00-05:00",
+        "ema_fast": 281.016522,
+        "ema_slow": 277.829302,
+        "close": 296.700012
+      },
+      "error": null
+    },
+    {
+      "symbol": "silver",
+      "name": "SILVER",
+      "group": "SUROWCE",
+      "provider_symbol": "SI=F",
+      "last_close": 43.389999,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 55.722914,
+      "ema_107": 31.246552,
+      "ema_200": 24.975474,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2020-07-01 00:00:00-04:00",
+        "ema_fast": 18.531519,
+        "ema_slow": 17.585268,
+        "close": 24.188999
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2019-08-01 00:00:00-04:00",
+        "ema_fast": 15.949141,
+        "ema_slow": 15.569601,
+        "close": 18.184999
+      },
+      "error": null
+    },
+    {
+      "symbol": "copper",
+      "name": "COPPER",
+      "group": "SUROWCE",
+      "provider_symbol": "HG=F",
+      "last_close": 5.464,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 6.014845,
+      "ema_107": 4.102937,
+      "ema_200": 3.483016,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2020-09-01 00:00:00-04:00",
+        "ema_fast": 2.779674,
+        "ema_slow": 2.755238,
+        "close": 3.0285
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2017-02-01 00:00:00-05:00",
+        "ema_fast": 2.410828,
+        "ema_slow": 2.372479,
+        "close": 2.704
+      },
+      "error": null
+    },
+    {
+      "symbol": "eurpln",
+      "name": "EURPLN",
+      "group": "WALUTY",
+      "provider_symbol": "EURPLN=X",
+      "last_close": 4.4515,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 4.368525,
+      "ema_107": 4.358171,
+      "ema_200": 4.28968,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2026-12-01 00:00:00+00:00",
+        "ema_fast": 4.368525,
+        "ema_slow": 4.358171,
+        "close": 4.4515
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2026-09-01 00:00:00+01:00",
+        "ema_fast": 4.294989,
+        "ema_slow": 4.284994,
+        "close": 4.36665
+      },
+      "error": null
+    },
+    {
+      "symbol": "eurusd",
+      "name": "EURUSD",
+      "group": "WALUTY",
+      "provider_symbol": "EURUSD=X",
+      "last_close": 1.070091,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 1.12248,
+      "ema_107": 1.133842,
+      "ema_200": 1.166927,
+      "crossover_9_107": {
+        "direction": "SHORT",
+        "date": "2026-12-01 00:00:00+00:00",
+        "ema_fast": 1.12248,
+        "ema_slow": 1.133842,
+        "close": 1.070091
+      },
+      "crossover_9_200": {
+        "direction": "SHORT",
+        "date": "2014-11-01 00:00:00+00:00",
+        "ema_fast": 1.303668,
+        "ema_slow": 1.317669,
+        "close": 1.243797
+      },
+      "error": null
+    },
+    {
+      "symbol": "usdpln",
+      "name": "USDPLN",
+      "group": "WALUTY",
+      "provider_symbol": "USDPLN=X",
+      "last_close": 4.16095,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 3.89842,
+      "ema_107": 3.868186,
+      "ema_200": 3.76149,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2026-12-01 00:00:00+00:00",
+        "ema_fast": 3.89842,
+        "ema_slow": 3.868186,
+        "close": 4.16095
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2026-10-01 00:00:00+01:00",
+        "ema_fast": 3.771091,
+        "ema_slow": 3.754238,
+        "close": 3.9435
+      },
+      "error": null
+    },
+    {
+      "symbol": "usdjpy",
+      "name": "USDJPY",
+      "group": "WALUTY",
+      "provider_symbol": "USDJPY=X",
+      "last_close": 162.044006,
+      "last_close_date": "2026-12-01",
+      "data_status": "AKTUALNE",
+      "ema_9": 159.107864,
+      "ema_107": 135.944368,
+      "ema_200": 125.745493,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2021-05-01 00:00:00+01:00",
+        "ema_fast": 107.515457,
+        "ema_slow": 107.011879,
+        "close": 109.906998
+      },
+      "crossover_9_200": {
+        "direction": "LONG",
+        "date": "2021-04-01 00:00:00+01:00",
+        "ema_fast": 106.917572,
+        "ema_slow": 106.785413,
+        "close": 108.903999
+      },
+      "error": null
+    },
+    {
+      "symbol": "bitcoin",
+      "name": "BITCOIN",
+      "group": "KRIPTO",
+      "provider_symbol": "BTC-USD",
+      "last_close": 44782.441406,
+      "last_close_date": "2026-12-01",
+      "data_status": "ZA MAŁO HISTORII",
+      "ema_9": 67579.586661,
+      "ema_107": 48481.188104,
+      "ema_200": null,
+      "crossover_9_107": null,
+      "crossover_9_200": null,
+      "error": null
+    }
+  ]
+}

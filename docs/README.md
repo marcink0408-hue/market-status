@@ -1,76 +1,141 @@
-# README — Skaner End-of-Day D1
+# Market Status – Skaner EMA 9 / 107 / 200
 
-## Czym jest projekt
+Minimalistyczny skaner przecięć średnich EMA dla 11 instrumentów, działający na GitHub Pages.
 
-Skaner End-of-Day D1 dla swing tradera XTB. Generuje sygnały wejścia (zlecenia oczekujące)
-dla 5 instrumentów: US500, UK100, EURUSD, USDJPY, GOLD. Interwał D1, filtr trendu EMA20/EMA50,
-setupy: Pullback do EMA20, Inside Bar, wybicie Donchiana 20. RR 2.5, ważność sygnału 3 świece D1.
+## Struktura projektu
 
-## Struktura
+```
+market-status-clean/
+├── backend/                 # Backend Python (obliczenia EMA, detekcja przecięć)
+│   ├── __init__.py
+│   ├── config.py            # Konfiguracja instrumentów i symboli Yahoo Finance
+│   ├── indicators.py        # Obliczanie EMA i detekcja przecięć
+│   ├── scanner.py           # Pobieranie danych, analiza instrumentów
+│   └── generate.py          # Punkt wejścia – generuje pliki JSON
+├── frontend/                # Frontend statyczny (HTML/JS/CSS) publikowany na GitHub Pages
+│   ├── index.html
+│   ├── app.js
+│   └── style.css
+├── .github/workflows/
+│   └── update.yml           # GitHub Actions: auto-aktualizacja Mon–Fri + deploy Pages
+├── docs/
+│   └── README.md            # Niniejsza dokumentacja
+├── requirements.txt         # Zależności Python: yfinance, pandas, numpy
+└── .gitignore
+```
 
-- `core/` — silnik Pythona (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest)
-- `run_daily.py` — dzienne generowanie `output/state.json` i wykresów `output/chart/`
-- `core/backtest.py` — jednorazowy raport backtestu (`docs/BACKTEST.md`)
-- `tests/` — testy pytest (test_setups.py, test_state.py)
-- `frontend-react/` — frontend React + Vite + Tailwind (tylko wyświetla dane)
-- `.github/workflows/` — GitHub Actions (generowanie danych)
+## Instrumenty (11)
 
-## Jak uruchomić — nowy komputer
+| # | Instrument | Grupa | Symbol Yahoo Finance |
+|---|------------|-------|----------------------|
+| 1 | US500 | Indeksy | ^GSPC |
+| 2 | EU50 | Indeksy | ^STOXX50E |
+| 3 | UK100 | Indeksy | ^FTSE |
+| 4 | GOLD | Surowce | GC=F |
+| 5 | SILVER | Surowce | SI=F |
+| 6 | COPPER | Surowce | HG=F |
+| 7 | EURPLN | Waluty | EURPLN=X |
+| 8 | EURUSD | Waluty | EURUSD=X |
+| 9 | USDPLN | Waluty | USDPLN=X |
+| 10 | USDJPY | Waluty | USDJPY=X |
+| 11 | BITCOIN | Kryptowaluty | BTC-USD |
+
+Symbole pochodzą z istniejącego rejestru projektu (`src/market_status/data/registry.py` oraz `output/state.json`).
+
+## Źródło danych
+
+Jedynym dostawcą danych jest Yahoo Finance (biblioteka `yfinance`).
+
+Pobierane interwały:
+- **D1** – świece dzienne (`interval="1d"`)
+- **W1** – świece tygodniowe (`interval="1wk"`)
+- **MN1** – świece miesięczne (`interval="1mo"`)
+
+Dla każdego instrumentu pobierana jest maksymalna dostępna historia (`period="max"`).
+Obliczenia wykonuje się na cenach zamknięcia (`Close`).
+
+Statusy danych:
+- **AKTUALNE** – dane pobrane, wystarczająca historia (≥ 200 świec do EMA 200)
+- **ZA MAŁO HISTORII** – za mało świec do EMA 200
+- **BRAK DANYCH** – nie zwrócono żadnych danych
+- **BŁĄD POBIERANIA** – błąd podczas pobierania z Yahoo Finance
+
+## Logika EMA
+
+Obliczane średnie wykładnicze: **EMA 9**, **EMA 107**, **EMA 200**.
+
+### Pierwszy sygnał: EMA 9 / EMA 107
+- **LONG** – EMA 9 przecina EMA 107 od dołu do góry (poprzednia świeca: EMA9 ≤ EMA107, bieżąca: EMA9 > EMA107)
+- **SHORT** – EMA 9 przecina EMA 107 od góry do dołu (poprzednia świeca: EMA9 ≥ EMA107, bieżąca: EMA9 < EMA107)
+
+### Drugi sygnał: EMA 9 / EMA 200
+- **LONG** – EMA 9 przecina EMA 200 od dołu do góry
+- **SHORT** – EMA 9 przecina EMA 200 od góry do dołu
+
+Zasady:
+- Sygnał wynika wyłącznie z rzeczywistego przecięcia na kolejnych zamkniętych świecach.
+- Samego położenia średnich (jedna powyżej/drugiej poniżej) nie traktuje się jako sygnału.
+- Przecięcia EMA 9/107 i EMA 9/200 liczone są niezależnie.
+- Brak przecięcia = brak nowego sygnału (światło szare).
+- Stan światła utrzymuje się do wystąpienia przecięcia w przeciwnym kierunku.
+
+## Światełka sygnałowe
+
+Każdy instrument ma dwa niezależne światła:
+
+**EMA 9 / 107** – zielone (LONG), czerwone (SHORT), szare (brak sygnału/brak danych)
+**EMA 9 / 200** – zielone (LONG), czerwone (SHORT), szare (brak sygnału/brak danych)
+
+Światła są niezależne – mogą mieć różne kolory, co jest poprawną sytuacją.
+
+## Kontrakt JSON
+
+Dane publikowane jako pliki JSON (`frontend/data/D1.json`, `W1.json`, `MN1.json`):
+
+```json
+{
+  "interval": "D1",
+  "generated_at": "2026-12-17T...",
+  "instruments": [
+    {
+      "symbol": "us500",
+      "name": "US500",
+      "group": "INDEKSY",
+      "provider_symbol": "^GSPC",
+      "last_close": 6974.08,
+      "last_close_date": "2026-12-16",
+      "data_status": "AKTUALNE",
+      "ema_9": 6950.12,
+      "ema_107": 6920.45,
+      "ema_200": 6800.30,
+      "crossover_9_107": {
+        "direction": "LONG",
+        "date": "2026-12-10",
+        "ema_fast": 6940.50,
+        "ema_slow": 6935.20,
+        "close": 6950.12
+      },
+      "crossover_9_200": null
+    }
+  ]
+}
+```
+
+## Automatyczna aktualizacja
+
+Workflow `.github/workflows/update.yml`:
+- Uruchamiany automatycznie codziennie o 06:00 UTC od poniedziałku do piątku.
+- Można uruchomić ręcznie (workflow_dispatch).
+- Pobiera dane z Yahoo Finance, oblicza EMA i przecięcia, publikuje JSON.
+- Wdraża frontend na GitHub Pages.
+
+Gałąź publikująca: `market-status-clean`.
+
+## Lokalne uruchomienie backendu
 
 ```bash
-git clone <repo>
-git checkout v3
 pip install -r requirements.txt
-python run_daily.py              # wygeneruje output/state.json i output/chart/<XTB_SYMBOL>.json
-pytest                           # uruchamia testy Pythona (core/)
-cd frontend-react
-npm ci                           # lub npm install
-npm run dev                      # uruchamia frontend (Vite)
-# otworzyć http://localhost:5173/market-status/?demo=1  — tryb demo z danymi przykładowymi
+python -m backend.generate
 ```
 
-Dla trybu demo (bez sieci, bez prawdziwego sygnału): `/?demo=1` ładuje
-`frontend-react/public/demo/state.json` i `public/demo/chart/US500.json`,
-pokazuje baner "TRYB DEMO - dane przykładowe" oraz modal z panelem zlecenia
-US500 (SELL, setup PULLBACK). Przycisk "WEJDŹ W POZYCJĘ" otwiera xStation w
-nowej karcie (adres `XSTATION_URL` w `core/config.py`, do potwierdzenia przez
-użytkownika). Strona nie ma dostępu do konta XTB — nie składa zlecenia.
-
-```bash
-python -m core.backtest --years 10  # raport backtestu (wymaga danych yfinance)
-```
-
-## Struktura
-
-- `core/` — silnik Pythona (config, data_loader, indicators, setups, risk, correlation, pipeline, state, backtest)
-- `run_daily.py` — dzienne generowanie `output/state.json` (z `order_ticket` dla READY) i wykresów `output/chart/`
-- `core/backtest.py` — jednorazowy raport backtestu (`docs/BACKTEST.md`)
-- `tests/` — testy pytest
-- `frontend-react/` — React + Vite + Tailwind (tylko wyświetla dane; `npm run dev`, `npm run build`, `npm test`)
-- `scripts/make_demo_data.js` — generator danych demo
-- `.github/workflows/` — GitHub Actions: `daily.yml` (cron), `deploy.yml` (GitHub Pages)
-
-## Tagi archiwalne
-
-`archive-main-2026-12-05`, `archive-lite-2026-12-05`, `archive-v2-2026-12-06` — stare wersje, nie modyfikować.
-
-## Zasada pracy na 3 komputerach
-
-Na początku sesji: `git pull`. Na końcu: commit i `git push` na gałęzi `v3`. Nigdy nie commituj na `main` bez zgody.
-
-## Dodanie nowej pary instrument + strategia do `live`
-
-1. Otwórz `core/strategy_map.json`.
-2. Dodaj/wpisz dla instrumentu klucz `live` jako listę obiektów, np.:
-   ```json
-   "eurusd": {
-     "strategy": null,
-     "holdout": null,
-     "live": [
-       {"strategy": "S2", "status": "KANDYDAT"}
-     ]
-   }
-   ```
-3. Dodaj funkcję detekcji w rejestrze w `core/live_strategies.py` (słownik `_STRATEGY_REGISTRY`) pod nazwą używaną w mapie, np. `"S2": _detect_s2`. Funkcja `detect_live(strategy_name, df, cfg)` musi zwracać ten sam typ sygnału (dict) co używa pipeline — pola zgodne z `asdict(setups.Signal)`.
-4. Pipeline uruchomi automatycznie wszystkie strategie z mapy `live` dla danego instrumentu i doda pola `strategy`, `evidence_status`, `valid_bars`, `time_exit_bars`, `rr` do sygnału i `order_ticket`.
-5. Jeśli klucz `live` brakuje lub plik jest nieczytelny, pipeline działa jak dotąd (legacy_setups dla wszystkich instrumentów, status OBSERWACJA).
+Wygeneruje pliki `frontend/data/D1.json`, `W1.json`, `MN1.json` oraz `data/` (dla GitHub Pages).

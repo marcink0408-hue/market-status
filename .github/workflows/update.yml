@@ -1,0 +1,44 @@
+name: Update Market Status
+
+on:
+  schedule:
+    - cron: "0 6 * * 1-5"  # 06:00 UTC, poniedziałek–piątek
+  workflow_dispatch:        # ręczne uruchomienie
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "market-status-update"
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate EMA data (backend)
+        run: python -m backend.generate
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload frontend artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "frontend/"
+
+      - name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4

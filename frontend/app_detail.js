@@ -3,10 +3,10 @@
 // ============================================================================
 
 const ZONE_COLOR = {
-    SUPPORT: "#00c853",
-    RESISTANCE: "#d32f2f",
-    DEMAND: "#ff9800",
-    SUPPLY: "#9c27b0"
+    SUPPORT: "#00e676",
+    RESISTANCE: "#ff1744",
+    DEMAND: "#ffea00",
+    SUPPLY: "#2979ff"
 };
 
 const ZONE_LABEL = {
@@ -131,7 +131,7 @@ window.renderChart = function (inst) {
                     {
                         name: zoneLabelText(z),
                         yAxis: Number(z.lower_price),
-                        itemStyle: { color: zoneColor(z.type), opacity: 0.13 }
+                        itemStyle: { color: zoneColor(z.type), opacity: allZones.indexOf(z) === highlightedZoneIndex ? 0.34 : 0.22, borderColor: allZones.indexOf(z) === highlightedZoneIndex ? "#ffffff" : zoneColor(z.type), borderWidth: allZones.indexOf(z) === highlightedZoneIndex ? 2 : 1 }
                     },
                     { yAxis: Number(z.upper_price) }
                 ]);
@@ -141,13 +141,13 @@ window.renderChart = function (inst) {
         const eslt = inst.entry_sl_tp || {};
         const markLineData = [];
         if (cfg.entrySlTp && eslt.entry != null && Number.isFinite(Number(eslt.entry))) {
-            markLineData.push({ name: "Entry " + formatPrice(Number(eslt.entry)), yAxis: Number(eslt.entry), lineStyle: { color: "#2196f3", width: 2, type: "dashed" } });
+            markLineData.push({ name: "Entry " + formatPrice(Number(eslt.entry)), yAxis: Number(eslt.entry), lineStyle: { color: "#2979ff", width: 2.5, type: "dashed" } });
         }
         if (cfg.entrySlTp && eslt.sl != null && Number.isFinite(Number(eslt.sl))) {
-            markLineData.push({ name: "Stop Loss " + formatPrice(Number(eslt.sl)), yAxis: Number(eslt.sl), lineStyle: { color: "#d32f2f", width: 2, type: "dashed" } });
+            markLineData.push({ name: "Stop Loss " + formatPrice(Number(eslt.sl)), yAxis: Number(eslt.sl), lineStyle: { color: "#ff1744", width: 2.5, type: "dashed" } });
         }
         if (cfg.entrySlTp && eslt.tp != null && Number.isFinite(Number(eslt.tp))) {
-            markLineData.push({ name: "Take Profit " + formatPrice(Number(eslt.tp)), yAxis: Number(eslt.tp), lineStyle: { color: "#00c853", width: 2, type: "dashed" } });
+            markLineData.push({ name: "Take Profit " + formatPrice(Number(eslt.tp)), yAxis: Number(eslt.tp), lineStyle: { color: "#00e676", width: 2.5, type: "dashed" } });
         }
 
         const series = [{
@@ -155,10 +155,10 @@ window.renderChart = function (inst) {
             type: "candlestick",
             data: candleData,
             itemStyle: {
-                color: "#00c853",
-                color0: "#d32f2f",
-                borderColor: "#00c853",
-                borderColor0: "#d32f2f"
+                color: "#00e676",
+                color0: "#ff1744",
+                borderColor: "#00e676",
+                borderColor0: "#ff1744"
             },
             markArea: areaData.length ? { silent: true, data: areaData } : undefined,
             markLine: markLineData.length ? {
@@ -169,13 +169,13 @@ window.renderChart = function (inst) {
             } : undefined
         }];
 
-        if (cfg.ema9) series.push({ name: "EMA 9", type: "line", data: seriesValues("9"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#64b5f6" } });
-        if (cfg.ema65) series.push({ name: "EMA 65", type: "line", data: seriesValues("65"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#ffd54f" } });
-        if (cfg.ema107) series.push({ name: "EMA 107", type: "line", data: seriesValues("107"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#4fc3f7" } });
-        if (cfg.ema200) series.push({ name: "EMA 200", type: "line", data: seriesValues("200"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#ba68c8" } });
+        if (cfg.ema9) series.push({ name: "EMA 9", type: "line", data: seriesValues("9"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#29b6f6" } });
+        if (cfg.ema65) series.push({ name: "EMA 65", type: "line", data: seriesValues("65"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#ffea00" } });
+        if (cfg.ema107) series.push({ name: "EMA 107", type: "line", data: seriesValues("107"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#2979ff" } });
+        if (cfg.ema200) series.push({ name: "EMA 200", type: "line", data: seriesValues("200"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#ffffff" } });
         if (cfg.supertrend) {
-            series.push({ name: "SuperTrend LONG", type: "line", data: stLong, showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: "#00c853" } });
-            series.push({ name: "SuperTrend SHORT", type: "line", data: stShort, showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: "#d32f2f" } });
+            series.push({ name: "SuperTrend LONG", type: "line", data: stLong, showSymbol: false, connectNulls: false, lineStyle: { width: 2.8, color: "#00e676" } });
+            series.push({ name: "SuperTrend SHORT", type: "line", data: stShort, showSymbol: false, connectNulls: false, lineStyle: { width: 2.8, color: "#ff1744" } });
         }
 
         const option = {
@@ -231,7 +231,7 @@ window.renderChart = function (inst) {
                 splitLine: { lineStyle: { color: "#202020" } }
             },
             dataZoom: [
-                { type: "inside", xAxisIndex: 0, filterMode: "none" },
+                { type: "inside", xAxisIndex: 0, filterMode: "filter" },
                 {
                     type: "slider", xAxisIndex: 0, bottom: 28, height: 20,
                     borderColor: "#444", backgroundColor: "#181818",
@@ -247,6 +247,36 @@ window.renderChart = function (inst) {
         chart.clear();
         chart.setOption(option, { notMerge: true, lazyUpdate: false });
         window.chart = chart;
+
+        // Dopasuj skalę cenową do widocznego fragmentu po każdym przybliżeniu.
+        const emaForScale = ["9", "65", "107", "200"].map(seriesValues);
+        const updateVisiblePriceScale = function (start, end) {
+            const from = Math.max(0, Math.floor((Number(start) || 0) / 100 * (candleData.length - 1)));
+            const to = Math.min(candleData.length - 1, Math.ceil((Number(end) || 100) / 100 * (candleData.length - 1)));
+            const values = [];
+            for (let i = from; i <= to; i++) {
+                values.push(candleData[i][2], candleData[i][3], stValue[i]);
+                emaForScale.forEach(function (line) { values.push(line[i]); });
+            }
+            const finite = values.filter(Number.isFinite);
+            if (!finite.length) return;
+            let min = Math.min.apply(null, finite), max = Math.max.apply(null, finite);
+            const pad = Math.max((max - min) * 0.09, Math.abs(max) * 0.001);
+            min -= pad; max += pad;
+            if (highlightedZoneIndex != null && allZones[highlightedZoneIndex]) {
+                const zone = allZones[highlightedZoneIndex];
+                min = Math.min(min, Number(zone.lower_price));
+                max = Math.max(max, Number(zone.upper_price));
+            }
+            chart.setOption({ yAxis: { min: min, max: max } }, { lazyUpdate: true });
+        };
+        updateVisiblePriceScale(0, 100);
+        chart.off("datazoom");
+        chart.on("datazoom", function (event) {
+            const batch = event && event.batch && event.batch[0];
+            updateVisiblePriceScale(batch && batch.start != null ? batch.start : event.start,
+                                    batch && batch.end != null ? batch.end : event.end);
+        });
         if (!window.__marketChartResizeBound) {
             window.addEventListener("resize", () => {
                 const active = document.getElementById("chartContainer");
@@ -283,26 +313,44 @@ window.renderZonesTable = function (inst) {
     var countEl = document.getElementById("zonesCount");
     var tableEl = document.getElementById("zonesTable");
     if (!tbody) return;
+    var zones = Array.isArray(inst.support_resistance_zones) ? inst.support_resistance_zones : [];
+    var current = Number(inst.last_close);
+    var candles = Array.isArray(inst.candles) ? inst.candles : [];
+    var lows = candles.map(function (c) { return Number(c && c[3]); }).filter(Number.isFinite);
+    var highs = candles.map(function (c) { return Number(c && c[4]); }).filter(Number.isFinite);
+    var chartLow = lows.length ? Math.min.apply(null, lows) : current * 0.9;
+    var chartHigh = highs.length ? Math.max.apply(null, highs) : current * 1.1;
 
-    var zones = inst.support_resistance_zones || [];
-    var current = inst.last_close;
-
-    var filtered = zones.filter(function (z) {
+    // Odrzuć historyczne strefy poza zakresem cenowym analizowanych świec.
+    var relevant = zones.map(function (z, index) { return { zone: z, index: index }; })
+        .filter(function (item) {
+            var low = Number(item.zone.lower_price), high = Number(item.zone.upper_price);
+            return Number.isFinite(low) && Number.isFinite(high) && high >= chartLow && low <= chartHigh;
+        });
+    var filtered = relevant.filter(function (item) {
+        var z = item.zone;
         if (zoneFilter === "all") return true;
         if (["SUPPORT", "RESISTANCE", "DEMAND", "SUPPLY"].indexOf(zoneFilter) !== -1) return z.type === zoneFilter;
         if (["D1", "W1", "MN1"].indexOf(zoneFilter) !== -1) return z.timeframe === zoneFilter;
         if (["AKTUALNE", "PRZEBITA"].indexOf(zoneFilter) !== -1) return z.status === zoneFilter;
         return true;
     });
-
     filtered.sort(function (a, b) {
-        var da = Math.abs((a.center_price || 0) - (current || 0));
-        var db = Math.abs((b.center_price || 0) - (current || 0));
+        var za = a.zone, zb = b.zone;
+        var activeA = za.status === "AKTUALNE" ? 1 : 0;
+        var activeB = zb.status === "AKTUALNE" ? 1 : 0;
+        if (activeA !== activeB) return activeB - activeA;
+        var da = Math.abs(Number(za.center_price || 0) - current);
+        var db = Math.abs(Number(zb.center_price || 0) - current);
+        var sa = Number(za.strength || 0) + Number(za.touches || 0) * 1.5;
+        var sb = Number(zb.strength || 0) + Number(zb.touches || 0) * 1.5;
+        if (Math.abs(da - db) / Math.max(Math.abs(current), 1) < 0.025 && sa !== sb) return sb - sa;
         return da - db;
     });
-
+    filtered = filtered.slice(0, 20);
     if (empty && tableEl) {
-        if (filtered.length === 0) {
+        if (!filtered.length) {
+            empty.textContent = relevant.length ? "Brak stref spełniających wybrane filtry." : "Brak istotnych stref w aktualnym zakresie cenowym wykresu.";
             empty.classList.remove("hidden");
             tableEl.style.display = "none";
         } else {
@@ -310,20 +358,16 @@ window.renderZonesTable = function (inst) {
             tableEl.style.display = "";
         }
     }
-    if (countEl) countEl.textContent = filtered.length;
-
+    if (countEl) countEl.textContent = filtered.length + " / " + relevant.length;
     tbody.innerHTML = "";
-    filtered.forEach(function (z) {
-        var origIdx = zones.indexOf(z);
-        var dist = current != null ? distancePct(z.center_price, current) : "—";
+    filtered.forEach(function (item) {
+        var z = item.zone, origIdx = item.index;
         var tr = document.createElement("tr");
         tr.setAttribute("data-orig", origIdx);
         if (origIdx === highlightedZoneIndex) tr.classList.add("selected");
         tr.addEventListener("click", function () { highlightZone(origIdx); });
-
         var typeCls = "t-" + (z.type || "").toUpperCase();
         var statusCls = "status-" + (z.status || "AKTUALNE");
-
         tr.innerHTML =
             "<td><span class=\"type-badge " + escapeHtml(typeCls) + "\">" + escapeHtml(z.type || "") + "</span></td>" +
             "<td>" + formatPrice(z.lower_price) + "</td>" +
@@ -334,11 +378,10 @@ window.renderZonesTable = function (inst) {
             "<td>" + escapeHtml(z.timeframe || "") + "</td>" +
             "<td>" + (z.last_test ? formatDate(z.last_test) : "—") + "</td>" +
             "<td class=\"" + statusCls + "\">" + escapeHtml(z.status || "") + "</td>" +
-            "<td>" + dist + "</td>" +
-            "<td><button class=\"btn-zone\" data-orig=\"" + origIdx + "\">Pokaż</button></td>";
+            "<td>" + (Number.isFinite(current) ? distancePct(z.center_price, current) : "—") + "</td>" +
+            "<td><button class=\"btn-zone\" data-orig=\"" + origIdx + "\">Pokaż na wykresie</button></td>";
         tbody.appendChild(tr);
     });
-
     tbody.querySelectorAll(".btn-zone").forEach(function (btn) {
         btn.addEventListener("click", function (e) {
             e.stopPropagation();
@@ -346,7 +389,6 @@ window.renderZonesTable = function (inst) {
         });
     });
 };
-
 // ============================================================================
 // Inicjalizacja zdarzeń widoku szczegółowego
 // ============================================================================

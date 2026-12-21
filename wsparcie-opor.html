@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wsparcie i opór – automat</title>
+<style>
+:root{--bg:#0f1217;--pn:#171c24;--ln:#2a313c;--tx:#e6e9ef;--mu:#8a93a3;--su:#34d399;--re:#f87171;--cu:#60a5fa}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;background:var(--pn);border-bottom:1px solid var(--ln)}
+header h1{font-size:16px;font-weight:650}header p{color:var(--mu);font-size:12px}
+button,.btn{font:inherit;font-size:13px;color:var(--tx);background:#242c38;border:1px solid var(--ln);border-radius:6px;padding:7px 13px;cursor:pointer}
+button:hover,.btn:hover{background:#2e3847}.p{background:#2563eb!important;border-color:#2563eb!important}
+button:disabled{opacity:.4;cursor:not-allowed}
+input[type=file]{display:none}
+main{flex:1;width:100%;overflow:hidden}
+#wrap{background:#000;width:100%;min-height:70vh;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:0}
+canvas{display:none;box-shadow:0 0 0 1px var(--ln);touch-action:none;cursor:grab}
+canvas.grabbing{cursor:grabbing}
+#ph{color:var(--mu);text-align:center;padding:60px 24px;line-height:1.7}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--pn);border-bottom:1px solid var(--ln)}
+.toolbar select{font:inherit;font-size:13px;background:#242c38;color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:6px 10px}
+.toolbar button,.toolbar label.btn{font:inherit;font-size:13px;color:var(--tx);background:#242c38;border:1px solid var(--ln);border-radius:6px;padding:6px 12px;cursor:pointer}
+.toolbar button:hover,.toolbar label.btn:hover{background:#2e3847}
+.toolbar .p{background:#2563eb!important;border-color:#2563eb!important}
+#st{padding:10px 16px;color:var(--mu);border-bottom:1px solid var(--ln);font-size:13px}#st b{color:var(--tx)}
+.cur{padding:10px 16px;border-bottom:1px solid var(--ln);display:flex;justify-content:space-between;align-items:baseline}
+.cur b{font-size:22px;color:var(--cu);font-variant-numeric:tabular-nums}
+h2{font-size:13px;font-weight:600;padding:10px 16px 4px;margin:0}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:right;color:var(--mu);font-weight:500;padding:4px 8px;font-size:12px}th:first-child{text-align:left}
+td{text-align:right;padding:7px 8px;border-top:1px solid #20262f;cursor:pointer}td:first-child{text-align:left}
+tr:hover td{background:#1d2633}
+.mid{font-weight:700;font-size:14px}.R .mid{color:var(--re)}.S .mid{color:var(--su)}
+.bar{display:inline-block;width:40px;height:6px;background:#2a313c;border-radius:3px;margin-right:5px;vertical-align:middle}.bar i{display:block;height:100%;border-radius:3px;background:#fbbf24}
+.sm{font-size:12px;color:var(--mu);padding:8px 16px}
+.sep{background:var(--pn);color:var(--cu);font-weight:700;text-align:center;font-size:13px;padding:7px 8px;border-top:1px solid #20262f}
+details{padding:6px 16px 14px;color:var(--mu);font-size:12px}summary{cursor:pointer;margin-bottom:6px}li{margin-left:16px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111827;border:1px solid var(--ln);padding:8px 14px;border-radius:8px;display:none}
+@media(max-width:600px){#wrap{min-height:60vh}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Wsparcie i opór</h1><p>Wgraj zrzut wykresu. Resztę (skalę cen, poziomy, strefy) program robi sam.</p></div>
+</header>
+<div class="toolbar">
+  <label class="btn p" for="fi">Wgraj zrzut</label>
+  <input type="file" id="fi" accept="image/*" style="display:none">
+  <select id="nR"></select>
+  <select id="nS"></select>
+  <select id="zw"></select>
+  <button id="bPng" disabled>Zapisz PNG</button>
+  <button id="bCsv" disabled>Pobierz CSV</button>
+  <button id="bAll" disabled>Kopiuj wszystko</button>
+  <button id="bZoomIn">＋</button>
+  <button id="bZoomOut">－</button>
+  <button id="bFit">Dopasuj</button>
+</div>
+<div id="st">Czekam na zrzut ekranu.</div>
+<main>
+  <div id="wrap"><div id="ph">Przeciągnij tu zrzut wykresu, wklej go (Ctrl+V) albo kliknij „Wgraj zrzut”.<br>Najlepiej zrzut z widoczną osią cen po prawej stronie.</div><canvas id="cv"></canvas></div>
+  <div id="cur"></div>
+  <div id="out"></div>
+</main>
+<details><summary>Jak to działa</summary><ul>
+  <li>Skalę cen czyta z osi po prawej (rozpoznawanie cyfr, wymaga internetu).</li>
+  <li>Aktualną cenę bierze z czerwonej ramki „Kup” / niebieskiej „Sprzedaj”.</li>
+  <li>Znajduje świece, ich szczyty i dołki, i grupuje te, które lądowały na tej samej cenie.</li>
+  <li>Im więcej odbić i im świeższe, tym silniejszy poziom. Powyżej ceny to opór, poniżej wsparcie.</li>
+</ul></details>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id),cv=$('cv'),cx=cv.getContext('2d');
+const S={img:null,src:null,W:0,H:0,d:null,cal:null,dec:1,axisX:0,boxes:[],levels:[],cands:[],curY:0,sel:-1,manual:null,busy:false,v:{k:1,tx:0,ty:0}};
+const st=h=>$('st').innerHTML=h;
+const toast=t=>{const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',1600)};
+const copy=(t,m)=>{(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}).finally(()=>toast(m||'Skopiowano'))};
+const hsv=(r,g,b)=>{r/=255;g/=255;b/=255;const m=Math.max(r,g,b),n=Math.min(r,g,b),d=m-n;let h=0;if(d){h=m==r?((g-b)/d)%6:m==g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,m?d/m:0,m]};
+const med=a=>{const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)]};
+const P=y=>S.cal?(S.cal.log?Math.exp(S.cal.a*y+S.cal.b):S.cal.a*y+S.cal.b):null;
+const fmt=p=>p==null||!isFinite(p)?'—':p.toFixed(S.dec).replace('.',',');
+
+/* ---------- wczytanie ---------- */
+function load(f){if(!f||!f.type.startsWith('image/')||S.busy)return;const r=new FileReader();r.onload=e=>{const im=new Image();im.onload=()=>{
+  S.img=im;S.W=im.width;S.H=im.height;S.src=document.createElement('canvas');S.src.width=S.W;S.src.height=S.H;
+  const c=S.src.getContext('2d',{willReadFrequently:true});c.drawImage(im,0,0);S.d=c.getImageData(0,0,S.W,S.H).data;
+  S.cal=null;S.levels=[];S.cands=[];S.sel=-1;S.manual=null;S.v={k:1,tx:0,ty:0};$('out').innerHTML='';$('cur').innerHTML='';cv.style.display='block';$('ph').style.display='none';fit();run()};im.src=e.target.result};r.readAsDataURL(f)}
+$('fi').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+$('wrap').ondragover=e=>e.preventDefault();$('wrap').ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])};
+document.addEventListener('paste',e=>{for(const it of e.clipboardData.items)if(it.type.startsWith('image/')){load(it.getAsFile());break}});
+let sc=1,dpr=1;
+function fillSel(id,def){const el=$(id);for(let i=1;i<=20;i++){const o=document.createElement('option');o.value=i;o.textContent=i;if(i===def)o.selected=true;el.appendChild(o)}el.disabled=true}
+fillSel('nR',8);fillSel('nS',8);
+const zw=$('zw');for(const m of[0.25,0.5,0.75,1,1.5,2,3,4]){const o=document.createElement('option');o.value=m;o.textContent=m+'×';if(m===1)o.selected=true;zw.appendChild(o)}zw.disabled=true;
+['nR','nS','zw'].forEach(id=>$(id).onchange=applyFilters);
+
+function fit(){if(!S.img)return;sc=Math.min(1,($('wrap').clientWidth-10)/S.W);dpr=devicePixelRatio||1;cv.style.width=S.W*sc+'px';cv.style.height=S.H*sc+'px';cv.width=Math.round(S.W*sc*dpr);cv.height=Math.round(S.H*sc*dpr);S.v={k:1,tx:0,ty:0};drawView()}
+addEventListener('resize',fit);
+
+/* ---------- czerwona / niebieska ramka (Kup / Sprzedaj) ---------- */
+function findBoxes(){const{W,H,d}=S,x0=Math.floor(W*.7),res=[];
+  for(const[n,test]of[['r',(h,s,v)=>(h<15||h>345)&&s>.45&&v>.45],['b',(h,s,v)=>h>205&&h<250&&s>.4&&v>.5]]){let cur=null;
+    for(let y=0;y<H;y++){let run=0,best=0,bx=0;for(let x=x0;x<W;x++){const i=(y*W+x)*4,[h,s,v]=hsv(d[i],d[i+1],d[i+2]);if(test(h,s,v)){run++;if(run>best){best=run;bx=x}}else run=0}
+      if(best>=12){if(cur&&y-cur.y1<=4){cur.y1=y;cur.x0=Math.min(cur.x0,bx-best+1);cur.x1=Math.max(cur.x1,bx)}else{if(cur&&cur.y1-cur.y0>=7)res.push(cur);cur={n,y0:y,y1:y,x0:bx-best+1,x1:bx}}}}
+    if(cur&&cur.y1-cur.y0>=7)res.push(cur)}
+  return res}
+
+/* ---------- odczyt skali cen (OCR osi) ---------- */
+async function readAxis(){
+  const{W,H}=S;
+  if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+  const sx=Math.floor(W*.8),sw=W-sx,k=Math.max(2,Math.min(4,Math.ceil(1400/H))),c=document.createElement('canvas');c.width=sw*k;c.height=H*k;
+  const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(S.src,sx,0,sw,H,0,0,c.width,c.height);
+  const im=g.getImageData(0,0,c.width,c.height),p=im.data;let sum=0;for(let i=0;i<p.length;i+=4)sum+=.299*p[i]+.587*p[i+1]+.114*p[i+2];const dark=sum/(p.length/4)<128;
+  for(let i=0;i<p.length;i+=4){let v=.299*p[i]+.587*p[i+1]+.114*p[i+2];if(dark)v=255-v;v=v<130?0:255;p[i]=p[i+1]=p[i+2]=v;p[i+3]=255}g.putImageData(im,0,0);
+  const w=await Tesseract.createWorker('eng');await w.setParameters({tessedit_char_whitelist:'0123456789.,',tessedit_pageseg_mode:'11'});
+  const r=await w.recognize(c);await w.terminate();
+  let ws=r.data.words||[];if(!ws.length)(r.data.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>ws.push(...l.words))));
+  const W2=ws.filter(w=>/\d/.test(w.text)).map(w=>({t:w.text.trim(),x0:w.bbox.x0/k+sx,x1:w.bbox.x1/k+sx,cy:(w.bbox.y0+w.bbox.y1)/2/k,h:(w.bbox.y1-w.bbox.y0)/k})).sort((a,b)=>a.cy-b.cy);
+  const rows=[];for(const w of W2){const q=rows[rows.length-1];if(q&&Math.abs(q.cy-w.cy)<Math.max(4,w.h*.5))q.ws.push(w);else rows.push({cy:w.cy,ws:[w]})}
+  let L=[];for(const q of rows){q.ws.sort((a,b)=>a.x0-b.x0);let t=q.ws.map(w=>w.t).join('').replace(/[^\d.,]/g,'').replace(/[.,](?=.*[.,])/g,'');
+    if(!/^\d+[.,]?\d*$/.test(t))continue;const p=parseFloat(t.replace(',','.'));if(!isFinite(p))continue;
+    L.push({y:q.cy,p,x0:q.ws[0].x0,x1:q.ws[q.ws.length-1].x1,dec:(t.split(/[.,]/)[1]||'').length})}
+  L=L.filter(l=>!S.boxes.some(b=>l.y>=b.y0-3&&l.y<=b.y1+3));
+  if(L.length>=3){const m0=med(L.map(l=>l.x0)),m1=med(L.map(l=>l.x1));L=L.filter(l=>Math.abs(l.x0-m0)<10||Math.abs(l.x1-m1)<10)}
+  const f=fitCal(L);if(!f)return null;
+  S.axisX=Math.min(...f.inl.map(l=>l.x0))-6;S.dec=Math.max(...f.inl.map(l=>l.dec));return{log:f.log,a:f.a,b:f.b}}
+function fitCal(L){if(L.length<2)return null;let best=null;
+  for(const lg of[0,1]){if(lg&&L.some(l=>l.p<=0))continue;const f=l=>lg?Math.log(l.p):l.p;
+    for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){if(Math.abs(L[i].y-L[j].y)<10||f(L[i])==f(L[j]))continue;
+      const a=(f(L[j])-f(L[i]))/(L[j].y-L[i].y),b=f(L[i])-a*L[i].y,inl=L.filter(l=>Math.abs(a*l.y+b-f(l))<=Math.abs(a)*3),sc=inl.length-(lg?.5:0);
+      if(!best||sc>best.sc)best={sc,inl,lg,f}}}
+  if(!best||best.inl.length<(L.length>=4?3:2))return null;
+  const{inl,lg,f}=best,n=inl.length,sy=inl.reduce((s,l)=>s+l.y,0),sp=inl.reduce((s,l)=>s+f(l),0),syy=inl.reduce((s,l)=>s+l.y*l.y,0),syp=inl.reduce((s,l)=>s+l.y*f(l),0);
+  const a=(n*syp-sy*sp)/(n*syy-sy*sy),b=(sp-a*sy)/n;return{a,b,log:!!lg,inl}}
+function manualCal(){return new Promise(res=>{S.manual={pts:[],res};st('<b>Nie odczytałem skali cen automatycznie.</b><br>Kliknij dwa punkty na osi cen (np. dwie etykiety) i wpisz ich ceny.')})}
+cv.onclick=e=>{if(!S.manual)return;const r=cv.getBoundingClientRect(),y=(e.clientY-r.top)/sc,t=prompt('Jaka cena jest w tym punkcie osi? (np. 3600,0)');if(!t)return;
+  const p=parseFloat(t.replace(/\s/g,'').replace(',','.'));if(!isFinite(p))return;S.manual.pts.push({y,p,x0:S.W*.9,dec:(t.split(/[.,]/)[1]||'').length});
+  if(S.manual.pts.length<2)return;const f=fitCal(S.manual.pts),m=S.manual;S.manual=null;S.dec=Math.max(...m.pts.map(q=>q.dec));m.res(f?{a:f.a,b:f.b,log:false}:null)};
+
+/* ---------- świece, szczyty, dołki, grupowanie ---------- */
+function analyze(){
+  const{W,H,d}=S,L0=Math.floor(W*.05),R0=Math.floor(S.axisX||W*.9),pw=R0-L0;if(pw<60)return'Zbyt wąski obszar wykresu.';
+  const inBox=(x,y)=>S.boxes.some(b=>x>=b.x0-3&&x<=b.x1+3&&y>=b.y0-2&&y<=b.y1+2);
+  const hh=new Array(36).fill(0),cd=(a,b)=>{const z=Math.abs(a-b);return Math.min(z,36-z)};
+  for(let y=0;y<H;y+=1)for(let x=L0;x<R0;x+=1){const i=(y*W+x)*4,[h,s,v]=hsv(d[i],d[i+1],d[i+2]);if(s>.4&&v>.35)hh[Math.floor(h/10)%36]++}
+  let b1=0;hh.forEach((v,i)=>{if(v>hh[b1])b1=i});let b2=-1;hh.forEach((v,i)=>{if(cd(i,b1)>=4&&(b2<0||v>hh[b2]))b2=i});
+  const colored=hh[b1]>300,bgL=(()=>{const a=[];for(let y=0;y<H;y+=7)for(let x=L0;x<R0;x+=9){const i=(y*W+x)*4;a.push(.299*d[i]+.587*d[i+1]+.114*d[i+2])}return med(a)})();
+  const isC=(x,y)=>{const i=(y*W+x)*4;if(colored){const[h,s,v]=hsv(d[i],d[i+1],d[i+2]);if(s<.4||v<.35)return false;const c=Math.floor(h/10)%36;return cd(c,b1)<=1||(b2>=0&&hh[b2]>=.15*hh[b1]&&cd(c,b2)<=1)}return Math.abs(.299*d[i]+.587*d[i+1]+.114*d[i+2]-bgL)>70};
+  const cls=new Uint8Array(W*H),rc=new Float32Array(H);
+  for(let y=0;y<H;y++)for(let x=L0;x<R0;x++)if(isC(x,y)&&!inBox(x,y)){cls[y*W+x]=1;rc[y]++}
+  for(let y=0;y<H;y++)if(rc[y]/pw>.3)for(let yy=Math.max(0,y-1);yy<=Math.min(H-1,y+1);yy++)for(let x=L0;x<R0;x++)cls[yy*W+x]=0;
+  const runs=[];for(let x=L0;x<R0;x++){const r=[];let a=-1,last=-9;for(let y=0;y<H;y++){if(cls[y*W+x]){if(a<0)a=y;last=y}else if(a>=0&&y-last>2){if(last-a>=1)r.push([a,last]);a=-1}}if(a>=0&&last-a>=1)r.push([a,last]);runs[x]=r}
+  /* ścieżka świec: jeden przebieg przez wykres, który omija napisy i ikony (minimalna suma skoków) */
+  const top=[],bot=[];let n=0,prev=null;const bp=[],xs0=[];
+  for(let x=L0;x<R0;x++){if(!runs[x].length)continue;
+    const nodes=runs[x].map(q=>({c:(q[0]+q[1])/2,a:q[0],b:q[1],nc:q[1]-q[0]<2?200:0}));
+    if(!prev)nodes.forEach(o=>{o.cost=o.nc;o.from=-1});
+    else nodes.forEach(o=>{let best=1e18,bi=0;prev.forEach((p,j)=>{const v=p.cost+(o.c-p.c)*(o.c-p.c);if(v<best){best=v;bi=j}});o.cost=best+o.nc;o.from=bi});
+    bp.push(nodes);xs0.push(x);prev=nodes}
+  if(prev){let j=0;prev.forEach((o,i)=>{if(o.cost<prev[j].cost)j=i});for(let ci=bp.length-1;ci>=0;ci--){const o=bp[ci][j],x=xs0[ci];top[x]=o.a;bot[x]=o.b;n++;j=o.from}}
+  if(n<30)return'Nie rozpoznałem świec na zrzucie.';
+  const k1=Math.max(3,Math.round(pw*.012)),k3=k1*3;let piv=[];
+  const scan=k=>{const out=[];for(const t of['h','l']){let lx=-99,ly=0;for(let x=L0+k;x<R0-k;x++){const v=t=='h'?top[x]:bot[x];if(v==null)continue;let ok=true;for(let j=-k;j<=k;j++){const u=t=='h'?top[x+j]:bot[x+j];if(u!=null&&(t=='h'?u<v:u>v)){ok=false;break}}
+    if(ok&&!(x-lx<=k&&Math.abs(v-ly)<=1)){out.push({x,y:v,t});lx=x;ly=v}}}return out};
+  const big=scan(k3);for(const p of scan(k1)){p.m=big.some(q=>q.t==p.t&&Math.abs(q.x-p.x)<=k1)?1:0;piv.push(p)}
+  {const cnt={};piv.forEach(p=>{const q=Math.round(p.y/2);cnt[q]=(cnt[q]||0)+1});piv=piv.filter(p=>{const q=Math.round(p.y/2);return(cnt[q]||0)+(cnt[q-1]||0)+(cnt[q+1]||0)<=15})}
+  let ymin=1e9,ymax=-1;for(let x=L0;x<R0;x++)if(top[x]!=null){ymin=Math.min(ymin,top[x]);ymax=Math.max(ymax,bot[x])}
+  const tol=Math.max(3,(ymax-ymin)*.022);let pts=piv.slice();const cl=[];
+  while(pts.length){let best=null;for(const p of pts){const mem=pts.filter(q=>Math.abs(q.y-p.y)<=tol),w=mem.reduce((s,q)=>s+1+.5*q.m,0);if(!best||w>best.w)best={mem,w}}
+    const c=best.mem.reduce((s,q)=>s+q.y,0)/best.mem.length,mem=pts.filter(q=>Math.abs(q.y-c)<=tol);pts=pts.filter(q=>!mem.includes(q));if(mem.length>=2||mem[0].m)cl.push({c,mem})}
+  const lv=cl.map(o=>{const ys=o.mem.map(q=>q.y),xs=o.mem.map(q=>q.x),w=o.mem.reduce((s,q)=>s+1+.5*q.m,0),c=ys.reduce((s,v)=>s+v,0)/ys.length;
+    const half=Math.min(tol*1.1,Math.max(tol*.5,(Math.max(...ys)-Math.min(...ys))/2+1.5));
+    const rec=(xs.reduce((s,v)=>s+v,0)/xs.length-L0)/pw,span=(Math.max(...xs)-Math.min(...xs))/pw;
+    return{c,zT:c-half,zB:c+half,n:o.mem.length,str:Math.round(100*(.55*Math.min(1,w/6)+.25*rec+.2*span)),half}});
+  for(const y of[ymin,ymax])if(!lv.some(l=>y>=l.zT-1&&y<=l.zB+1))lv.push({c:y,zT:y-tol*.5,zB:y+tol*.5,n:1,str:30});
+  /* cena bieżąca */
+  const bx=c=>S.boxes.filter(b=>b.n==c).sort((a,b)=>b.x1-a.x1)[0],r=bx('r'),bl=bx('b');
+  if(r&&bl)S.curY=(r.y0+r.y1+bl.y0+bl.y1)/4;else if(r)S.curY=(r.y0+r.y1)/2;else if(bl)S.curY=(bl.y0+bl.y1)/2;
+  else{const c=[];for(let x=R0-1;x>L0&&c.length<5;x--)if(top[x]!=null)c.push((top[x]+bot[x])/2);S.curY=c.reduce((s,v)=>s+v,0)/c.length}
+  S.curSrc=r||bl?'z ramki Kup/Sprzedaj':'z ostatniej świecy';
+  S.cands=lv;return null}
+
+function applyFilters(){const mult=parseFloat($('zw').value||1),nR=parseInt($('nR').value||8,10),nS=parseInt($('nS').value||8,10);const up=S.cands.filter(l=>l.c<S.curY).sort((a,b)=>b.str-a.str).slice(0,nR);const dn=S.cands.filter(l=>l.c>=S.curY).sort((a,b)=>b.str-a.str).slice(0,nS);S.levels=up.concat(dn).sort((a,b)=>a.c-b.c);S.levels.forEach(l=>{l.zT=l.c-l.half*mult;l.zB=l.c+l.half*mult});S.sel=-1;render();const ru=S.cands.filter(l=>l.c<S.curY).length,we=S.cands.filter(l=>l.c>=S.curY).length;st(`<b>Gotowe.</b> ${S.levels.filter(l=>l.c<S.curY).length} oporów i ${S.levels.filter(l=>l.c>=S.curY).length} wsparć (znaleziono ${ru} oporów, wybrano ${nR}); ${we} wsparć, wybrano ${nS}).`);}
+
+ /* ---------- przebieg ---------- */
+async function run(){S.busy=true;try{
+  st('Szukam ceny bieżącej…');S.boxes=findBoxes();S.axisX=0;S.cal=null;
+  st('Odczytuję skalę cen z osi (kilka sekund)…');
+  try{S.cal=await readAxis()}catch(e){console.error(e)}
+  if(!S.cal){S.axisX=S.axisX||S.W*.9;S.cal=await manualCal()}
+  if(!S.cal){st('<b>Brak skali cen.</b> Wgraj zrzut ponownie z widoczną osią cen.');return}
+  st('Analizuję świece…');await new Promise(r=>setTimeout(r,30));
+  const err=analyze();if(err){st('<b>'+err+'</b>');drawView();return}
+  applyFilters();
+}finally{S.busy=false}}
+
+/* ---------- wynik ---------- */
+const typ=l=>l.c<S.curY?'R':'S';
+function render(){fit();$('bPng').disabled=false;$('bCsv').disabled=false;$('bAll').disabled=false;$('nR').disabled=false;$('nS').disabled=false;$('zw').disabled=false;
+  const cp=P(S.curY),row=(l,i)=>{const t=typ(l),pm=P(l.c),dd=Math.abs(pm-cp),sg=P(l.zT),sb=P(l.zB);
+    const szer=sg!=null&&sb!=null?fmt(Math.abs(sg-sb)):'—';
+    const distPct=cp?((dd/cp)*100).toFixed(2).replace('.',','):'—';
+    return`<tr class="${t}" data-i="${i}" style="cursor:pointer"><td>${t=='R'?'<span style="color:var(--re)">OPÓR</span>':'<span style="color:var(--su)">WSPARCIE</span>'}</td><td class="mid">${fmt(pm)}</td><td>${fmt(sg)}</td><td>${fmt(sb)}</td><td>${szer}</td><td>${pm>cp?'+':'−'}${fmt(dd)}</td><td>${distPct}%</td><td><span class="bar"><i style="width:${l.str}%"></i></span>${l.str}%</td><td>${l.n}</td></tr>`};
+  const ord=[...S.levels].sort((a,b)=>b.c-a.c);
+    
+  const hi=ord.filter(l=>typ(l)=='R'),lo=ord.filter(l=>typ(l)=='S');
+  const sep=`<tr class=\"sep\"><td colspan=\"9\">Cena bieżąca: <b style=\"color:var(--cu);font-variant-numeric:tabular-nums\">${fmt(cp)}</b></td></tr>`;
+  const rows=hi.map((l,i)=>row(l,i)).join('')+sep+lo.map((l,i)=>row(l,hi.length+i)).join('');
+  const empty=S.levels.length?'':'<tr><td colspan="9" class="sm">Nie znaleziono poziomów.</td></tr>';
+  $('cur').innerHTML=`<div class="cur"><span>Cena bieżąca <span class="sm" style="padding:0">(${S.curSrc})</span></span><b>${fmt(cp)}</b></div>`;
+  $('out').innerHTML=`<table><tr><th>Typ</th><th>Poziom</th><th>Strefa góra</th><th>Strefa dół</th><th>Szerokość strefy</th><th>Dystans od ceny</th><th>Dystans %</th><th>Siła</th><th>Liczba odbić</th></tr>${rows}${empty}</table>`;
+  st(`<b>Gotowe.</b> ${hi.length} oporów i ${lo.length} wsparć. Kliknij wiersz, aby skopiować ceny.`);
+  document.querySelectorAll('tr[data-i]').forEach(r=>{r.onclick=()=>{S.sel=+r.dataset.i;drawView();const l=S.levels[S.sel];copy(`${typ(l)=='R'?'OPÓR':'WSPARCIE'} ${fmt(P(l.zT))} / ${fmt(P(l.c))} / ${fmt(P(l.zB))}`,'Skopiowano: góra / poziom / dół');};});}
+function allText(){const cp=P(S.curY),L=['WSPARCIA I OPORY  '+new Date().toLocaleString('pl-PL'),'Cena bieżąca: '+fmt(cp),'Typ;Poziom;Strefa góra;Strefa dół;Szerokość strefy;Dystans od ceny;Dystans %;Siła;Liczba odbić'];
+  [...S.levels].sort((a,b)=>a.c-b.c).forEach(l=>{const t=typ(l),pm=P(l.c),sg=P(l.zT),sb=P(l.zB),dd=Math.abs(pm-cp),szer=sg!=null&&sb!=null?Math.abs(sg-sb):0,distPct=cp?(dd/cp)*100:0,sgn=pm>cp?"+":"-";L.push([t,fmt(sg),fmt(pm),fmt(sb),fmt(szer),sgn+fmt(dd),distPct.toFixed(2).replace(".",","),l.str,l.n].join(";"));});
+}
+
+/* ---------- rysowanie ---------- */
+function drawView(){if(!S.img)return;const scd=sc*dpr;draw(cx,cv.width,cv.height,scd,S.v)}
+function draw(c,w,h,s,v){if(!S.img)return;c.clearRect(0,0,w,h);c.save();if(v){c.setTransform(v.k*s,0,0,v.k*s,v.tx,v.ty)}else{c.setTransform(s,0,0,s,0,0)}c.drawImage(S.img,0,0,w,h);if(!S.cal||!S.levels.length){c.restore();return;}
+  const k=Math.max(1,w/1100),fs=12*k/v.k,X=(S.axisX||S.W*.9)*s,Y=y=>y*s,inv=v?1/v.k:1;c.font='600 '+fs+'px system-ui';c.textBaseline='middle';
+  const ln=y=>{c.beginPath();c.moveTo(0,y);c.lineTo(X,y);c.stroke()};
+  S.levels.forEach((l,i)=>{const col=typ(l)=='R'?'248,113,113':'52,211,153';c.fillStyle=`rgba(${col},${i==S.sel?.3:.16})`;c.fillRect(0,Y(l.zT),X,Y(l.zB-l.zT));
+    c.strokeStyle=`rgba(${col},.5)`;c.lineWidth=k;c.setLineDash([3*k,3*k]);ln(Y(l.zT));ln(Y(l.zB));c.setLineDash([]);c.strokeStyle=`rgb(${col})`;c.lineWidth=2*k;ln(Y(l.c))});
+  let last=-1e9;[...S.levels].sort((a,b)=>a.c-b.c).forEach(l=>{const t=(typ(l)=='R'?'OP ':'WS ')+fmt(P(l.c))+' · '+l.str+'%',tw=c.measureText(t).width+10*k;let y=Y(l.c)-fs;y=Math.max(y,last+fs*1.7);last=y;
+    c.fillStyle=typ(l)=='R'?'rgba(220,38,38,.93)':'rgba(5,150,105,.93)';c.fillRect(X-tw-4*k,y-fs*.8,tw,fs*1.6);c.fillStyle='#fff';c.fillText(t,X-tw+1*k,y)});
+  c.strokeStyle='#60a5fa';c.lineWidth=1.5*k;c.setLineDash([8*k,5*k]);ln(Y(S.curY));c.setLineDash([]);c.restore()}
+$('bFit').onclick=()=>{S.v={k:1,tx:0,ty:0};drawView()};
+$('bZoomIn').onclick=()=>zoomAt(1.4,null);
+$('bZoomOut').onclick=()=>zoomAt(1/1.4,null);
+function zoomAt(f,pt){if(!pt){const r=cv.getBoundingClientRect();pt={x:(r.left+r.right)/2,y:(r.top+r.bottom)/2}};const s=sc*dpr,ii=clientToImage(pt.x,pt.y);const k2=Math.min(12,Math.max(1,S.v.k*f));S.v.k=k2;S.v.tx=pt.x-ii.x*k2*s;S.v.ty=pt.y-ii.y*k2*s;clampView();drawView()}
+function clientToImage(cx_,cy_){const r=cv.getBoundingClientRect(),s=sc*dpr;return{x:(cx_-r.left-S.v.tx)/(S.v.k*s),y:(cy_-r.top-S.v.ty)/(S.v.k*s)}}
+function clampView(){if(!S.img)return;const dispW=cv.clientWidth,dispH=cv.clientHeight;let{tx,ty,k}=S.v;const maxTx=Math.max(0,S.W*sc*(k-1)/2),maxTy=Math.max(0,S.H*sc*(k-1)/2);tx=Math.max(-maxTx,Math.min(maxTx,tx));ty=Math.max(-maxTy,Math.min(maxTy,ty));S.v={k,tx,ty}}
+let ptDown=null,ptIds=[],ptStartDist=0,ptStartK=0,ptStartTx=0,ptStartTy=0,ptMoved=false;
+cv.onpointerdown=e=>{if(e.button!==0)return;ptIds.push(e.pointerId);if(ptIds.length===1){ptDown={x:e.clientX,y:e.clientY};ptMoved=false;cv.setPointerCapture(e.pointerId);cv.classList.add('grabbing')}else if(ptIds.length===2){ptDown=null;const o=ptIds.find(id=>id!==e.pointerId),ev=activeEv[o];if(ev){ptStartDist=Math.hypot(e.clientX-ev.x,e.clientY-ev.y);ptStartK=S.v.k;ptStartTx=S.v.tx;ptStartTy=S.v.ty}cv.setPointerCapture(e.pointerId)}}
+const activeEv={};
+cv.onpointermove=e=>{activeEv[e.pointerId]={x:e.clientX,y:e.clientY};if(!ptIds.includes(e.pointerId))return;if(ptIds.length===1&&ptDown){const dx=e.clientX-ptDown.x,dy=e.clientY-ptDown.y;if(Math.abs(dx)>4||Math.abs(dy)>4)ptMoved=true;if(S.v.k>1){S.v.tx+=dx;S.v.ty+=dy;ptDown={x:e.clientX,y:e.clientY};clampView();drawView()}}else if(ptIds.length===2){const o=ptIds.find(id=>id!==e.pointerId),ev=activeEv[o];if(ev&&ptStartDist){const d=Math.hypot(e.clientX-ev.x,e.clientY-ev.y),f=d/ptStartDist;const cx_=(e.clientX+ev.x)/2,cy_=(e.clientY+ev.y)/2;const ii=clientToImage(cx_,cy_);const k2=Math.min(12,Math.max(1,ptStartK*f));const s=sc*dpr;S.v.k=k2;S.v.tx=cx_-ii.x*k2*s;S.v.ty=cy_-ii.y*k2*s;clampView();drawView()}}};
+cv.onpointerup=e=>{const i=ptIds.indexOf(e.pointerId);if(i>=0)ptIds.splice(i,1);if(ptIds.length===0){cv.classList.remove('grabbing');ptDown=null;ptStartDist=0}}
+cv.onpointercancel=cv.onpointerup;
+cv.onpointerleave=e=>{if(ptIds.includes(e.pointerId)){const i=ptIds.indexOf(e.pointerId);ptIds.splice(i,1);if(ptIds.length===0){cv.classList.remove('grabbing');ptDown=null}}}
+cv.ondblclick=e=>{S.v={k:1,tx:0,ty:0};drawView()};
+cv.onwheel=e=>{e.preventDefault();if(!S.img)return;const f=Math.pow(1.4,-e.deltaY/100);zoomAt(f,{x:e.clientX,y:e.clientY})};
+cv.onclick=e=>{if(!S.manual)return;if(ptMoved)return;const ii=clientToImage(e.clientX,e.clientY);const t=prompt('Jaka cena jest w tym punkcie osi? (np. 3600,0)');if(!t)return;const p=parseFloat(t.replace(/\\s/g,'').replace(',','.'));if(!isFinite(p))return;S.manual.pts.push({y:ii.y,p,x0:S.W*.9,dec:(t.split(/[.,]/)[1]||'').length});if(S.manual.pts.length<2)return;const f=fitCal(S.manual.pts),m=S.manual;S.manual=null;S.dec=Math.max(...m.pts.map(q=>q.dec));m.res(f?{a:f.a,b:f.b,log:false}:null)};
+$('bPng').onclick=()=>{const c=document.createElement('canvas');c.width=S.W;c.height=S.H;draw(c.getContext('2d'),S.W,S.H,1,null);const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='poziomy-wsparcia-oporu.png';a.click()};
+$('bAll').onclick=()=>copy(allText(),'Lista skopiowana');
+$('bCsv').onclick=()=>{const d=new Date(),fn='wsparcie-opor-'+d.toISOString().slice(0,10)+'.csv',bom='\uFEFF',csv=bom+allText();const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;a.click();URL.revokeObjectURL(a.href)};
+</script>
+</body>
+</html>

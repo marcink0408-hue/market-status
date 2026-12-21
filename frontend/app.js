@@ -24,6 +24,9 @@ tfBtns.forEach(btn => {
         btn.classList.add("active");
         currentTimeframe = btn.dataset.tf;
         render(currentTimeframe);
+        if (currentInstrument) {
+            refreshDetail();
+        }
     });
 });
 
@@ -76,6 +79,21 @@ function lightText(direction) {
         case "SHORT": return "SHORT";
         default: return "BRAK AKTYWNEGO SYGNAŁU";
     }
+}
+
+// Formatowanie ceny dopasowane do instrumentu
+function formatPrice(p) {
+    if (p == null || p === undefined) return "—";
+    const v = Math.abs(p);
+    if (v < 1) return p.toFixed(4);
+    if (v < 100) return p.toFixed(3);
+    return p.toFixed(2);
+}
+
+// Odległość procentowa strefy od aktualnej ceny
+function distancePct(center, current) {
+    if (!current || current <= 0) return "—";
+    return (((center - current) / current) * 100).toFixed(2) + "%";
 }
 
 function render(tf) {
@@ -166,9 +184,14 @@ function switchView(name) {
     homeView.classList.toggle("visible", name === "home");
     detailView.classList.toggle("visible", name === "detail");
     if (name === "detail") {
+        // Kontener musi być widoczny przed inicjalizacją ECharts (wymiary 0x0 w ukrytym elemencie).
         setTimeout(() => {
-            if (typeof window.renderChart === "function") window.renderChart(getInstrument(currentTimeframe, currentInstrument));
-        }, 50);
+            refreshDetail();
+            // Wymuszenie przeliczenia rozmiaru po pokazaniu kontenera.
+            if (window.chart) {
+                window.chart.resize();
+            }
+        }, 150);
     }
 }
 
@@ -183,7 +206,6 @@ function openDetail(symbol) {
     highlightedZoneIndex = null;
     zoneFilter = "all";
     switchView("detail");
-    refreshDetail();
 }
 
 function refreshDetail() {
@@ -199,11 +221,18 @@ function refreshDetail() {
 
 // Główna inicjalizacja
 async function init() {
+    let loaded = 0;
     for (const tf of ["D1", "W1", "MN1"]) {
         const data = await fetchTimeframeData(tf);
         if (data) {
             allData[tf] = data;
+            loaded++;
         }
+    }
+    if (loaded === 0) {
+        statusInfo.textContent = "Brak danych – nie udało się pobrać plików JSON z backendu. Sprawdź połączenie lub spróbuj ponownie później.";
+        grid.innerHTML = "<div style='padding:16px;color:#d32f2f;text-align:center;'>Brak dostępnych danych rynkowych.</div>";
+        return;
     }
     render(currentTimeframe);
 }

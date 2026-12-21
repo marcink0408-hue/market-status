@@ -22,14 +22,83 @@
         <div class="status-info" id="statusInfo">Ładowanie danych…</div>
     </div>
 
-    <div class="grid" id="instrumentGrid">
-        <!-- Karty instrumentów wstrzykiwane przez JavaScript -->
-    </div>
+    <section id="home-view" class="view visible">
+        <div class="grid" id="instrumentGrid">
+            <!-- Karty instrumentów wstrzykiwane przez JavaScript -->
+        </div>
+    </section>
 
     <div class="footer-hint">
         Źródło danych: Yahoo Finance (yfinance). Aktualizacja automatyczna przez GitHub Actions.
     </div>
 
+    <!-- Widok szczegółowy instrumentu (wykres + tabela stref) -->
+    <section id="detail-view" class="view hidden">
+        <div class="detail-header">
+            <button id="btnBack" class="btn-back">← Powrót do skanera</button>
+            <div class="detail-id">
+                <h2 id="detailName">Instrument</h2>
+                <div id="detailMeta" class="detail-meta"></div>
+            </div>
+            <div class="detail-toolbar">
+                <label class="chip"><input type="checkbox" id="cfgEma9" checked> EMA 9</label>
+                <label class="chip"><input type="checkbox" id="cfgEma65" checked> EMA 65</label>
+                <label class="chip"><input type="checkbox" id="cfgEma107" checked> EMA 107</label>
+                <label class="chip"><input type="checkbox" id="cfgEma200" checked> EMA 200</label>
+                <label class="chip"><input type="checkbox" id="cfgSupertrend" checked> SuperTrend</label>
+                <label class="chip"><input type="checkbox" id="cfgZones" checked> Strefy S/R</label>
+                <label class="chip"><input type="checkbox" id="cfgEntrySlTp" checked> Entry/SL/TP</label>
+                <button id="btnResetZoom" class="btn-reset">Dopasuj wykres</button>
+            </div>
+        </div>
+
+        <div class="detail-body">
+            <div id="chartContainer" class="chart-container"></div>
+
+            <div class="zones-panel">
+                <div class="zones-header">
+                    <h3 id="zonesTitle">Strefy wsparcia, oporu, popytu i podaży</h3>
+                    <span id="zonesCount" class="zones-count">0</span>
+                </div>
+                <div class="zone-filters" id="zoneFilters">
+                    <button class="filt active" data-filtr="all">Wszystkie</button>
+                    <button class="filt" data-filtr="SUPPORT">SUPPORT</button>
+                    <button class="filt" data-filtr="RESISTANCE">RESISTANCE</button>
+                    <button class="filt" data-filtr="DEMAND">DEMAND</button>
+                    <button class="filt" data-filtr="SUPPLY">SUPPLY</button>
+                    <button class="filt" data-filtr="D1">D1</button>
+                    <button class="filt" data-filtr="W1">W1</button>
+                    <button class="filt" data-filtr="MN1">MN1</button>
+                    <button class="filt" data-filtr="AKTUALNE">AKTUALNE</button>
+                    <button class="filt" data-filtr="PRZEBITA">PRZEBITA</button>
+                </div>
+                <table id="zonesTable">
+                    <thead>
+                        <tr>
+                            <th>Typ</th>
+                            <th>Dolna granica</th>
+                            <th>Górna granica</th>
+                            <th>Środek strefy</th>
+                            <th>Siła</th>
+                            <th>Testy</th>
+                            <th>Interwał</th>
+                            <th>Ostatni test</th>
+                            <th>Status</th>
+                            <th>Odległość od ceny</th>
+                            <th class="th-akcja">Akcja</th>
+                        </tr>
+                    </thead>
+                    <tbody id="zonesTableBody"></tbody>
+                </table>
+                <p id="zonesEmpty" class="empty-msg hidden">
+                    Brak dostępnych stref dla tego instrumentu i interwału w tym przebiegu analizy.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
     <script src="app.js"></script>
+    <script src="app_detail.js"></script>
 </body>
 </html>

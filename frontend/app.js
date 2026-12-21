@@ -2,6 +2,9 @@ const DATA_DIR = "data"; // pliki D1.json, W1.json, MN1.json obok index.html (Gi
 
 let currentTimeframe = "D1";
 let allData = {};
+let currentInstrument = null;     // symbol otwartego instrumentu (widok szczegółowy)
+let highlightedZoneIndex = null;  // indeks strefy wyróżnionej w tabeli
+let zoneFilter = "all";
 
 const tfBtns = document.querySelectorAll(".tf-btn");
 const grid = document.getElementById("instrumentGrid");
@@ -80,6 +83,7 @@ function render(tf) {
     statusInfo.textContent = `Aktualizacja: ${data.generated_at || "—"} | ${instruments.length} instrumentów`;
 
     grid.innerHTML = instruments.map(inst => renderCard(inst)).join("");
+    attachCardClicks();
 }
 
 function renderCard(inst) {
@@ -135,6 +139,55 @@ function escapeHtml(text) {
     const div = document.createElement("div");
     div.textContent = text;
     return div.innerHTML;
+}
+
+// --- Nawigacja między widokami (skaner <-> szczegóły instrumentu) ---
+
+function attachCardClicks() {
+    grid.querySelectorAll(".card[data-symbol]").forEach(card => {
+        card.addEventListener("click", () => openDetail(card.dataset.symbol));
+        card.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openDetail(card.dataset.symbol);
+            }
+        });
+    });
+}
+
+function switchView(name) {
+    homeView.classList.toggle("visible", name === "home");
+    detailView.classList.toggle("visible", name === "detail");
+    if (name === "detail") {
+        setTimeout(() => {
+            if (typeof window.renderChart === "function") window.renderChart(getInstrument(currentTimeframe, currentInstrument));
+        }, 50);
+    }
+}
+
+function getInstrument(tf, symbol) {
+    const data = allData[tf];
+    if (!data) return null;
+    return (data.instruments || []).find(inst => inst.symbol === symbol) || null;
+}
+
+function openDetail(symbol) {
+    currentInstrument = symbol;
+    highlightedZoneIndex = null;
+    zoneFilter = "all";
+    switchView("detail");
+    refreshDetail();
+}
+
+function refreshDetail() {
+    const inst = getInstrument(currentTimeframe, currentInstrument);
+    if (!inst) {
+        statusInfo.textContent = "Brak danych dla tego instrumentu.";
+        return;
+    }
+    if (typeof window.renderDetailHeader === "function") window.renderDetailHeader(inst);
+    if (typeof window.renderChart === "function") window.renderChart(inst);
+    if (typeof window.renderZonesTable === "function") window.renderZonesTable(inst);
 }
 
 // Główna inicjalizacja

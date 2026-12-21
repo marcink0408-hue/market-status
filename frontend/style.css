@@ -232,11 +232,227 @@ header h2 {
     color: #555;
 }
 
-/* Responsive */
+/* ---------- Widoki (home / detail) ---------- */
+.view { display: none; }
+.view.visible { display: block; }
+
+.hidden { display: none !important; }
+
+/* ---------- Nagłówek widoku szczegółowego ---------- */
+.detail-header {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: #161616;
+    border: 1px solid #2a2a2a;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.detail-header .detail-id h2 {
+    margin: 0;
+    font-size: 1.35rem;
+    color: #ffffff;
+}
+
+.detail-meta {
+    font-size: 0.8rem;
+    color: #888;
+    margin-top: 4px;
+}
+
+.detail-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    color: #ccc;
+    cursor: pointer;
+    background: #101010;
+    border: 1px solid #333;
+    border-radius: 4px;
+    padding: 4px 8px;
+    user-select: none;
+}
+.chip input { cursor: pointer; }
+.chip:hover { border-color: #555; color: #fff; }
+
+.btn-back, .btn-reset {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+    border-radius: 4px;
+    border: 1px solid #444;
+    background: #161616;
+    color: #e0e0e0;
+    cursor: pointer;
+}
+.btn-back:hover, .btn-reset:hover { border-color: #666; background: #222; }
+
+/* ---------- Treść szczegółów ---------- */
+.detail-body {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 14px;
+    align-items: start;
+}
+
+.chart-container {
+    background: #0a0a0a;
+    border: 1px solid #2a2a2a;
+    border-radius: 8px;
+    height: 520px;
+    width: 100%;
+}
+
+.zones-panel {
+    background: #161616;
+    border: 1px solid #2a2a2a;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: fit-content;
+}
+
+.zones-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+.zones-header h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: #ffffff;
+}
+.zones-count {
+    font-size: 0.8rem;
+    color: #00c853;
+    font-weight: 700;
+}
+
+/* ---------- Filtry stref ---------- */
+.zone-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.filt {
+    font-size: 0.72rem;
+    padding: 4px 9px;
+    border-radius: 4px;
+    border: 1px solid #333;
+    background: #101010;
+    color: #999;
+    cursor: pointer;
+}
+.filt:hover { border-color: #555; color: #fff; }
+.filt.active {
+    background: #d32f2f;
+    border-color: #d32f2f;
+    color: #fff;
+}
+
+/* ---------- Tabela stref ---------- */
+#zonesTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.72rem;
+    text-align: left;
+}
+#zonesTable th {
+    background: #242424;
+    color: #fff;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid #333;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+#zonesTable td {
+    padding: 7px 8px;
+    border-bottom: 1px solid #222;
+    color: #ccc;
+}
+#zonesTable tbody tr {
+    transition: background 0.15s, outline 0.15s;
+    cursor: default;
+}
+#zonesTable tbody tr:hover { background: #1e1e1e; }
+#zonesTable tbody tr.selected {
+    background: rgba(211, 47, 47, 0.18);
+    outline: 2px solid #d32f2f;
+    color: #fff;
+}
+
+.type-badge {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 3px 7px;
+    border-radius: 4px;
+    width: fit-content;
+}
+.t-SUPPORT { background: rgba(0, 200, 83, 0.2); color: #69f0ae; border: 1px solid rgba(0, 200, 83, 0.4); }
+.t-RESISTANCE { background: rgba(255, 23, 68, 0.2); color: #ff8a80; border: 1px solid rgba(255, 23, 68, 0.4); }
+.t-DEMAND { background: rgba(255, 171, 0, 0.2); color: #ffb74d; border: 1px solid rgba(255, 171, 0, 0.4); }
+.t-SUPPLY { background: rgba(156, 39, 176, 0.2); color: #e1bee7; border: 1px solid rgba(156, 39, 176, 0.4); }
+
+.status-AKTUALNE { color: #69f0ae; font-weight: 700; }
+.status-PRZEBITA { color: #888; font-weight: 700; text-decoration: line-through; }
+
+.btn-zone {
+    font-size: 0.65rem;
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: 1px solid #444;
+    background: #101010;
+    color: #bbb;
+    cursor: pointer;
+}
+.btn-zone:hover { border-color: #666; color: #fff; }
+
+.empty-msg {
+    font-size: 0.8rem;
+    color: #888;
+    text-align: center;
+    padding: 16px;
+}
+
+/* Siła strefy – kolor w komórce */
+.strength-cell { font-weight: 700; font-variant-numeric: tabular-nums; }
+.str-high { color: #ff5252; }
+.str-med { color: #ffb74d; }
+.str-low { color: #69f0ae; }
+
+/* Responsive detail */
+@media (max-width: 900px) {
+    .detail-body { grid-template-columns: 1fr; }
+    .chart-container { height: 400px; }
+    .detail-header { flex-direction: column; align-items: stretch; }
+    .detail-toolbar { justify-content: center; }
+}
 @media (max-width: 480px) {
     body { padding: 12px; }
     .toolbar { flex-direction: column; align-items: stretch; gap: 12px; }
     .tf-group { width: 100%; justify-content: center; }
     .status-info { text-align: center; }
     .grid { grid-template-columns: 1fr; }
+    .detail-toolbar { flex-direction: column; align-items: stretch; }
 }

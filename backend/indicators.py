@@ -486,3 +486,229 @@ def analyze_support_resistance_zones(
     zones.sort(key=lambda z: z["strength"], reverse=True)
 
     return zones
+
+
+# ---------------------------------------------------------------------------
+# Wskaźnik SuperTrend (oparty na ATR)
+# ---------------------------------------------------------------------------
+
+def _true_range(df: pd.DataFrame) -> pd.Series:
+    """True Range dla każdej świecy."""
+    high = df["High"]
+    low = df["Low"]
+    close = df["Close"]
+    prev_close = close.shift(1)
+    tr1 = high - low
+    tr2 = (high - prev_close).abs()
+    tr3 = (low - prev_close).abs()
+    tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+    return tr
+
+
+def _atr(df: pd.DataFrame, period: int = 10) -> pd.Series:
+    """Average True Range (Wilder's smoothing / EMA-like)."""
+    tr = _true_range(df)
+    return tr.ewm(alpha=1.0 / period, adjust=False).mean()
+
+
+def supertrend(
+    df: pd.DataFrame,
+    period: int = 10,
+    multiplier: float = 3.0,
+) -> dict:
+    """Oblicza wskaźnik SuperTrend.
+
+    Zwraca słownik z kluczami:
+        value:  lista wartości SuperTrend wyrównana do indeksu df (float lub None)
+        trend:  lista kierunków (1 = wzrostowy/LONG, -1 = spadkowy/SHORT)
+        upper:  lista górnej linii bazowej
+        lower:  lista dolnej linii bazowej
+    """
+    n = len(df)
+    if n == 0 or not all(c in df.columns for c in ("High", "Low", "Close")):
+        empty = [None] * n
+        return {"value": empty, "trend": [0] * n, "upper": empty, "lower": empty}
+
+    atr = _atr(df, period)
+    hl2 = (df["High"] + df["Low"]) / 2.0
+
+    upper_raw = hl2 + multiplier * atr
+    lower_raw = hl2 - multiplier * atr
+
+    upper = [None] * n
+    lower = [None] * n
+    trend = [0] * n
+    value = [None] * n
+
+    for i in range(n):
+        if i == 0:
+            upper[i] = float(upper_raw.iloc[i])
+            lower[i] = float(lower_raw.iloc[i])
+            trend[i] = 1
+            value[i] = lower[i]
+            continue
+
+        prev_close = float(df["Close"].iloc[i - 1])
+        prev_upper = upper[i - 1]
+        prev_lower = lower[i - 1]
+        prev_trend = trend[i - 1]
+
+        curr_upper = float(upper_raw.iloc[i])
+        curr_lower = float(lower_raw.iloc[i])
+
+        if prev_close > prev_upper:
+            upper[i] = curr_upper
+        else:
+            upper[i] = min(curr_upper, prev_upper)
+
+        if prev_close < prev_lower:
+            lower[i] = curr_lower
+        else:
+            lower[i] = max(curr_lower, prev_lower)
+
+        curr_close = float(df["Close"].iloc[i])
+        if prev_trend == 1:
+            if curr_close <= prev_lower:
+                trend[i] = -1
+                value[i] = upper[i]
+            else:
+                trend[i] = 1
+                value[i] = lower[i]
+        else:
+            if curr_close >= prev_upper:
+                trend[i] = 1
+                value[i] = lower[i]
+            else:
+                trend[i] = -1
+                value[i] = upper[i]
+
+    def _clean(arr):
+        out = []
+        for v in arr:
+            if v is None or (isinstance(v, float) and pd.isna(v)):
+                out.append(None)
+            else:
+                out.append(round(float(v), 6))
+        return out
+
+    return {
+        "value": _clean(value),
+        "trend": trend,
+        "upper": _clean(upper),
+        "lower": _clean(lower),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Poziomy Entry / Stop Loss / Take Profit
+# ---------------------------------------------------------------------------
+
+def compute_entry_sl_tp(
+    df: pd.DataFrame,
+    zones: list[dict],
+    crossover: dict | None,
+    current_price: float,
+) -> dict:
+    """Wyznacza poziomy Entry, Stop Loss i Take Profit na podstawie rzeczywistych danych.
+
+    Logika (bez fikcyjnych danych):
+    - Kierunek z sygnału przecięcia EMA (crossover.direction: LONG/SHORT).
+    - Entry: cena zamknięcia ostatniej świecy (jeśli brak sygnału -> None).
+    - SL:
+        * LONG: najbliższe lower_price strefy SUPPORT/DEMAND poniżej ceny;
+          fallback: najniższy Low z ostatnich 20 świec.
+        * SHORT: najbliższe upper_price strefy RESISTANCE/SUPPLY powyżej ceny;
+          fallback: najwyższy High z ostatnich 20 świec.
+    - TP:
+        * LONG: najbliższe upper_price strefy RESISTANCE/SUPPLY powyżej ceny;
+          fallback: entry + 2 * ryzyko (entry - SL).
+        * SHORT: najbliższe lower_price strefy SUPPORT/DEMAND poniżej ceny;
+          fallback: entry - 2 * ryzyko (SL - entry).
+
+    Zwraca dict: {direction, entry, sl, tp, risk_pct, rr_ratio} lub
+    {direction: None, entry: None, sl: None, tp: None} przy braku sygnału/danych.
+    """
+    result = {
+        "direction": None,
+        "entry": None,
+        "sl": None,
+        "tp": None,
+        "risk_pct": None,
+        "rr_ratio": None,
+    }
+
+    if crossover is None or current_price is None or current_price <= 0:
+        return result
+
+    direction = crossover.get("direction")
+    if direction not in ("LONG", "SHORT"):
+        return result
+
+    entry = round(float(current_price), 6)
+
+    supports = [
+        z for z in zones
+        if z.get("type") in ("SUPPORT", "DEMAND")
+        and z.get("status") == "AKTUALNE"
+        and z.get("upper_price", 0) < current_price
+    ]
+    resistances = [
+        z for z in zones
+        if z.get("type") in ("RESISTANCE", "SUPPLY")
+        and z.get("status") == "AKTUALNE"
+        and z.get("lower_price", 0) > current_price
+    ]
+
+    if direction == "LONG":
+        if supports:
+            sl_zone = max(supports, key=lambda z: z["upper_price"])
+            sl = round(float(sl_zone["upper_price"]), 6)
+        else:
+            recent = df.tail(20)
+            sl = round(float(recent["Low"].min()), 6)
+
+        risk = entry - sl
+        if risk <= 0:
+            sl = round(entry * 0.98, 6)
+            risk = entry - sl
+
+        if resistances:
+            tp_zone = min(resistances, key=lambda z: z["lower_price"])
+            tp = round(float(tp_zone["lower_price"]), 6)
+        else:
+            tp = round(entry + 2.0 * risk, 6)
+
+        rr_ratio = round(risk / (tp - entry), 4) if tp > entry else None
+        risk_pct = round(risk / entry * 100.0, 4)
+
+    else:  # SHORT
+        if resistances:
+            sl_zone = min(resistances, key=lambda z: z["lower_price"])
+            sl = round(float(sl_zone["lower_price"]), 6)
+        else:
+            recent = df.tail(20)
+            sl = round(float(recent["High"].max()), 6)
+
+        risk = sl - entry
+        if risk <= 0:
+            sl = round(entry * 1.02, 6)
+            risk = sl - entry
+
+        if supports:
+            tp_zone = max(supports, key=lambda z: z["upper_price"])
+            tp = round(float(tp_zone["upper_price"]), 6)
+        else:
+            tp = round(entry - 2.0 * risk, 6)
+
+        rr_ratio = round(risk / (entry - tp), 4) if entry > tp else None
+        risk_pct = round(risk / entry * 100.0, 4)
+
+    result.update({
+        "direction": direction,
+        "entry": entry,
+        "sl": sl,
+        "tp": tp,
+        "risk_pct": risk_pct,
+        "rr_ratio": rr_ratio,
+    })
+    return result

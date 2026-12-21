@@ -473,3 +473,32 @@ header h2 {
 .str-high { color: #ff5252; }
 .str-med { color: #ffea00; }
 .str-low { color: #00e676; }
+
+
+/* Indywidualne sterowanie widocznością poziomów na wykresie */
+.btn-zone.zone-visibility-btn {
+    min-width: 76px;
+    font-weight: 700;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.btn-zone.zone-visibility-btn.is-visible {
+    color: #ff6b6b;
+    border-color: #ff1744;
+    background: rgba(255, 23, 68, .10);
+}
+.btn-zone.zone-visibility-btn.is-visible:hover {
+    color: #fff;
+    background: rgba(255, 23, 68, .24);
+}
+.btn-zone.zone-visibility-btn.is-hidden {
+    color: #00e676;
+    border-color: #00c853;
+    background: rgba(0, 230, 118, .10);
+}
+.btn-zone.zone-visibility-btn.is-hidden:hover {
+    color: #fff;
+    background: rgba(0, 230, 118, .22);
+}
+#zonesTable tbody tr.zone-hidden-row td { opacity: .58; }
+.t-DEMAND { background: rgba(0, 230, 118, .16); color: #00e676; border: 1px solid #00e676; }
+.t-SUPPLY { background: rgba(255, 23, 68, .16); color: #ff5252; border: 1px solid #ff1744; }

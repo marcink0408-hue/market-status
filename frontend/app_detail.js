@@ -4,9 +4,38 @@
 
 const ZONE_COLOR = {
     SUPPORT: "#00e676",
+    DEMAND: "#00e676",
     RESISTANCE: "#ff1744",
-    DEMAND: "#ffea00",
-    SUPPLY: "#2979ff"
+    SUPPLY: "#ff1744"
+};
+
+// Widoczność poziomów jest przechowywana osobno dla instrumentu i interwału.
+const hiddenZoneKeys = new Set();
+
+function zoneVisibilityKey(zone) {
+    return [
+        currentInstrument || "", currentTimeframe || "",
+        String(zone.type || "").toUpperCase(), String(zone.timeframe || ""),
+        Number(zone.lower_price), Number(zone.upper_price), Number(zone.center_price),
+        String(zone.status || ""), String(zone.last_test || ""),
+        String(zone.strength ?? ""), String(zone.touches ?? "")
+    ].join("|");
+}
+
+function isZoneVisible(zone) {
+    return !hiddenZoneKeys.has(zoneVisibilityKey(zone));
+}
+
+window.toggleZoneVisibility = function (index) {
+    const inst = getInstrument(currentTimeframe, currentInstrument);
+    if (!inst || !Array.isArray(inst.support_resistance_zones)) return;
+    const zone = inst.support_resistance_zones[index];
+    if (!zone) return;
+    const key = zoneVisibilityKey(zone);
+    if (hiddenZoneKeys.has(key)) hiddenZoneKeys.delete(key);
+    else hiddenZoneKeys.add(key);
+    renderChart(inst);
+    renderZonesTable(inst);
 };
 
 const ZONE_LABEL = {
@@ -117,21 +146,27 @@ window.renderChart = function (inst) {
         const allZones = Array.isArray(inst.support_resistance_zones) ? inst.support_resistance_zones : [];
         // Nie pozwól, aby wieloletnie, odległe strefy rozszerzały skalę Y
         // i spłaszczały aktualne świece. Pełna lista pozostaje w tabeli.
-        const chartZones = allZones.filter(z =>
-            Number.isFinite(Number(z.lower_price)) &&
-            Number.isFinite(Number(z.upper_price)) &&
-            Number(z.upper_price) >= visibleLow &&
-            Number(z.lower_price) <= visibleHigh
-        );
+        const chartZones = allZones
+            .map((zone, index) => ({ zone, index }))
+            .filter(item => {
+                const z = item.zone;
+                return isZoneVisible(z) &&
+                    Number.isFinite(Number(z.lower_price)) &&
+                    Number.isFinite(Number(z.upper_price)) &&
+                    Number(z.upper_price) >= visibleLow &&
+                    Number(z.lower_price) <= visibleHigh;
+            });
 
         const areaData = [];
         if (cfg.zones) {
-            chartZones.forEach(z => {
+            chartZones.forEach(item => {
+                const z = item.zone;
+                const originalIndex = item.index;
                 areaData.push([
                     {
                         name: zoneLabelText(z),
                         yAxis: Number(z.lower_price),
-                        itemStyle: { color: zoneColor(z.type), opacity: allZones.indexOf(z) === highlightedZoneIndex ? 0.34 : 0.22, borderColor: allZones.indexOf(z) === highlightedZoneIndex ? "#ffffff" : zoneColor(z.type), borderWidth: allZones.indexOf(z) === highlightedZoneIndex ? 2 : 1 }
+                        itemStyle: { color: zoneColor(z.type), opacity: originalIndex === highlightedZoneIndex ? 0.34 : 0.22, borderColor: originalIndex === highlightedZoneIndex ? "#ffffff" : zoneColor(z.type), borderWidth: originalIndex === highlightedZoneIndex ? 2 : 1 }
                     },
                     { yAxis: Number(z.upper_price) }
                 ]);
@@ -263,11 +298,7 @@ window.renderChart = function (inst) {
             let min = Math.min.apply(null, finite), max = Math.max.apply(null, finite);
             const pad = Math.max((max - min) * 0.09, Math.abs(max) * 0.001);
             min -= pad; max += pad;
-            if (highlightedZoneIndex != null && allZones[highlightedZoneIndex]) {
-                const zone = allZones[highlightedZoneIndex];
-                min = Math.min(min, Number(zone.lower_price));
-                max = Math.max(max, Number(zone.upper_price));
-            }
+
             chart.setOption({ yAxis: { min: min, max: max } }, { lazyUpdate: true });
         };
         updateVisiblePriceScale(0, 100);
@@ -364,7 +395,9 @@ window.renderZonesTable = function (inst) {
         var z = item.zone, origIdx = item.index;
         var tr = document.createElement("tr");
         tr.setAttribute("data-orig", origIdx);
+        tr.setAttribute("data-zone-key", zoneVisibilityKey(z));
         if (origIdx === highlightedZoneIndex) tr.classList.add("selected");
+        if (!isZoneVisible(z)) tr.classList.add("zone-hidden-row");
         tr.addEventListener("click", function () { highlightZone(origIdx); });
         var typeCls = "t-" + (z.type || "").toUpperCase();
         var statusCls = "status-" + (z.status || "AKTUALNE");
@@ -379,13 +412,13 @@ window.renderZonesTable = function (inst) {
             "<td>" + (z.last_test ? formatDate(z.last_test) : "—") + "</td>" +
             "<td class=\"" + statusCls + "\">" + escapeHtml(z.status || "") + "</td>" +
             "<td>" + (Number.isFinite(current) ? distancePct(z.center_price, current) : "—") + "</td>" +
-            "<td><button class=\"btn-zone\" data-orig=\"" + origIdx + "\">Pokaż na wykresie</button></td>";
+            "<td><button type=\"button\" class=\"btn-zone zone-visibility-btn " + (isZoneVisible(z) ? "is-visible" : "is-hidden") + "\" data-orig=\"" + origIdx + "\" aria-pressed=\"" + (isZoneVisible(z) ? "true" : "false") + "\" title=\"" + (isZoneVisible(z) ? "Ukryj ten poziom na wykresie" : "Pokaż ten poziom na wykresie") + "\">" + (isZoneVisible(z) ? "Ukryj" : "Pokaż") + "</button></td>";
         tbody.appendChild(tr);
     });
     tbody.querySelectorAll(".btn-zone").forEach(function (btn) {
         btn.addEventListener("click", function (e) {
             e.stopPropagation();
-            highlightZone(Number(btn.getAttribute("data-orig")));
+            toggleZoneVisibility(Number(btn.getAttribute("data-orig")));
         });
     });
 };

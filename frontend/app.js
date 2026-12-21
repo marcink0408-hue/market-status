@@ -1,4 +1,4 @@
-const DATA_DIR = "data"; // pliki D1.json, W1.json, MN1.json obok index.html (GitHub Pages)
+const DATA_DIR = new URL("data/", document.baseURI).toString(); // katalog danych względem rzeczywistego adresu GitHub Pages
 
 let currentTimeframe = "D1";
 let allData = {};
@@ -33,7 +33,7 @@ tfBtns.forEach(btn => {
 // Pobranie danych JSON dla danego interwału
 async function fetchTimeframeData(tf) {
     try {
-        const response = await fetch(`${DATA_DIR}/${tf.toLowerCase()}.json`, { cache: "no-cache" });
+        const response = await fetch(`${DATA_DIR}${tf.toLowerCase()}.json`, { cache: "no-cache" });
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
         }

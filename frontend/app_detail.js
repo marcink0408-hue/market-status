@@ -56,171 +56,212 @@ window.renderDetailHeader = function (inst) {
 
 window.renderChart = function (inst) {
     const container = document.getElementById("chartContainer");
-    if (typeof echarts === "undefined") {
-        if (container) container.innerHTML = "<div style='padding:16px;color:#d32f2f;'>Biblioteka ECharts nie została załadowana. Sprawdź połączenie z Internetem.</div>";
-        return;
-    }
-    if (!container || !inst || !inst.candles || inst.candles.length === 0) {
-        if (container) container.innerHTML = "<div style='padding:16px;color:#888;'>Brak danych OHLC do wyświetlenia wykresu.</div>";
-        return;
-    }
+    if (!container) return;
 
-    const candles = inst.candles;
-    const ema9 = zipSeries(candles, inst.ema_series && inst.ema_series["9"]);
-    const ema65 = zipSeries(candles, inst.ema_series && inst.ema_series["65"]);
-    const ema107 = zipSeries(candles, inst.ema_series["107"]);
-    const ema200 = zipSeries(candles, inst.ema_series["200"]);
+    try {
+        if (typeof window.echarts === "undefined") {
+            container.innerHTML = "<div class='chart-message'>Nie załadowano biblioteki ECharts. Odśwież stronę lub sprawdź połączenie.</div>";
+            return;
+        }
 
-    const st = inst.supertrend || { value: [], trend: [], upper: [], lower: [] };
-    const stLong = [], stShort = [];
-    for (let i = 0; i < candles.length; i++) {
-        const t = candles[i][0];
-        const val = st.value[i];
-        const tr = st.trend[i];
-        if (tr === 1) { stLong.push([t, val]); stShort.push([t, null]); }
-        else if (tr === -1) { stLong.push([t, null]); stShort.push([t, val]); }
-        else { stLong.push([t, null]); stShort.push([t, null]); }
-    }
+        const candles = Array.isArray(inst && inst.candles) ? inst.candles : [];
+        if (!candles.length) {
+            container.innerHTML = "<div class='chart-message'>Brak świec OHLC dla tego instrumentu i interwału.</div>";
+            if (window.chart) { window.chart.dispose(); window.chart = null; }
+            return;
+        }
 
-    const eslt = inst.entry_sl_tp || { direction: null, entry: null, sl: null, tp: null };
+        // ECharts candlestick używa dokładnie [open, close, low, high].
+        // Czas jest osobną osią kategorii. Nie przekazujemy timestampu jako
+        // piątej wartości świecy, bo powoduje to niejednoznaczne mapowanie wymiarów.
+        const validCandles = candles.filter(c =>
+            Array.isArray(c) && c.length >= 5 &&
+            c.slice(0, 5).every(v => Number.isFinite(Number(v)))
+        );
+        if (!validCandles.length) {
+            container.innerHTML = "<div class='chart-message'>Dane OHLC mają nieprawidłowy format.</div>";
+            return;
+        }
 
-    const zones = inst.support_resistance_zones || [];
-    const markAreaData = zones.map((z, zi) => ({
-        name: String(zi),
-        itemStyle: {
-            color: zoneColor(z.type),
-            opacity: (highlightedZoneIndex === zi ? 0.35 : 0.12),
-            borderColor: (highlightedZoneIndex === zi ? zoneColor(z.type) : "transparent"),
-            borderWidth: (highlightedZoneIndex === zi ? 2 : 0)
-        },
-        label: {
-            show: highlightedZoneIndex === zi,
-            formatter: "{c}",
-            color: "#fff",
-            fontSize: 10,
-            position: "top",
-            backgroundColor: zoneColor(z.type)
-        },
-        data: [{ yAxis: z.lower_price }, { yAxis: z.upper_price }]
-    }));
+        const categories = validCandles.map(c => {
+            const d = new Date(Number(c[0]));
+            return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+        });
+        const candleData = validCandles.map(c => [Number(c[1]), Number(c[2]), Number(c[3]), Number(c[4])]);
+        const source = inst.ema_series || {};
+        const seriesValues = key => {
+            const values = Array.isArray(source[key]) ? source[key] : [];
+            const offset = Math.max(0, candles.length - validCandles.length);
+            return validCandles.map((_, i) => {
+                const v = values[i + offset];
+                return v == null || !Number.isFinite(Number(v)) ? null : Number(v);
+            });
+        };
 
-    const markLineData = [];
-    if (eslt.entry != null) markLineData.push({
-        yAxis: eslt.entry,
-        name: "Entry " + formatPrice(eslt.entry),
-        lineStyle: { color: "#2196f3", width: 2, type: "dashed" },
-        label: { position: "insideStartTop", color: "#2196f3", fontSize: 11 }
-    });
-    if (eslt.sl != null) markLineData.push({
-        yAxis: eslt.sl,
-        name: "SL " + formatPrice(eslt.sl),
-        lineStyle: { color: "#d32f2f", width: 2, type: "dashed" },
-        label: { position: "insideStartTop", color: "#d32f2f", fontSize: 11 }
-    });
-    if (eslt.tp != null) markLineData.push({
-        yAxis: eslt.tp,
-        name: "TP " + formatPrice(eslt.tp),
-        lineStyle: { color: "#00c853", width: 2, type: "dashed" },
-        label: { position: "insideEndBottom", color: "#00c853", fontSize: 11 }
-    });
+        const st = inst.supertrend || {};
+        const stValues = key => {
+            const values = Array.isArray(st[key]) ? st[key] : [];
+            const offset = Math.max(0, candles.length - validCandles.length);
+            return validCandles.map((_, i) => {
+                const v = values[i + offset];
+                return v == null || !Number.isFinite(Number(v)) ? null : Number(v);
+            });
+        };
+        const stValue = stValues("value");
+        const stTrend = stValues("trend");
+        const stLong = stValue.map((v, i) => Number(stTrend[i]) === 1 ? v : null);
+        const stShort = stValue.map((v, i) => Number(stTrend[i]) === -1 ? v : null);
 
-    const series = [
-        {
+        const visibleLow = Math.min(...candleData.map(c => c[2]));
+        const visibleHigh = Math.max(...candleData.map(c => c[3]));
+        const allZones = Array.isArray(inst.support_resistance_zones) ? inst.support_resistance_zones : [];
+        // Nie pozwól, aby wieloletnie, odległe strefy rozszerzały skalę Y
+        // i spłaszczały aktualne świece. Pełna lista pozostaje w tabeli.
+        const chartZones = allZones.filter(z =>
+            Number.isFinite(Number(z.lower_price)) &&
+            Number.isFinite(Number(z.upper_price)) &&
+            Number(z.upper_price) >= visibleLow &&
+            Number(z.lower_price) <= visibleHigh
+        );
+
+        const areaData = [];
+        if (cfg.zones) {
+            chartZones.forEach(z => {
+                areaData.push([
+                    {
+                        name: zoneLabelText(z),
+                        yAxis: Number(z.lower_price),
+                        itemStyle: { color: zoneColor(z.type), opacity: 0.13 }
+                    },
+                    { yAxis: Number(z.upper_price) }
+                ]);
+            });
+        }
+
+        const eslt = inst.entry_sl_tp || {};
+        const markLineData = [];
+        if (cfg.entrySlTp && eslt.entry != null && Number.isFinite(Number(eslt.entry))) {
+            markLineData.push({ name: "Entry " + formatPrice(Number(eslt.entry)), yAxis: Number(eslt.entry), lineStyle: { color: "#2196f3", width: 2, type: "dashed" } });
+        }
+        if (cfg.entrySlTp && eslt.sl != null && Number.isFinite(Number(eslt.sl))) {
+            markLineData.push({ name: "Stop Loss " + formatPrice(Number(eslt.sl)), yAxis: Number(eslt.sl), lineStyle: { color: "#d32f2f", width: 2, type: "dashed" } });
+        }
+        if (cfg.entrySlTp && eslt.tp != null && Number.isFinite(Number(eslt.tp))) {
+            markLineData.push({ name: "Take Profit " + formatPrice(Number(eslt.tp)), yAxis: Number(eslt.tp), lineStyle: { color: "#00c853", width: 2, type: "dashed" } });
+        }
+
+        const series = [{
             name: "Świece",
             type: "candlestick",
-            data: candles,
-            encode: { x: 0, open: 1, close: 2, low: 3, high: 4, tooltip: [1, 2, 3, 4] },
+            data: candleData,
             itemStyle: {
                 color: "#00c853",
                 color0: "#d32f2f",
                 borderColor: "#00c853",
                 borderColor0: "#d32f2f"
             },
-            markArea: cfg.zones && zones.length ? { silent: true, data: markAreaData } : undefined,
-            markLine: cfg.entrySlTp && markLineData.length ? { silent: true, data: markLineData } : undefined,
-            tooltip: {
-                formatter: function (p) {
-                    const d = new Date(p.value[0]).toLocaleString("pl-PL", {
-                        day: "2-digit", month: "2-digit", year: "numeric",
-                        hour: "2-digit", minute: "2-digit"
-                    });
-                    return (
-                        "<div style=\"color:#fff;white-space:nowrap\">" + d + "</div>" +
-                        "O: " + formatPrice(p.value[1]) + "<br>" +
-                        "C: " + formatPrice(p.value[2]) + "<br>" +
-                        "L: " + formatPrice(p.value[3]) + "<br>" +
-                        "H: " + formatPrice(p.value[4])
-                    );
-                }
-            }
+            markArea: areaData.length ? { silent: true, data: areaData } : undefined,
+            markLine: markLineData.length ? {
+                silent: true,
+                symbol: ["none", "none"],
+                data: markLineData,
+                label: { color: "#fff", position: "insideEndTop" }
+            } : undefined
+        }];
+
+        if (cfg.ema9) series.push({ name: "EMA 9", type: "line", data: seriesValues("9"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#64b5f6" } });
+        if (cfg.ema65) series.push({ name: "EMA 65", type: "line", data: seriesValues("65"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#ffd54f" } });
+        if (cfg.ema107) series.push({ name: "EMA 107", type: "line", data: seriesValues("107"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#4fc3f7" } });
+        if (cfg.ema200) series.push({ name: "EMA 200", type: "line", data: seriesValues("200"), showSymbol: false, connectNulls: false, lineStyle: { width: 1.6, color: "#ba68c8" } });
+        if (cfg.supertrend) {
+            series.push({ name: "SuperTrend LONG", type: "line", data: stLong, showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: "#00c853" } });
+            series.push({ name: "SuperTrend SHORT", type: "line", data: stShort, showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: "#d32f2f" } });
         }
-    ];
 
-    if (cfg.ema9) series.push({ name: "EMA 9", type: "line", data: ema9, showSymbol: false, lineStyle: { width: 1.5, color: "#64b5f6" } });
-    if (cfg.ema65) series.push({ name: "EMA 65", type: "line", data: ema65, showSymbol: false, lineStyle: { width: 1.5, color: "#ffd54f" } });
-    if (cfg.ema107) series.push({ name: "EMA 107", type: "line", data: ema107, showSymbol: false, lineStyle: { width: 1.5, color: "#4fc3f7" } });
-    if (cfg.ema200) series.push({ name: "EMA 200", type: "line", data: ema200, showSymbol: false, lineStyle: { width: 1.5, color: "#ba68c8" } });
-    if (cfg.supertrend) {
-        series.push({ name: "SuperTrend LONG", type: "line", data: stLong, showSymbol: false, lineStyle: { width: 2, color: "#00c853", type: "dashed" } });
-        series.push({ name: "SuperTrend SHORT", type: "line", data: stShort, showSymbol: false, lineStyle: { width: 2, color: "#d32f2f", type: "dashed" } });
+        const option = {
+            backgroundColor: "#0a0a0a",
+            animation: false,
+            tooltip: {
+                trigger: "axis",
+                axisPointer: { type: "cross" },
+                backgroundColor: "rgba(20,20,20,0.96)",
+                borderColor: "#444",
+                textStyle: { color: "#eee" },
+                formatter: function (params) {
+                    const list = Array.isArray(params) ? params : [params];
+                    const candle = list.find(p => p.seriesName === "Świece");
+                    const v = candle && candle.data;
+                    let html = "<b>" + (candle ? candle.axisValue : "") + "</b>";
+                    if (Array.isArray(v)) {
+                        html += "<br>Otwarcie: " + formatPrice(v[0]);
+                        html += "<br>Zamknięcie: " + formatPrice(v[1]);
+                        html += "<br>Minimum: " + formatPrice(v[2]);
+                        html += "<br>Maksimum: " + formatPrice(v[3]);
+                    }
+                    list.filter(p => p.seriesName !== "Świece" && p.value != null).forEach(p => {
+                        html += "<br>" + p.marker + p.seriesName + ": " + formatPrice(Number(p.value));
+                    });
+                    return html;
+                }
+            },
+            legend: {
+                top: 5,
+                textStyle: { color: "#bbb" },
+                data: series.map(s => s.name)
+            },
+            grid: { left: 72, right: 24, top: 42, bottom: 86 },
+            xAxis: {
+                type: "category",
+                data: categories,
+                boundaryGap: true,
+                axisLine: { lineStyle: { color: "#444" } },
+                axisLabel: {
+                    color: "#aaa",
+                    fontSize: 10,
+                    hideOverlap: true,
+                    interval: Math.max(1, Math.floor(categories.length / 8))
+                },
+                splitLine: { show: false }
+            },
+            yAxis: {
+                type: "value",
+                scale: true,
+                axisLine: { show: true, lineStyle: { color: "#444" } },
+                axisLabel: { color: "#aaa", formatter: value => formatPrice(value) },
+                splitLine: { lineStyle: { color: "#202020" } }
+            },
+            dataZoom: [
+                { type: "inside", xAxisIndex: 0, filterMode: "none" },
+                {
+                    type: "slider", xAxisIndex: 0, bottom: 28, height: 20,
+                    borderColor: "#444", backgroundColor: "#181818",
+                    fillerColor: "rgba(180,180,180,0.18)",
+                    handleStyle: { color: "#d32f2f" }
+                }
+            ],
+            series
+        };
+
+        let chart = echarts.getInstanceByDom(container);
+        if (!chart) chart = echarts.init(container, null, { renderer: "canvas" });
+        chart.clear();
+        chart.setOption(option, { notMerge: true, lazyUpdate: false });
+        window.chart = chart;
+        if (!window.__marketChartResizeBound) {
+            window.addEventListener("resize", () => {
+                const active = document.getElementById("chartContainer");
+                const instance = active && echarts.getInstanceByDom(active);
+                if (instance) instance.resize();
+            });
+            window.__marketChartResizeBound = true;
+        }
+        requestAnimationFrame(() => chart.resize());
+    } catch (error) {
+        console.error("Nie udało się narysować wykresu:", error);
+        container.innerHTML = "<div class='chart-message'>Błąd renderowania wykresu: " +
+            escapeHtml(error && error.message ? error.message : String(error)) + "</div>";
     }
-
-    const option = {
-        backgroundColor: "#0a0a0a",
-        animation: false,
-        tooltip: {
-            trigger: "axis",
-            axisPointer: { type: "cross", crossStyle: { color: "#555" } },
-            backgroundColor: "rgba(20,20,20,0.92)",
-            borderColor: "#333",
-            textStyle: { color: "#eee" }
-        },
-        grid: { left: "7%", right: "6%", top: 30, bottom: 80 },
-        xAxis: {
-            type: "time",
-            scale: true,
-            boundaryGap: false,
-            axisLine: { lineStyle: { color: "#333" } },
-            axisLabel: { color: "#888", fontSize: 10 },
-            splitLine: { lineStyle: { color: "#141414" } }
-        },
-        yAxis: {
-            scale: true,
-            axisLine: { lineStyle: { color: "#333" } },
-            axisLabel: { color: "#888", fontSize: 10 },
-            splitLine: { lineStyle: { color: "#141414" } }
-        },
-        dataZoom: [
-            { type: "inside", xAxisIndex: 0, filterMode: "none", throttle: 50 },
-            {
-                type: "slider", xAxisIndex: 0, bottom: 45, height: 18,
-                borderColor: "#333", background: "#1a1a1a",
-                dataBackground: { areaStyle: { color: "#333" } },
-                selectedDataBackground: { areaStyle: { color: "#555" } },
-                fillerColor: "#2a2a2a",
-                handleIcon: "M10.7,11.9v-1.3H9.3v1.3c-4.9,0.3-8.8,4.4-8.8,9.4c0,5,3.9,9.1,8.8,9.4v1.3h1.3v-1.3c4.9-0.3,8.8-4.4,8.8-9.4C19.5,16.3,15.6,12.2,10.7,11.9z",
-                handleSize: "80%", handleStyle: { color: "#d32f2f" }
-            }
-        ],
-        series: series
-    };
-
-    if (!window.chart) {
-        window.chart = echarts.init(container, null, { renderer: "canvas" });
-        window.chart.setOption(option);
-        window.addEventListener("resize", () => window.chart.resize());
-        window.chart.on("click", function (params) {
-            if (params && params.componentType === "markArea" && params.dataIndex != null) {
-                const idx = Number(params.dataIndex);
-                if (!isNaN(idx)) highlightZone(idx);
-            }
-        });
-    } else {
-        window.chart.setOption(option);
-    }
-    window.chart.resize();
 };
-
 window.resetChartZoom = function () {
     if (window.chart) {
         window.chart.dispatchAction({ type: "dataZoom", start: 0, end: 100, xAxisIndex: 0 });

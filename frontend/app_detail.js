@@ -56,6 +56,10 @@ window.renderDetailHeader = function (inst) {
 
 window.renderChart = function (inst) {
     const container = document.getElementById("chartContainer");
+    if (typeof echarts === "undefined") {
+        if (container) container.innerHTML = "<div style='padding:16px;color:#d32f2f;'>Biblioteka ECharts nie została załadowana. Sprawdź połączenie z Internetem.</div>";
+        return;
+    }
     if (!container || !inst || !inst.candles || inst.candles.length === 0) {
         if (container) container.innerHTML = "<div style='padding:16px;color:#888;'>Brak danych OHLC do wyświetlenia wykresu.</div>";
         return;
@@ -214,6 +218,7 @@ window.renderChart = function (inst) {
     } else {
         window.chart.setOption(option);
     }
+    window.chart.resize();
 };
 
 window.resetChartZoom = function () {

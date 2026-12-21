@@ -6,9 +6,16 @@ let currentInstrument = null;     // symbol otwartego instrumentu (widok szczeg�
 let highlightedZoneIndex = null;  // indeks strefy wyróżnionej w tabeli
 let zoneFilter = "all";
 
+let cfg = {
+    ema9: true, ema65: true, ema107: true, ema200: true,
+    supertrend: true, zones: true, entrySlTp: true
+};
+
 const tfBtns = document.querySelectorAll(".tf-btn");
 const grid = document.getElementById("instrumentGrid");
 const statusInfo = document.getElementById("statusInfo");
+const homeView = document.getElementById("home-view");
+const detailView = document.getElementById("detail-view");
 
 // Inicjalizacja przycisków interwału
 tfBtns.forEach(btn => {
@@ -99,7 +106,7 @@ function renderCard(inst) {
     const closeText = inst.last_close !== null ? inst.last_close.toFixed(4) : "—";
 
     return `
-        <div class="card">
+        <div class="card" data-symbol="${escapeHtml(inst.symbol)}" role="button" tabindex="0">
             <div class="card-header">
                 <span class="card-name">${escapeHtml(inst.name)}</span>
                 <span class="card-group">${escapeHtml(inst.group)}</span>

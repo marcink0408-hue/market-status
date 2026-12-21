@@ -8,7 +8,7 @@ import pandas as pd
 import yfinance as yf
 
 from .config import INSTRUMENTS, TIMEFRAMES, MIN_BARS_FOR_EMA_200, SIGNAL_EXPIRATION_BARS
-from .indicators import calculate_ema, detect_crossover
+from .indicators import calculate_ema, detect_crossover, analyze_support_resistance_zones
 
 # Statusy danych
 STATUS_AKTUALNE = "AKTUALNE"
@@ -40,9 +40,8 @@ def fetch_data(provider_symbol: str, timeframe: str) -> pd.DataFrame | tuple[Non
         if df is None or df.empty:
             return None, STATUS_BRAK_DANYCH
 
-        # Zachowujemy tylko kolumnę Close i indeks daty
-        df = df[["Close"]].copy()
-        df.columns = ["close"]
+        # Zachowujemy pełne dane OHLC (potrzebne do analizy stref S/R)
+        df = df[["Open", "High", "Low", "Close"]].copy()
         df.index = pd.to_datetime(df.index)
 
         # Usuwamy ewentualne duplikaty indeksu, sortujemy chronologicznie
@@ -50,7 +49,7 @@ def fetch_data(provider_symbol: str, timeframe: str) -> pd.DataFrame | tuple[Non
         df = df.sort_index()
 
         # Usuwamy wiersze z brakującymi wartościami close
-        df = df.dropna(subset=["close"])
+        df = df.dropna(subset=["Close"])
 
         if df.empty:
             return None, STATUS_BRAK_DANYCH
@@ -83,6 +82,7 @@ def analyze_instrument(instrument: dict, timeframe: str) -> dict:
         "ema_200": None,
         "crossover_9_107": None,
         "crossover_9_200": None,
+        "support_resistance_zones": [],
         "error": error,
     }
 
@@ -104,7 +104,7 @@ def analyze_instrument(instrument: dict, timeframe: str) -> dict:
     if n_bars < MIN_BARS_FOR_EMA_200:
         result["data_status"] = STATUS_ZA_MALO_HISTORII
         # Mimo to obliczamy co się da (EMA 9 i 107 jeśli wystarczy)
-        closes = df["close"]
+        closes = df["Close"]
         result["last_close"] = round(float(closes.iloc[-1]), 6)
         result["last_close_date"] = str(df.index[-1].date())
 
@@ -119,7 +119,7 @@ def analyze_instrument(instrument: dict, timeframe: str) -> dict:
         return result
 
     # Pełna analiza – wystarczająco danych
-    closes = df["close"]
+    closes = df["Close"]
     result["last_close"] = round(float(closes.iloc[-1]), 6)
     result["last_close_date"] = str(df.index[-1].date())
     result["data_status"] = STATUS_AKTUALNE
@@ -163,6 +163,19 @@ def analyze_instrument(instrument: dict, timeframe: str) -> dict:
     if cross_9_200 is not None:
         cross_9_200.pop("bar_index", None)
     result["crossover_9_200"] = cross_9_200
+
+    # --- Strefy wsparcia, oporu, popytu i podaży ---
+    try:
+        zones = analyze_support_resistance_zones(
+            df,
+            timeframe=timeframe,
+            order=5,
+            tolerance_pct=0.01,
+            min_touches=2,
+        )
+        result["support_resistance_zones"] = zones
+    except Exception:
+        result["support_resistance_zones"] = []
 
     return result
 

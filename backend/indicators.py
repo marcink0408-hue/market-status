@@ -1,10 +1,12 @@
-"""Wskaźniki EMA i detekcja przecięć.
+"""Wskaźniki EMA, detekcja przecięć oraz strefy wsparcia/oporu/popytu/podaży.
 
 Wszystkie obliczenia na cenach zamknięcia (close).
+Strefy S/R obliczane na danych OHLC bez look-ahead bias.
 """
 
 import numpy as np
 import pandas as pd
+from scipy.signal import argrelextrema
 
 
 def calculate_ema(prices: pd.Series, period: int) -> pd.Series:
@@ -77,3 +79,410 @@ def detect_crossover(ema_fast: pd.Series, ema_slow: pd.Series) -> dict | None:
             }
 
     return None
+
+
+# ---------------------------------------------------------------------------
+# Strefy wsparcia, oporu, popytu i podaży
+# ---------------------------------------------------------------------------
+# Przeniesiona i dostosowana matematyka z analiza.py
+# (repozytorium wsparcie_opor_xtb):
+# - wykrywanie lokalnych szczytów/dołków przez argrelextrema (order)
+# - grupowanie bliskich poziomów w strefy przez klasteryzację tolerancyjną
+# - rozpoznawanie stref popytu/podaży na podstawie reakcji ceny
+# Wszystkie obliczenia są deterministyczne i wolne od look-ahead bias.
+# ---------------------------------------------------------------------------
+
+
+def find_swing_points(
+    df: pd.DataFrame, order: int = 5
+) -> tuple[list[tuple[int, float]], list[tuple[int, float]]]:
+    """Wykrywa lokalne szczyty (swing highs) i dołki (swing lows).
+
+    Algorytm z analiza.py: argrelextrema z parametrem order definiującym
+    liczbę świec po obu stronach ekstremum wymaganych do potwierdzenia.
+
+    Zwraca:
+        swing_highs: lista (bar_index, cena_high) dla lokalnych maksimów
+        swing_lows:  lista (bar_index, cena_low)  dla lokalnych minimów
+    """
+    if df is None or df.empty:
+        return [], []
+
+    required = ["High", "Low"]
+    if not all(c in df.columns for c in required):
+        return [], []
+
+    high_idx = argrelextrema(df["High"].values, np.greater_equal, order=order)[0]
+    low_idx = argrelextrema(df["Low"].values, np.less_equal, order=order)[0]
+
+    swing_highs = [(int(i), float(df["High"].iloc[i])) for i in high_idx]
+    swing_lows = [(int(i), float(df["Low"].iloc[i])) for i in low_idx]
+
+    return swing_highs, swing_lows
+
+
+def cluster_price_levels(
+    prices: list[float], tolerance_pct: float = 0.01
+) -> list[list[float]]:
+    """Grupuje bliskie sobie poziomy cenowe w klastery.
+
+    Metoda z analiza.py: kolejne ceny są dopisywane do bieżącego klastra,
+    jeśli odchylają się od średniej klastra nie więcej niż tolerance_pct
+    (względnie, w stosunku do ceny).
+
+    Zwraca listę klastrów, gdzie każdy klaster to lista cen.
+    """
+    if not prices:
+        return []
+
+    sorted_prices = sorted(prices)
+    clusters: list[list[float]] = []
+    current_cluster = [sorted_prices[0]]
+
+    for price in sorted_prices[1:]:
+        cluster_mean = float(np.mean(current_cluster))
+        if cluster_mean == 0:
+            current_cluster.append(price)
+            continue
+        if abs(price - cluster_mean) / cluster_mean <= tolerance_pct:
+            current_cluster.append(price)
+        else:
+            clusters.append(current_cluster)
+            current_cluster = [price]
+    clusters.append(current_cluster)
+
+    return clusters
+
+
+def _reaction_strength(
+    df: pd.DataFrame,
+    pivot_idx: int,
+    pivot_price: float,
+    is_low: bool,
+    look_ahead: int = 3,
+) -> float:
+    """Ocenia jakość reakcji ceny na punkcie zwrotnym.
+
+    Dla swing low (is_low=True): patrzy czy cena po dołku wzrosła
+    (reakcja popytowa). Dla swing high: czy cena spadła (reakcja podażowa).
+
+    Zwraca wartość 0.0–1.0 – im wyższa, tym wyraźniejsza reakcja.
+    Obliczane tylko na świecach historycznych.
+    """
+    n = len(df)
+    if pivot_idx >= n - 1:
+        return 0.0
+
+    end_idx = min(pivot_idx + look_ahead + 1, n)
+    future = df.iloc[pivot_idx + 1 : end_idx]
+    if future.empty:
+        return 0.0
+
+    if is_low:
+        max_high = float(future["High"].max())
+        move = (max_high - pivot_price) / pivot_price if pivot_price > 0 else 0.0
+    else:
+        min_low = float(future["Low"].min())
+        move = (pivot_price - min_low) / pivot_price if pivot_price > 0 else 0.0
+
+    return min(max(move * 50.0, 0.0), 1.0)
+
+
+def _zone_status(
+    df: pd.DataFrame,
+    zone_type: str,
+    lower_price: float,
+    upper_price: float,
+) -> str:
+    """Określa czy strefa jest AKTUALNA czy PRZEBITA.
+
+    Zasady (brak look-ahead bias – oceniamy tylko zamknięte świece):
+    - SUPPORT/DEMAND: przebita jeśli Close spadł poniżej lower_price
+    - RESISTANCE/SUPPLY: przebita jeśli Close wzrósł powyżej upper_price
+    - W przeciwnym razie: AKTUALNE
+    """
+    if df is None or df.empty:
+        return "AKTUALNE"
+
+    closes = df["Close"].values
+    if len(closes) == 0:
+        return "AKTUALNE"
+
+    last_close = float(closes[-1])
+
+    if zone_type in ("SUPPORT", "DEMAND"):
+        if last_close < lower_price:
+            return "PRZEBITA"
+    elif zone_type in ("RESISTANCE", "SUPPLY"):
+        if last_close > upper_price:
+            return "PRZEBITA"
+
+    return "AKTUALNE"
+
+
+def _last_test_date(
+    df: pd.DataFrame,
+    zone_type: str,
+    lower_price: float,
+    upper_price: float,
+) -> str | None:
+    """Znajduje datę ostatniego testu strefy.
+
+    Test = cena dotknęła lub weszła w zakres strefy.
+    Szukamy od najnowszej świecy wstecz (bez look-ahead bias).
+    """
+    if df is None or df.empty:
+        return None
+
+    for i in range(len(df) - 1, -1, -1):
+        row_high = float(df["High"].iloc[i])
+        row_low = float(df["Low"].iloc[i])
+
+        if zone_type in ("SUPPORT", "DEMAND"):
+            if row_low <= upper_price and row_high >= lower_price:
+                return str(df.index[i].date())
+        else:
+            if row_high >= lower_price and row_low <= upper_price:
+                return str(df.index[i].date())
+
+    return None
+
+
+def _calc_strength(
+    touches: int,
+    reaction_quality: float,
+    last_test: str | None,
+    total_bars: int,
+    zone_type: str,
+    current_price: float,
+    lower_price: float,
+    upper_price: float,
+) -> float:
+    """Oblicza siłę strefy w skali 0–100.
+
+    Składniki:
+    - Liczba dotknięć (touches) – więcej = silniejsza
+    - Jakość reakcji ceny (0–1) – wyraźniejszy odbicie/odrzut = silniejsza
+    - Świeżość ostatniego testu – nowszy test = silniejsza
+    - Odległość od ceny bieżącej – bliższe strefy są bardziej istotne
+    """
+    if touches <= 0:
+        return 0.0
+
+    # Baza: liczba dotknięć (maksymalnie 40 pkt za 10+ dotknięć)
+    touch_score = min(touches / 10.0, 1.0) * 40.0
+
+    # Jakość reakcji (maksymalnie 30 pkt)
+    reaction_score = reaction_quality * 30.0
+
+    # Świeżość ostatniego testu (maksymalnie 20 pkt)
+    freshness_score = 20.0 if last_test is not None else 0.0
+
+    # Bliskość do ceny bieżącej (maksymalnie 10 pkt)
+    zone_center = (lower_price + upper_price) / 2.0
+    if current_price > 0:
+        dist_pct = abs(current_price - zone_center) / current_price
+        proximity_score = max(0.0, 10.0 * (1.0 - min(dist_pct * 10.0, 1.0)))
+    else:
+        proximity_score = 0.0
+
+    strength = touch_score + reaction_score + freshness_score + proximity_score
+    return min(strength, 100.0)
+
+
+def _remove_duplicate_zones(zones: list[dict]) -> list[dict]:
+    """Usuwa duplikaty – strefy które się niemal pokrywają (overlay > 80%)."""
+    if len(zones) <= 1:
+        return zones
+
+    result: list[dict] = []
+    for zone in zones:
+        is_duplicate = False
+        for existing in result:
+            overlap_low = max(zone["lower_price"], existing["lower_price"])
+            overlap_high = min(zone["upper_price"], existing["upper_price"])
+            if overlap_high > overlap_low:
+                overlap = overlap_high - overlap_low
+                zone_range = zone["upper_price"] - zone["lower_price"]
+                exist_range = existing["upper_price"] - existing["lower_price"]
+                min_range = min(zone_range, exist_range)
+                if min_range > 0 and overlap / min_range > 0.8:
+                    is_duplicate = True
+                    break
+        if not is_duplicate:
+            result.append(zone)
+
+    return result
+
+
+def analyze_support_resistance_zones(
+    df: pd.DataFrame,
+    timeframe: str = "D1",
+    order: int = 5,
+    tolerance_pct: float = 0.01,
+    min_touches: int = 2,
+    lookback_bars: int | None = None,
+) -> list[dict]:
+    """Wyznacza strefy wsparcia, oporu, popytu i podaży na podstawie danych OHLC.
+
+    Algorytm oparty na sprawdzonej matematyce z analiza.py
+    (repozytorium wsparcie_opor_xtb), dostosowanej do architektury market-status:
+
+    1. Wykrywanie lokalnych szczytów i dołków (argrelextrema, order)
+    2. Grupowanie bliskich poziomów w strefy (klasteryzacja tolerancyjna)
+    3. Rozpoznawanie stref popytu/podaży na podstawie reakcji ceny
+    4. Ocena siły strefy (dotknięcia, jakość reakcji, świeżość, bliskość ceny)
+    5. Wykrywanie przebitych/unieważnionych stref
+    6. Śledzenie ostatniego testu każdej strefy
+
+    Nie modyfikuje oryginalnych danych OHLC. Nie stosuje look-ahead bias.
+    Wyniki są deterministyczne: te same dane i parametry → te same strefy.
+
+    Parametry:
+        df: DataFrame z kolumnami Open, High, Low, Close (nie jest modyfikowany)
+        timeframe: etykieta interwału ("D1", "W1", "MN1" itp.)
+        order: odległość w świecach dla wykrywania ekstremów lokalnych (domyślnie 5)
+        tolerance_pct: tolerancja cenowa dla klasteryzacji (domyślnie 0.01 = 1%)
+        min_touches: minimalna liczba dotknięć dla ważnej strefy (domyślnie 2)
+        lookback_bars: liczba najnowszych świec do analizy (None = wszystkie)
+
+    Zwraca:
+        Lista słowników ze strefami, posortowana malejąco po sile.
+        Każdy słownik zawiera:
+            type:        SUPPORT | RESISTANCE | DEMAND | SUPPLY
+            lower_price: dolna granica strefy
+            upper_price: górna granica strefy
+            center_price: środek strefy
+            strength:    siła strefy 0–100
+            touches:     liczba dotknięć strefy
+            timeframe:   interwał źródłowy
+            last_test:   data ostatniego testu (ISO) lub None
+            status:      AKTUALNE | PRZEBITA
+            source:      swing_low | swing_high
+    """
+    if df is None or df.empty:
+        return []
+
+    required = ["Open", "High", "Low", "Close"]
+    if not all(c in df.columns for c in required):
+        return []
+
+    n_bars = len(df)
+    if n_bars < order * 2 + 1:
+        return []
+
+    if lookback_bars is not None and lookback_bars < n_bars:
+        df_work = df.iloc[-lookback_bars:].copy()
+    else:
+        df_work = df.copy()
+
+    current_price = float(df_work["Close"].iloc[-1])
+
+    # 1. Wykrywanie swing highs i swing lows
+    swing_highs, swing_lows = find_swing_points(df_work, order=order)
+
+    zones: list[dict] = []
+
+    # 2a. Przetwarzanie swing lows → kandydaci na SUPPORT / DEMAND
+    low_prices = [p for _, p in swing_lows]
+    low_clusters = cluster_price_levels(low_prices, tolerance_pct)
+
+    low_index_map = {p: i for i, p in swing_lows}
+
+    for cluster in low_clusters:
+        if len(cluster) < min_touches:
+            continue
+
+        lower_price = min(cluster)
+        upper_price = max(cluster)
+        center_price = float(np.mean(cluster))
+        touches = len(cluster)
+
+        reaction_qualities = []
+        for p in cluster:
+            idx = low_index_map.get(p, -1)
+            if idx >= 0:
+                reaction_qualities.append(
+                    _reaction_strength(df_work, idx, p, is_low=True)
+                )
+        avg_reaction = float(np.mean(reaction_qualities)) if reaction_qualities else 0.0
+
+        zone_type = "DEMAND" if avg_reaction >= 0.4 else "SUPPORT"
+
+        status = _zone_status(df_work, zone_type, lower_price, upper_price)
+
+        last_test = _last_test_date(df_work, zone_type, lower_price, upper_price)
+
+        strength = _calc_strength(
+            touches, avg_reaction, last_test, n_bars,
+            zone_type, current_price, lower_price, upper_price,
+        )
+
+        zones.append({
+            "type": zone_type,
+            "lower_price": round(lower_price, 6),
+            "upper_price": round(upper_price, 6),
+            "center_price": round(center_price, 6),
+            "strength": round(strength, 2),
+            "touches": touches,
+            "timeframe": timeframe,
+            "last_test": last_test,
+            "status": status,
+            "source": "swing_low",
+        })
+
+    # 2b. Przetwarzanie swing highs → kandydaci na RESISTANCE / SUPPLY
+    high_prices = [p for _, p in swing_highs]
+    high_clusters = cluster_price_levels(high_prices, tolerance_pct)
+
+    high_index_map = {p: i for i, p in swing_highs}
+
+    for cluster in high_clusters:
+        if len(cluster) < min_touches:
+            continue
+
+        lower_price = min(cluster)
+        upper_price = max(cluster)
+        center_price = float(np.mean(cluster))
+        touches = len(cluster)
+
+        reaction_qualities = []
+        for p in cluster:
+            idx = high_index_map.get(p, -1)
+            if idx >= 0:
+                reaction_qualities.append(
+                    _reaction_strength(df_work, idx, p, is_low=False)
+                )
+        avg_reaction = float(np.mean(reaction_qualities)) if reaction_qualities else 0.0
+
+        zone_type = "SUPPLY" if avg_reaction >= 0.4 else "RESISTANCE"
+
+        status = _zone_status(df_work, zone_type, lower_price, upper_price)
+
+        last_test = _last_test_date(df_work, zone_type, lower_price, upper_price)
+
+        strength = _calc_strength(
+            touches, avg_reaction, last_test, n_bars,
+            zone_type, current_price, lower_price, upper_price,
+        )
+
+        zones.append({
+            "type": zone_type,
+            "lower_price": round(lower_price, 6),
+            "upper_price": round(upper_price, 6),
+            "center_price": round(center_price, 6),
+            "strength": round(strength, 2),
+            "touches": touches,
+            "timeframe": timeframe,
+            "last_test": last_test,
+            "status": status,
+            "source": "swing_high",
+        })
+
+    # 3. Usuwanie duplikatów (strefy które się niemal pokrywają)
+    zones = _remove_duplicate_zones(zones)
+
+    # 4. Sortowanie malejąco po sile
+    zones.sort(key=lambda z: z["strength"], reverse=True)
+
+    return zones

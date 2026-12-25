@@ -1,7 +1,7 @@
 const DATA_DIR = new URL("data/", document.baseURI).toString(); // katalog danych względem rzeczywistego adresu GitHub Pages
 
 let currentTimeframe = "D1";
-let allData = {};
+let allData = {};          // dane per interwał (tf -> JSON z backendu)
 let currentInstrument = null;     // symbol otwartego instrumentu (widok szczegółowy)
 let highlightedZoneIndex = null;  // indeks strefy wyróżnionej w tabeli
 let zoneFilter = "all";
@@ -16,6 +16,53 @@ const grid = document.getElementById("instrumentGrid");
 const statusInfo = document.getElementById("statusInfo");
 const homeView = document.getElementById("home-view");
 const detailView = document.getElementById("detail-view");
+
+const btnRefresh = document.getElementById("btnRefresh");
+const refreshStatus = document.getElementById("refreshStatus");
+
+// Klucze localStorage. Rozróżniamy:
+//  - czas ostatniego UDANEGO pobrania (generated_at z pliku JSON backendu),
+//  - datę ostatniej sesji giełdowej (last_close_date dostarczaną przez backend per instrument).
+const STORAGE_PREFIX = "ms_";
+function updatedAtKey(tf) { return STORAGE_PREFIX + "updated_at_" + tf; }
+const AUTO_UPDATE_KEY = STORAGE_PREFIX + "last_auto_update";
+function todayISO() { return new Date().toISOString().slice(0, 10); }
+
+// Stan przycisku aktualizacji: 'idle' | 'working' | 'ok' | 'error'
+let refreshState = "idle";
+
+function setRefreshButton(state) {
+    refreshState = state;
+    btnRefresh.disabled = state === "working";
+    btnRefresh.className = "btn-refresh";
+    if (state === "working") {
+        btnRefresh.classList.add("btn-refresh--working");
+        btnRefresh.textContent = "AKTUALIZOWANIE…";
+        refreshStatus.textContent = "";
+        refreshStatus.className = "refresh-status";
+    } else if (state === "ok") {
+        btnRefresh.classList.add("btn-refresh--ok");
+        btnRefresh.textContent = "AKTUALIZUJ";
+    } else if (state === "error") {
+        btnRefresh.classList.add("btn-refresh--error");
+        btnRefresh.textContent = "AKTUALIZUJ";
+    } else {
+        btnRefresh.textContent = "AKTUALIZUJ";
+    }
+}
+
+function showRefreshMessage(text, kind) {
+    refreshStatus.textContent = text;
+    refreshStatus.className = "refresh-status" + (kind ? " refresh-status--" + kind : "");
+    if (kind === "ok" || kind === "error") {
+        setTimeout(() => {
+            if (refreshState !== "working") {
+                refreshStatus.textContent = "";
+                refreshStatus.className = "refresh-status";
+            }
+        }, 5000);
+    }
+}
 
 // Inicjalizacja przycisków interwału
 tfBtns.forEach(btn => {
@@ -44,12 +91,26 @@ async function fetchTimeframeData(tf) {
     }
 }
 
+// Zapamiętanie czasu ostatniego UDANEGO pobrania per interwał.
+function storeUpdatedAt(tf, generatedAt) {
+    try { localStorage.setItem(updatedAtKey(tf), generatedAt || ""); } catch (e) {}
+}
+function getUpdatedAt(tf) {
+    try { return localStorage.getItem(updatedAtKey(tf)); } catch (e) { return null; }
+}
+
 // Formatowanie daty (YYYY-MM-DD)
 function formatDate(isoString) {
     if (!isoString) return "—";
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return "—";
     return d.toISOString().slice(0, 10);
+}
+
+// Formatowanie daty i godziny skróconej (YYYY-MM-DD GG:MM)
+function formatDateTime(isoString) {
+    if (!isoString) return "—";
+    return isoString.slice(0, 16).replace("T", " ");
 }
 
 // Klasa CSS dla statusu danych
@@ -96,6 +157,14 @@ function distancePct(center, current) {
     return (((center - current) / current) * 100).toFixed(2) + "%";
 }
 
+// Data ostatniej sesji giełdowej (maksymalna last_close_date z dostarczonych danych).
+function lastSessionDate(data) {
+    const dates = (data.instruments || [])
+        .map(inst => inst.last_close_date)
+        .filter(d => d);
+    return dates.length ? dates.reduce((a, b) => (a > b ? a : b)) : "—";
+}
+
 function render(tf) {
     const data = allData[tf];
     if (!data) {
@@ -105,7 +174,19 @@ function render(tf) {
     }
 
     const instruments = data.instruments || [];
-    statusInfo.textContent = `Aktualizacja: ${data.generated_at || "—"} | ${instruments.length} instrumentów`;
+    const errorCount = instruments.filter(
+        inst => inst.data_status === "BŁĄD POBIERANIA" || inst.data_status === "BRAK DANYCH"
+    ).length;
+
+    // Czas ostatniego UDANEGO pobrania (nie nadpisywany przy nieudanym odświeżeniu)
+    // oraz data ostatniej sesji giełdowej – dwa różne pojęcia.
+    const updated = data.generated_at || getUpdatedAt(tf) || "—";
+    const session = lastSessionDate(data);
+    let info = `Aktualizacja: ${formatDateTime(updated)} | Ostatnia sesja: ${session} | ${instruments.length} instrumentów`;
+    if (errorCount) {
+        info += ` | ⚠ ${errorCount} z błędem pobierania`;
+    }
+    statusInfo.textContent = info;
 
     grid.innerHTML = instruments.map(inst => renderCard(inst)).join("");
     attachCardClicks();
@@ -219,6 +300,62 @@ function refreshDetail() {
     if (typeof window.renderZonesTable === "function") window.renderZonesTable(inst);
 }
 
+// Odświeżenie wszystkich interwałów z pominięciem cache.
+// userInitiated = true po kliknięciu przycisku AKTUALIZUJ (użytkownik może wywołać
+// odświeżenie w dowolnym momencie); automatyczne ładowanie przy otwarciu strony
+// nie ustawia tego flagi – nie uruchamia wielokrotnej aktualizacji w ciągu dnia.
+async function refreshAllData(userInitiated) {
+    if (userInitiated) {
+        setRefreshButton("working");
+    }
+    let ok = 0;
+    let fail = 0;
+    let refreshed = false;
+    for (const tf of ["D1", "W1", "MN1"]) {
+        try {
+            const data = await fetchTimeframeData(tf);
+            if (data) {
+                const previous = allData[tf];
+                allData[tf] = data;
+                storeUpdatedAt(tf, data.generated_at);
+                ok++;
+                if (!previous || previous.generated_at !== data.generated_at) {
+                    refreshed = true;
+                }
+            } else {
+                fail++;
+            }
+        } catch (err) {
+            console.error(`Błąd odświeżania ${tf}:`, err);
+            fail++;
+        }
+    }
+    render(currentTimeframe);
+    if (currentInstrument) {
+        refreshDetail();
+    }
+    if (userInitiated) {
+        if (ok > 0) {
+            setRefreshButton("ok");
+            const gen = allData["D1"] && allData["D1"].generated_at
+                ? allData["D1"].generated_at.slice(0, 16).replace("T", " ")
+                : "?";
+            showRefreshMessage(
+                refreshed ? `Dane zaktualizowane (${gen})` : `Dane już aktualne – brak nowej sesji (${gen})`,
+                "ok"
+            );
+        } else {
+            setRefreshButton("error");
+            showRefreshMessage(
+                "Błąd aktualizacji – nie udało się pobrać danych. Wyświetlane dane pochodzą z ostatniego udanego pobrania.",
+                "error"
+            );
+        }
+        setTimeout(() => setRefreshButton("idle"), 5000);
+    }
+    return { ok, fail };
+}
+
 // Główna inicjalizacja
 async function init() {
     let loaded = 0;
@@ -226,15 +363,18 @@ async function init() {
         const data = await fetchTimeframeData(tf);
         if (data) {
             allData[tf] = data;
+            storeUpdatedAt(tf, data.generated_at);
             loaded++;
         }
     }
     if (loaded === 0) {
-        statusInfo.textContent = "Brak danych – nie udało się pobrać plików JSON z backendu. Sprawdź połączenie lub spróbuj ponownie później.";
+        statusInfo.textContent = "Brak danych – nie udało się pobrać plików JSON z backendu. Sprawdź połączenie lub użyj przycisku AKTUALIZUJ, aby spróbować ponownie.";
         grid.innerHTML = "<div style='padding:16px;color:#d32f2f;text-align:center;'>Brak dostępnych danych rynkowych.</div>";
         return;
     }
     render(currentTimeframe);
 }
+
+btnRefresh.addEventListener("click", () => refreshAllData(true));
 
 init();

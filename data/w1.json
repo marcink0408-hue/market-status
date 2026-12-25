@@ -1,20 +1,20 @@
 {
   "interval": "W1",
-  "run_id": "2026-12-21T22:19:55.297835+00:00",
-  "generated_at": "2026-12-21T22:19:55.297835+00:00",
+  "run_id": "2026-12-25T03:26:34.811648+00:00",
+  "generated_at": "2026-12-25T03:26:34.811648+00:00",
   "instruments": [
     {
       "symbol": "us500",
       "name": "US500",
       "group": "INDEKSY",
       "provider_symbol": "^GSPC",
-      "last_close": 7349.160156,
+      "last_close": 7430.930176,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 7331.158683,
-      "ema_65": 7128.083386,
-      "ema_107": 6767.944759,
-      "ema_200": 6092.433188,
+      "ema_9": 7347.512687,
+      "ema_65": 7130.561265,
+      "ema_107": 6769.459019,
+      "ema_200": 6093.24682,
       "crossover_9_107": null,
       "crossover_9_200": null,
       "support_resistance_zones": [
@@ -196,6 +196,18 @@
           "timeframe": "W1",
           "last_test": "2016-11-07",
           "status": "PRZEBITA",
+          "source": "swing_high"
+        },
+        {
+          "type": "SUPPLY",
+          "lower_price": 7816.700195,
+          "upper_price": 7844.52002,
+          "center_price": 7830.610107,
+          "strength": 62.62,
+          "touches": 2,
+          "timeframe": "W1",
+          "last_test": "2026-10-12",
+          "status": "AKTUALNE",
           "source": "swing_high"
         },
         {
@@ -604,18 +616,6 @@
           "timeframe": "W1",
           "last_test": "2013-04-22",
           "status": "PRZEBITA",
-          "source": "swing_high"
-        },
-        {
-          "type": "SUPPLY",
-          "lower_price": 7816.700195,
-          "upper_price": 7844.52002,
-          "center_price": 7830.610107,
-          "strength": 61.45,
-          "touches": 2,
-          "timeframe": "W1",
-          "last_test": "2026-10-12",
-          "status": "AKTUALNE",
           "source": "swing_high"
         },
         {
@@ -4444,9 +4444,9 @@
         [
           1797829200000,
           7345.25,
-          7349.160156,
-          7316.620117,
-          7366.669922
+          7430.930176,
+          7277.359863,
+          7436.589844
         ]
       ],
       "ema_series": {
@@ -4850,7 +4850,7 @@
           7399.695487,
           7332.990374,
           7326.658315,
-          7331.158683
+          7347.512687
         ],
         "65": [
           2726.118206,
@@ -5252,7 +5252,7 @@
           7117.08785,
           7115.544882,
           7121.174737,
-          7128.083386
+          7130.561265
         ],
         "107": [
           2641.76717,
@@ -5654,7 +5654,7 @@
           6740.680055,
           6746.707645,
           6756.978431,
-          6767.944759
+          6769.459019
         ],
         "200": [
           2454.72675,
@@ -6056,7 +6056,7 @@
           6057.489488,
           6067.526109,
           6079.802766,
-          6092.433188
+          6093.24682
         ]
       },
       "supertrend": {
@@ -7669,8 +7669,8 @@
           6596.04337
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -7679,13 +7679,13 @@
       "name": "EU50",
       "group": "INDEKSY",
       "provider_symbol": "^STOXX50E",
-      "last_close": 6120.589844,
-      "last_close_date": "2026-12-14",
+      "last_close": 6257.189941,
+      "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 6145.137856,
-      "ema_65": 5976.443137,
-      "ema_107": 5738.716387,
-      "ema_200": 5300.126109,
+      "ema_9": 6167.548273,
+      "ema_65": 5984.950616,
+      "ema_107": 5748.317749,
+      "ema_200": 5309.649132,
       "crossover_9_107": null,
       "crossover_9_200": null,
       "support_resistance_zones": [
@@ -7697,7 +7697,7 @@
           "strength": 78.0,
           "touches": 7,
           "timeframe": "W1",
-          "last_test": "2020-10-26",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7709,7 +7709,7 @@
           "strength": 70.0,
           "touches": 5,
           "timeframe": "W1",
-          "last_test": "2022-10-10",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7721,7 +7721,7 @@
           "strength": 66.0,
           "touches": 4,
           "timeframe": "W1",
-          "last_test": "2022-10-17",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7733,7 +7733,7 @@
           "strength": 66.0,
           "touches": 4,
           "timeframe": "W1",
-          "last_test": "2023-11-06",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7745,7 +7745,7 @@
           "strength": 66.0,
           "touches": 4,
           "timeframe": "W1",
-          "last_test": "2022-11-07",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7757,7 +7757,7 @@
           "strength": 66.0,
           "touches": 4,
           "timeframe": "W1",
-          "last_test": "2023-01-02",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7769,7 +7769,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2020-03-23",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7781,7 +7781,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2020-03-30",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7793,7 +7793,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2023-10-23",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7805,7 +7805,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2020-03-23",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7817,7 +7817,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2020-11-02",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7829,7 +7829,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2024-01-15",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7841,7 +7841,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2024-08-05",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7853,7 +7853,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2025-04-28",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7865,7 +7865,7 @@
           "strength": 62.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2026-03-30",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7877,7 +7877,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2012-06-04",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7889,7 +7889,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2020-03-23",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7901,7 +7901,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2020-03-30",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7913,7 +7913,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2020-11-02",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7925,7 +7925,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2020-11-02",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7937,7 +7937,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2022-10-10",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7949,7 +7949,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2022-10-17",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7961,7 +7961,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2022-10-24",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7973,7 +7973,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2023-10-30",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -7985,7 +7985,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2020-05-11",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -7997,7 +7997,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2020-05-18",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -8009,7 +8009,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2020-05-18",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -8021,7 +8021,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2020-11-02",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -8033,7 +8033,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2022-10-10",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -8045,7 +8045,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2022-10-17",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -8057,7 +8057,7 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2022-10-31",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
         },
@@ -8069,9 +8069,21 @@
           "strength": 58.0,
           "touches": 2,
           "timeframe": "W1",
-          "last_test": "2025-04-07",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_high"
+        },
+        {
+          "type": "DEMAND",
+          "lower_price": 0.0,
+          "upper_price": 1765.48999,
+          "center_price": 882.744995,
+          "strength": 43.0,
+          "touches": 2,
+          "timeframe": "W1",
+          "last_test": "2026-12-21",
+          "status": "AKTUALNE",
+          "source": "swing_low"
         }
       ],
       "entry_sl_tp": {
@@ -8083,13 +8095,6 @@
         "rr_ratio": null
       },
       "candles": [
-        [
-          1555884000000,
-          3494.399902,
-          3500.409912,
-          3476.280029,
-          3515.149902
-        ],
         [
           1556488800000,
           3494.469971,
@@ -10882,11 +10887,17 @@
           6120.589844,
           5940.830078,
           6126.810059
+        ],
+        [
+          1797807600000,
+          6125.060059,
+          6257.189941,
+          0.0,
+          6261.959961
         ]
       ],
       "ema_series": {
         "9": [
-          3397.713125,
           3418.666496,
           3407.143207,
           3410.842544,
@@ -11285,10 +11296,10 @@
           6162.410028,
           6170.23603,
           6151.274859,
-          6145.137856
+          6145.137856,
+          6167.548273
         ],
         "65": [
-          3326.0021,
           3331.349915,
           3332.249919,
           3335.079918,
@@ -11687,10 +11698,10 @@
           5961.428327,
           5968.704439,
           5971.938553,
-          5976.443137
+          5976.443137,
+          5984.950616
         ],
         "107": [
-          3334.508583,
           3337.619165,
           3338.05307,
           3339.675048,
@@ -12089,10 +12100,10 @@
           5716.031288,
           5725.022191,
           5731.511227,
-          5738.716387
+          5738.716387,
+          5748.317749
         ],
         "200": [
-          3294.284544,
           3296.356141,
           3296.999861,
           3298.279861,
@@ -12491,12 +12502,12 @@
           5274.783914,
           5284.005368,
           5291.880242,
-          5300.126109
+          5300.126109,
+          5309.649132
         ]
       },
       "supertrend": {
         "value": [
-          3253.668666,
           3269.946416,
           3269.946416,
           3269.946416,
@@ -12895,7 +12906,8 @@
           6608.788478,
           6608.788478,
           6608.788478,
-          6608.788478
+          6608.788478,
+          5569.183087
         ],
         "trend": [
           1,
@@ -12941,7 +12953,6 @@
           1,
           1,
           1,
-          1,
           -1,
           -1,
           -1,
@@ -13293,6 +13304,7 @@
           1,
           1,
           1,
+          -1,
           -1,
           -1,
           -1,
@@ -13300,7 +13312,6 @@
           -1
         ],
         "upper": [
-          3573.77532,
           3573.77532,
           3573.77532,
           3573.77532,
@@ -13699,10 +13710,10 @@
           6608.788478,
           6608.788478,
           6608.788478,
-          6608.788478
+          6608.788478,
+          5569.183087
         ],
         "lower": [
-          3253.668666,
           3269.946416,
           3269.946416,
           3269.946416,
@@ -14101,11 +14112,12 @@
           5377.851251,
           5564.442102,
           5564.442102,
+          5564.442102,
           5564.442102
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -14114,13 +14126,13 @@
       "name": "UK100",
       "group": "INDEKSY",
       "provider_symbol": "^FTSE",
-      "last_close": 10753.450195,
+      "last_close": 10938.0,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 10733.987781,
-      "ema_65": 10273.375816,
-      "ema_107": 9845.19599,
-      "ema_200": 9155.630083,
+      "ema_9": 10770.897742,
+      "ema_65": 10278.968234,
+      "ema_107": 9848.613579,
+      "ema_200": 9157.466399,
       "crossover_9_107": null,
       "crossover_9_200": null,
       "support_resistance_zones": [
@@ -14197,6 +14209,18 @@
           "source": "swing_high"
         },
         {
+          "type": "SUPPLY",
+          "lower_price": 10934.900391,
+          "upper_price": 11025.599609,
+          "center_price": 10983.333333,
+          "strength": 71.61,
+          "touches": 3,
+          "timeframe": "W1",
+          "last_test": "2026-12-21",
+          "status": "AKTUALNE",
+          "source": "swing_high"
+        },
+        {
           "type": "DEMAND",
           "lower_price": 2938.800049,
           "upper_price": 2975.0,
@@ -14266,18 +14290,6 @@
           "timeframe": "W1",
           "last_test": "2025-04-07",
           "status": "PRZEBITA",
-          "source": "swing_high"
-        },
-        {
-          "type": "SUPPLY",
-          "lower_price": 10934.900391,
-          "upper_price": 11025.599609,
-          "center_price": 10983.333333,
-          "strength": 69.89,
-          "touches": 3,
-          "timeframe": "W1",
-          "last_test": "2026-12-07",
-          "status": "AKTUALNE",
           "source": "swing_high"
         },
         {
@@ -14381,7 +14393,7 @@
           "lower_price": 10330.0,
           "upper_price": 10367.299805,
           "center_price": 10348.649902,
-          "strength": 64.24,
+          "strength": 62.61,
           "touches": 2,
           "timeframe": "W1",
           "last_test": "2026-11-23",
@@ -17590,9 +17602,9 @@
         [
           1797811200000,
           10685.200195,
-          10753.450195,
-          10661.370117,
-          10753.450195
+          10938.0,
+          10661.400391,
+          10954.929688
         ]
       ],
       "ema_series": {
@@ -17996,7 +18008,7 @@
           10727.528366,
           10740.202771,
           10729.122178,
-          10733.987781
+          10770.897742
         ],
         "65": [
           7242.002222,
@@ -18398,7 +18410,7 @@
           10227.989772,
           10245.047669,
           10258.373492,
-          10273.375816
+          10278.968234
         ],
         "107": [
           7214.562703,
@@ -18800,7 +18812,7 @@
           9793.422385,
           9811.8942,
           9828.059119,
-          9845.19599
+          9848.613579
         ],
         "200": [
           7056.406962,
@@ -19202,7 +19214,7 @@
           9107.289308,
           9124.041657,
           9139.571589,
-          9155.630083
+          9157.466399
         ]
       },
       "supertrend": {
@@ -20815,8 +20827,8 @@
           10151.464784
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -20825,13 +20837,13 @@
       "name": "GOLD",
       "group": "SUROWCE",
       "provider_symbol": "GC=F",
-      "last_close": 3634.600098,
+      "last_close": 3646.699951,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 3784.528583,
-      "ema_65": 4068.217315,
-      "ema_107": 3836.456972,
-      "ema_200": 3339.402066,
+      "ema_9": 3786.948554,
+      "ema_65": 4068.583977,
+      "ema_107": 3836.681043,
+      "ema_200": 3339.522462,
       "crossover_9_107": {
         "direction": "SHORT",
         "date": "2026-12-14 00:00:00-05:00",
@@ -20882,7 +20894,7 @@
           "lower_price": 3476.300049,
           "upper_price": 3509.899902,
           "center_price": 3493.099976,
-          "strength": 64.11,
+          "strength": 63.79,
           "touches": 2,
           "timeframe": "W1",
           "last_test": "2026-11-23",
@@ -21336,11 +21348,11 @@
       ],
       "entry_sl_tp": {
         "direction": "SHORT",
-        "entry": 3634.600098,
+        "entry": 3646.699951,
         "sl": 4755.0,
         "tp": 1823.5,
-        "risk_pct": 30.8259,
-        "rr_ratio": 0.6186
+        "risk_pct": 30.3919,
+        "rr_ratio": 0.6079
       },
       "candles": [
         [
@@ -24139,8 +24151,8 @@
         [
           1797829200000,
           3677.899902,
-          3634.600098,
-          3628.800049,
+          3646.699951,
+          3581.600098,
           3708.0
         ]
       ],
@@ -24545,7 +24557,7 @@
           3886.623019,
           3858.038405,
           3822.010705,
-          3784.528583
+          3786.948554
         ],
         "65": [
           1271.037741,
@@ -24947,7 +24959,7 @@
           4105.347751,
           4094.388726,
           4081.767853,
-          4068.217315
+          4068.583977
         ],
         "107": [
           1267.462514,
@@ -25349,7 +25361,7 @@
           3845.208891,
           3843.329096,
           3840.265592,
-          3836.456972
+          3836.681043
         ],
         "200": [
           1266.980003,
@@ -25751,7 +25763,7 @@
           3328.875843,
           3333.003446,
           3336.435252,
-          3339.402066
+          3339.522462
         ]
       },
       "supertrend": {
@@ -27364,8 +27376,8 @@
           3053.642144
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -27374,13 +27386,13 @@
       "name": "SILVER",
       "group": "SUROWCE",
       "provider_symbol": "SI=F",
-      "last_close": 42.285,
+      "last_close": 42.752998,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 46.240803,
-      "ema_65": 57.070206,
-      "ema_107": 53.143368,
-      "ema_200": 45.014565,
+      "ema_9": 46.334402,
+      "ema_65": 57.084387,
+      "ema_107": 53.152035,
+      "ema_200": 45.019221,
       "crossover_9_107": {
         "direction": "SHORT",
         "date": "2026-11-16 00:00:00-05:00",
@@ -27921,11 +27933,11 @@
       ],
       "entry_sl_tp": {
         "direction": "SHORT",
-        "entry": 42.285,
+        "entry": 42.752998,
         "sl": 71.160004,
         "tp": 26.695,
-        "risk_pct": 68.2866,
-        "rr_ratio": 1.8521
+        "risk_pct": 66.4445,
+        "rr_ratio": 1.769
       },
       "candles": [
         [
@@ -30723,10 +30735,10 @@
         ],
         [
           1797829200000,
-          43.040001,
-          42.285,
-          42.099998,
-          43.84
+          42.715,
+          42.752998,
+          40.759998,
+          43.064999
         ]
       ],
       "ema_series": {
@@ -31130,7 +31142,7 @@
           49.615365,
           48.350692,
           47.229753,
-          46.240803
+          46.334402
         ],
         "65": [
           15.474836,
@@ -31532,7 +31544,7 @@
           58.453761,
           57.994313,
           57.532243,
-          57.070206
+          57.084387
         ],
         "107": [
           15.849544,
@@ -31934,7 +31946,7 @@
           53.741801,
           53.548286,
           53.348243,
-          53.143368
+          53.152035
         ],
         "200": [
           16.738953,
@@ -32336,7 +32348,7 @@
           45.082893,
           45.065073,
           45.041997,
-          45.014565
+          45.019221
         ]
       },
       "supertrend": {
@@ -32740,7 +32752,7 @@
           57.800905,
           57.800905,
           56.740303,
-          56.265072
+          55.377071
         ],
         "trend": [
           1,
@@ -33544,7 +33556,7 @@
           57.800905,
           57.800905,
           56.740303,
-          56.265072
+          55.377071
         ],
         "lower": [
           14.829141,
@@ -33949,8 +33961,8 @@
           35.768658
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -33959,13 +33971,13 @@
       "name": "COPPER",
       "group": "SUROWCE",
       "provider_symbol": "HG=F",
-      "last_close": 5.4985,
+      "last_close": 5.5135,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 5.706314,
-      "ema_65": 5.832205,
-      "ema_107": 5.525495,
-      "ema_200": 5.027295,
+      "ema_9": 5.709314,
+      "ema_65": 5.83266,
+      "ema_107": 5.525773,
+      "ema_200": 5.027444,
       "crossover_9_107": null,
       "crossover_9_200": null,
       "support_resistance_zones": [
@@ -37254,10 +37266,10 @@
         ],
         [
           1797829200000,
-          5.4645,
-          5.4985,
-          5.462,
-          5.546
+          5.45,
+          5.5135,
+          5.361,
+          5.5475
         ]
       ],
       "ema_series": {
@@ -37661,7 +37673,7 @@
           5.967856,
           5.852085,
           5.758268,
-          5.706314
+          5.709314
         ],
         "65": [
           2.845365,
@@ -38063,7 +38075,7 @@
           5.871622,
           5.856997,
           5.842634,
-          5.832205
+          5.83266
         ],
         "107": [
           2.821768,
@@ -38465,7 +38477,7 @@
           5.531338,
           5.528703,
           5.526004,
-          5.525495
+          5.525773
         ],
         "200": [
           2.806441,
@@ -38867,7 +38879,7 @@
           5.015217,
           5.018936,
           5.022559,
-          5.027295
+          5.027444
         ]
       },
       "supertrend": {
@@ -40477,11 +40489,11 @@
           4.639426,
           4.639426,
           4.639426,
-          4.689502
+          4.639426
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -40490,13 +40502,13 @@
       "name": "EURPLN",
       "group": "WALUTY",
       "provider_symbol": "EURPLN=X",
-      "last_close": 4.4218,
+      "last_close": 4.4124,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 4.426506,
-      "ema_65": 4.322249,
-      "ema_107": 4.314584,
-      "ema_200": 4.340052,
+      "ema_9": 4.424625,
+      "ema_65": 4.321964,
+      "ema_107": 4.31441,
+      "ema_200": 4.339958,
       "crossover_9_107": null,
       "crossover_9_200": null,
       "support_resistance_zones": [
@@ -40505,7 +40517,7 @@
           "lower_price": 4.2211,
           "upper_price": 4.24963,
           "center_price": 4.234155,
-          "strength": 94.45,
+          "strength": 94.65,
           "touches": 11,
           "timeframe": "W1",
           "last_test": "2026-08-10",
@@ -40517,7 +40529,7 @@
           "lower_price": 4.1416,
           "upper_price": 4.2171,
           "center_price": 4.179267,
-          "strength": 94.21,
+          "strength": 94.41,
           "touches": 19,
           "timeframe": "W1",
           "last_test": "2026-04-20",
@@ -40529,7 +40541,7 @@
           "lower_price": 4.1663,
           "upper_price": 4.24177,
           "center_price": 4.216003,
-          "strength": 93.8,
+          "strength": 94.0,
           "touches": 12,
           "timeframe": "W1",
           "last_test": "2026-08-10",
@@ -40541,7 +40553,7 @@
           "lower_price": 4.036,
           "upper_price": 4.11,
           "center_price": 4.082746,
-          "strength": 92.01,
+          "strength": 92.21,
           "touches": 13,
           "timeframe": "W1",
           "last_test": "2025-03-10",
@@ -40553,7 +40565,7 @@
           "lower_price": 4.48917,
           "upper_price": 4.53297,
           "center_price": 4.510131,
-          "strength": 89.05,
+          "strength": 89.34,
           "touches": 8,
           "timeframe": "W1",
           "last_test": "2026-12-07",
@@ -40565,10 +40577,10 @@
           "lower_price": 4.3699,
           "upper_price": 4.414,
           "center_price": 4.382845,
-          "strength": 75.32,
+          "strength": 75.54,
           "touches": 4,
           "timeframe": "W1",
-          "last_test": "2026-11-16",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_low"
         },
@@ -40577,7 +40589,7 @@
           "lower_price": 4.305,
           "upper_price": 4.32,
           "center_price": 4.31095,
-          "strength": 73.53,
+          "strength": 73.74,
           "touches": 4,
           "timeframe": "W1",
           "last_test": "2026-10-05",
@@ -40589,10 +40601,10 @@
           "lower_price": 4.4347,
           "upper_price": 4.4781,
           "center_price": 4.451587,
-          "strength": 71.22,
+          "strength": 71.0,
           "touches": 3,
           "timeframe": "W1",
-          "last_test": "2026-12-14",
+          "last_test": "2026-12-21",
           "status": "PRZEBITA",
           "source": "swing_low"
         },
@@ -40625,7 +40637,7 @@
           "lower_price": 4.60381,
           "upper_price": 4.6368,
           "center_price": 4.617037,
-          "strength": 67.51,
+          "strength": 67.29,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2023-10-02",
@@ -40637,7 +40649,7 @@
           "lower_price": 3.964,
           "upper_price": 4.013,
           "center_price": 3.99045,
-          "strength": 66.2,
+          "strength": 66.39,
           "touches": 4,
           "timeframe": "W1",
           "last_test": "2015-05-04",
@@ -40661,7 +40673,7 @@
           "lower_price": 4.6702,
           "upper_price": 4.72438,
           "center_price": 4.696337,
-          "strength": 65.77,
+          "strength": 65.54,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2023-09-18",
@@ -40673,7 +40685,7 @@
           "lower_price": 4.0986,
           "upper_price": 4.13,
           "center_price": 4.115667,
-          "strength": 65.05,
+          "strength": 65.24,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2025-03-10",
@@ -43509,10 +43521,10 @@
         ],
         [
           1797811200000,
-          4.4222,
-          4.4218,
-          4.4216,
-          4.4333
+          4.42682,
+          4.4124,
+          4.4095,
+          4.44358
         ]
       ],
       "ema_series": {
@@ -43916,7 +43928,7 @@
           4.417784,
           4.427027,
           4.427682,
-          4.426506
+          4.424625
         ],
         "65": [
           4.281142,
@@ -44318,7 +44330,7 @@
           4.311028,
           4.315664,
           4.319138,
-          4.322249
+          4.321964
         ],
         "107": [
           4.274941,
@@ -44720,7 +44732,7 @@
           4.307441,
           4.31034,
           4.312561,
-          4.314584
+          4.31441
         ],
         "200": [
           4.260917,
@@ -45122,7 +45134,7 @@
           4.337052,
           4.338315,
           4.33923,
-          4.340052
+          4.339958
         ]
       },
       "supertrend": {
@@ -46735,8 +46747,8 @@
           4.311084
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -46745,13 +46757,13 @@
       "name": "EURUSD",
       "group": "WALUTY",
       "provider_symbol": "EURUSD=X",
-      "last_close": 1.070778,
+      "last_close": 1.070549,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 1.09011,
-      "ema_65": 1.134398,
-      "ema_107": 1.132021,
-      "ema_200": 1.124503,
+      "ema_9": 1.090065,
+      "ema_65": 1.134391,
+      "ema_107": 1.132016,
+      "ema_200": 1.124501,
       "crossover_9_107": {
         "direction": "SHORT",
         "date": "2026-10-12 00:00:00+01:00",
@@ -46772,7 +46784,7 @@
           "lower_price": 1.135718,
           "upper_price": 1.154654,
           "center_price": 1.14485,
-          "strength": 92.92,
+          "strength": 92.9,
           "touches": 10,
           "timeframe": "W1",
           "last_test": "2026-09-28",
@@ -46784,7 +46796,7 @@
           "lower_price": 1.15141,
           "upper_price": 1.170453,
           "center_price": 1.161182,
-          "strength": 83.36,
+          "strength": 83.33,
           "touches": 8,
           "timeframe": "W1",
           "last_test": "2026-09-14",
@@ -46796,7 +46808,7 @@
           "lower_price": 1.113945,
           "upper_price": 1.130199,
           "center_price": 1.122529,
-          "strength": 82.73,
+          "strength": 82.7,
           "touches": 7,
           "timeframe": "W1",
           "last_test": "2026-11-09",
@@ -46820,7 +46832,7 @@
           "lower_price": 1.033987,
           "upper_price": 1.046003,
           "center_price": 1.038988,
-          "strength": 77.13,
+          "strength": 77.15,
           "touches": 5,
           "timeframe": "W1",
           "last_test": "2025-03-03",
@@ -46829,22 +46841,10 @@
         },
         {
           "type": "DEMAND",
-          "lower_price": 1.065167,
-          "upper_price": 1.069553,
-          "center_price": 1.066746,
-          "strength": 75.19,
-          "touches": 5,
-          "timeframe": "W1",
-          "last_test": "2026-12-21",
-          "status": "AKTUALNE",
-          "source": "swing_low"
-        },
-        {
-          "type": "DEMAND",
           "lower_price": 1.049681,
           "upper_price": 1.060412,
           "center_price": 1.054082,
-          "strength": 74.29,
+          "strength": 74.31,
           "touches": 4,
           "timeframe": "W1",
           "last_test": "2025-03-03",
@@ -46877,10 +46877,22 @@
         },
         {
           "type": "DEMAND",
+          "lower_price": 1.065167,
+          "upper_price": 1.069553,
+          "center_price": 1.06668,
+          "strength": 73.7,
+          "touches": 5,
+          "timeframe": "W1",
+          "last_test": "2026-12-21",
+          "status": "AKTUALNE",
+          "source": "swing_low"
+        },
+        {
+          "type": "DEMAND",
           "lower_price": 1.110556,
           "upper_price": 1.122322,
           "center_price": 1.115652,
-          "strength": 70.74,
+          "strength": 70.71,
           "touches": 4,
           "timeframe": "W1",
           "last_test": "2026-11-09",
@@ -46892,7 +46904,7 @@
           "lower_price": 1.08127,
           "upper_price": 1.091906,
           "center_price": 1.087109,
-          "strength": 70.52,
+          "strength": 70.5,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2026-12-07",
@@ -46904,7 +46916,7 @@
           "lower_price": 1.130224,
           "upper_price": 1.147013,
           "center_price": 1.13816,
-          "strength": 70.52,
+          "strength": 70.49,
           "touches": 5,
           "timeframe": "W1",
           "last_test": "2026-09-28",
@@ -46940,7 +46952,7 @@
           "lower_price": 1.097803,
           "upper_price": 1.107,
           "center_price": 1.102487,
-          "strength": 68.57,
+          "strength": 68.55,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2026-11-23",
@@ -47094,11 +47106,11 @@
       ],
       "entry_sl_tp": {
         "direction": "SHORT",
-        "entry": 1.070778,
+        "entry": 1.070549,
         "sl": 1.097803,
         "tp": 1.069553,
-        "risk_pct": 2.5239,
-        "rr_ratio": 22.0612
+        "risk_pct": 2.5458,
+        "rr_ratio": 27.3635
       },
       "candles": [
         [
@@ -49896,10 +49908,10 @@
         ],
         [
           1797811200000,
-          1.066894,
-          1.070778,
-          1.066894,
-          1.072156
+          1.06784,
+          1.070549,
+          1.066462,
+          1.072041
         ]
       ],
       "ema_series": {
@@ -50303,7 +50315,7 @@
           1.10755,
           1.101813,
           1.094943,
-          1.09011
+          1.090065
         ],
         "65": [
           1.149014,
@@ -50705,7 +50717,7 @@
           1.140405,
           1.13854,
           1.136386,
-          1.134398
+          1.134391
         ],
         "107": [
           1.152173,
@@ -51107,7 +51119,7 @@
           1.135464,
           1.134416,
           1.133176,
-          1.132021
+          1.132016
         ],
         "200": [
           1.163773,
@@ -51509,7 +51521,7 @@
           1.126092,
           1.125622,
           1.125043,
-          1.124503
+          1.124501
         ]
       },
       "supertrend": {
@@ -51913,7 +51925,7 @@
           1.125211,
           1.121962,
           1.111828,
-          1.106046
+          1.105868
         ],
         "trend": [
           -1,
@@ -52717,7 +52729,7 @@
           1.125211,
           1.121962,
           1.111828,
-          1.106046
+          1.105868
         ],
         "lower": [
           1.08062,
@@ -53122,8 +53134,8 @@
           1.043966
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -53132,13 +53144,13 @@
       "name": "USDPLN",
       "group": "WALUTY",
       "provider_symbol": "USDPLN=X",
-      "last_close": 4.1297,
+      "last_close": 4.1227,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 4.064341,
-      "ema_65": 3.816719,
-      "ema_107": 3.818733,
-      "ema_200": 3.869275,
+      "ema_9": 4.062941,
+      "ema_65": 3.816507,
+      "ema_107": 3.818604,
+      "ema_200": 3.869205,
       "crossover_9_107": null,
       "crossover_9_200": {
         "direction": "LONG",
@@ -53153,7 +53165,7 @@
           "lower_price": 3.79445,
           "upper_price": 3.85864,
           "center_price": 3.828261,
-          "strength": 88.66,
+          "strength": 88.82,
           "touches": 9,
           "timeframe": "W1",
           "last_test": "2026-09-28",
@@ -53165,11 +53177,11 @@
           "lower_price": 4.05716,
           "upper_price": 4.12385,
           "center_price": 4.089929,
-          "strength": 87.05,
+          "strength": 87.22,
           "touches": 7,
           "timeframe": "W1",
-          "last_test": "2026-12-07",
-          "status": "PRZEBITA",
+          "last_test": "2026-12-21",
+          "status": "AKTUALNE",
           "source": "swing_high"
         },
         {
@@ -53189,7 +53201,7 @@
           "lower_price": 3.9658,
           "upper_price": 4.0237,
           "center_price": 3.991568,
-          "strength": 80.73,
+          "strength": 80.9,
           "touches": 6,
           "timeframe": "W1",
           "last_test": "2026-11-16",
@@ -53201,7 +53213,7 @@
           "lower_price": 3.752063,
           "upper_price": 3.8059,
           "center_price": 3.776998,
-          "strength": 79.51,
+          "strength": 79.66,
           "touches": 7,
           "timeframe": "W1",
           "last_test": "2026-09-21",
@@ -53213,12 +53225,24 @@
           "lower_price": 4.15557,
           "upper_price": 4.19985,
           "center_price": 4.188145,
-          "strength": 77.31,
+          "strength": 77.6,
           "touches": 5,
           "timeframe": "W1",
-          "last_test": "2026-12-14",
+          "last_test": "2026-12-21",
           "status": "AKTUALNE",
           "source": "swing_high"
+        },
+        {
+          "type": "DEMAND",
+          "lower_price": 3.850672,
+          "upper_price": 3.9091,
+          "center_price": 3.878646,
+          "strength": 74.11,
+          "touches": 5,
+          "timeframe": "W1",
+          "last_test": "2026-11-09",
+          "status": "AKTUALNE",
+          "source": "swing_low"
         },
         {
           "type": "DEMAND",
@@ -53245,23 +53269,11 @@
           "source": "swing_low"
         },
         {
-          "type": "DEMAND",
-          "lower_price": 3.850672,
-          "upper_price": 3.9091,
-          "center_price": 3.878646,
-          "strength": 73.95,
-          "touches": 5,
-          "timeframe": "W1",
-          "last_test": "2026-11-09",
-          "status": "AKTUALNE",
-          "source": "swing_low"
-        },
-        {
           "type": "SUPPLY",
           "lower_price": 3.87609,
           "upper_price": 3.9332,
           "center_price": 3.907923,
-          "strength": 70.55,
+          "strength": 70.71,
           "touches": 4,
           "timeframe": "W1",
           "last_test": "2026-11-09",
@@ -53297,7 +53309,7 @@
           "lower_price": 4.259291,
           "upper_price": 4.30631,
           "center_price": 4.281497,
-          "strength": 68.29,
+          "strength": 68.12,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2023-10-16",
@@ -53439,11 +53451,11 @@
       ],
       "entry_sl_tp": {
         "direction": "LONG",
-        "entry": 4.1297,
+        "entry": 4.1227,
         "sl": 3.9091,
         "tp": 4.15557,
-        "risk_pct": 5.3418,
-        "rr_ratio": 8.5273
+        "risk_pct": 5.1811,
+        "rr_ratio": 6.4983
       },
       "candles": [
         [
@@ -56241,10 +56253,10 @@
         ],
         [
           1797811200000,
-          4.1461,
-          4.1297,
-          4.1292,
-          4.1537
+          4.14555,
+          4.1227,
+          4.1227,
+          4.16039
         ]
       ],
       "ema_series": {
@@ -56648,7 +56660,7 @@
           3.992628,
           4.022022,
           4.048002,
-          4.064341
+          4.062941
         ],
         "65": [
           3.724343,
@@ -57050,7 +57062,7 @@
           3.785425,
           3.796158,
           3.806938,
-          3.816719
+          3.816507
         ],
         "107": [
           3.712869,
@@ -57452,7 +57464,7 @@
           3.800183,
           3.806469,
           3.812866,
-          3.818733
+          3.818604
         ],
         "200": [
           3.674482,
@@ -57854,7 +57866,7 @@
           3.861019,
           3.863791,
           3.866658,
-          3.869275
+          3.869205
         ]
       },
       "supertrend": {
@@ -59467,8 +59479,8 @@
           3.959199
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -59477,13 +59489,13 @@
       "name": "USDJPY",
       "group": "WALUTY",
       "provider_symbol": "USDJPY=X",
-      "last_close": 161.580002,
+      "last_close": 161.882004,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 160.237229,
-      "ema_65": 157.1643,
-      "ema_107": 154.836597,
-      "ema_200": 149.063561,
+      "ema_9": 160.29763,
+      "ema_65": 157.173451,
+      "ema_107": 154.84219,
+      "ema_200": 149.066566,
       "crossover_9_107": null,
       "crossover_9_200": null,
       "support_resistance_zones": [
@@ -59588,7 +59600,7 @@
           "lower_price": 157.886993,
           "upper_price": 159.960999,
           "center_price": 159.035748,
-          "strength": 74.36,
+          "strength": 74.17,
           "touches": 4,
           "timeframe": "W1",
           "last_test": "2026-11-30",
@@ -59660,7 +59672,7 @@
           "lower_price": 150.914993,
           "upper_price": 151.936996,
           "center_price": 151.584997,
-          "strength": 65.72,
+          "strength": 65.54,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2025-10-27",
@@ -59672,7 +59684,7 @@
           "lower_price": 160.701996,
           "upper_price": 162.190002,
           "center_price": 161.611333,
-          "strength": 64.32,
+          "strength": 64.22,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2026-12-21",
@@ -59684,7 +59696,7 @@
           "lower_price": 146.75,
           "upper_price": 148.582001,
           "center_price": 147.654002,
-          "strength": 63.39,
+          "strength": 63.22,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2025-09-29",
@@ -59696,7 +59708,7 @@
           "lower_price": 146.201996,
           "upper_price": 146.494995,
           "center_price": 146.304662,
-          "strength": 62.57,
+          "strength": 62.4,
           "touches": 3,
           "timeframe": "W1",
           "last_test": "2025-09-15",
@@ -59708,7 +59720,7 @@
           "lower_price": 152.139999,
           "upper_price": 152.278,
           "center_price": 152.209,
-          "strength": 62.2,
+          "strength": 62.02,
           "touches": 2,
           "timeframe": "W1",
           "last_test": "2026-09-07",
@@ -62712,10 +62724,10 @@
         ],
         [
           1797811200000,
-          161.697006,
-          161.580002,
-          161.410004,
-          161.934006
+          161.720001,
+          161.882004,
+          161.382996,
+          162.024002
         ]
       ],
       "ema_series": {
@@ -63119,7 +63131,7 @@
           158.956777,
           159.43942,
           159.901536,
-          160.237229
+          160.29763
         ],
         "65": [
           111.011981,
@@ -63521,7 +63533,7 @@
           156.73834,
           156.878694,
           157.026309,
-          157.1643
+          157.173451
         ],
         "107": [
           110.940264,
@@ -63923,7 +63935,7 @@
           154.448342,
           154.576521,
           154.709363,
-          154.836597
+          154.84219
         ],
         "200": [
           110.019523,
@@ -64325,7 +64337,7 @@
           148.68276,
           148.809001,
           148.937767,
-          149.063561
+          149.066566
         ]
       },
       "supertrend": {
@@ -65935,11 +65947,11 @@
           154.256643,
           154.911532,
           155.645624,
-          156.258466
+          156.254858
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     },
@@ -65948,13 +65960,13 @@
       "name": "BITCOIN",
       "group": "KRIPTO",
       "provider_symbol": "BTC-USD",
-      "last_close": 44946.519531,
+      "last_close": 49243.339844,
       "last_close_date": "2026-12-21",
       "data_status": "AKTUALNE",
-      "ema_9": 56090.420935,
-      "ema_65": 74173.994863,
-      "ema_107": 75290.612965,
-      "ema_200": 68600.874705,
+      "ema_9": 56949.784997,
+      "ema_65": 74304.201539,
+      "ema_107": 75370.183712,
+      "ema_200": 68643.629136,
       "crossover_9_107": {
         "direction": "SHORT",
         "date": "2026-11-09 00:00:00+00:00",
@@ -65997,11 +66009,11 @@
       ],
       "entry_sl_tp": {
         "direction": "SHORT",
-        "entry": 44946.519531,
+        "entry": 49243.339844,
         "sl": 87363.757812,
         "tp": 24930.296875,
-        "risk_pct": 94.3727,
-        "rr_ratio": 2.1191
+        "risk_pct": 77.4123,
+        "rr_ratio": 1.5679
       },
       "candles": [
         [
@@ -68799,10 +68811,10 @@
         ],
         [
           1797811200000,
-          46405.539062,
-          44946.519531,
-          44560.488281,
-          46405.539062
+          46406.328125,
+          49243.339844,
+          44472.089844,
+          49562.058594
         ]
       ],
       "ema_series": {
@@ -69206,7 +69218,7 @@
           65595.948298,
           61993.913326,
           58876.396286,
-          56090.420935
+          56949.784997
         ],
         "65": [
           5442.205687,
@@ -69608,7 +69620,7 @@
           76871.068698,
           75983.635509,
           75087.353467,
-          74173.994863
+          74304.201539
         ],
         "107": [
           5232.679127,
@@ -70010,7 +70022,7 @@
           76962.95385,
           76418.931991,
           75863.14303,
-          75290.612965
+          75370.183712
         ],
         "200": [
           4213.122415,
@@ -70412,7 +70424,7 @@
           69279.919102,
           69064.056956,
           68838.606918,
-          68600.874705
+          68643.629136
         ]
       },
       "supertrend": {
@@ -70816,7 +70828,7 @@
           76549.25314,
           72815.815716,
           68917.672621,
-          67353.728601
+          68917.672621
         ],
         "trend": [
           1,
@@ -71620,7 +71632,7 @@
           76549.25314,
           72815.815716,
           68917.672621,
-          67353.728601
+          68917.672621
         ],
         "lower": [
           4121.650701,
@@ -72025,8 +72037,8 @@
           39479.251069
         ]
       },
-      "run_id": "2026-12-21T22:19:55.297835+00:00",
-      "generated_at": "2026-12-21T22:19:55.297835+00:00",
+      "run_id": "2026-12-25T03:26:34.811648+00:00",
+      "generated_at": "2026-12-25T03:26:34.811648+00:00",
       "timeframe": "W1",
       "error": null
     }

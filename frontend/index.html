@@ -14,6 +14,10 @@
     </header>
 
     <div class="toolbar">
+        <div class="tab-group">
+            <button class="tab-btn active" data-view="skaner">SKANER</button>
+            <button class="tab-btn" data-view="setup">SETUP 3 ŚREDNICH</button>
+        </div>
         <div class="tf-group">
             <button class="tf-btn active" data-tf="D1">D1</button>
             <button class="tf-btn" data-tf="W1">W1</button>
@@ -29,6 +33,28 @@
     <section id="home-view" class="view visible">
         <div class="grid" id="instrumentGrid">
             <!-- Karty instrumentów wstrzykiwane przez JavaScript -->
+        </div>
+    </section>
+
+    <section id="setup-view" class="view">
+        <div class="setup-panel">
+            <table id="setupTable">
+                <thead>
+                    <tr>
+                        <th>Instrument</th>
+                        <th>Cena</th>
+                        <th>EMA 10 / LWMA 10</th>
+                        <th>SMMA 8 / LWMA 33</th>
+                        <th>EMA 10 / MMA 50</th>
+                        <th>Sygnał</th>
+                        <th>Entry</th>
+                        <th>SL</th>
+                        <th>TP</th>
+                        <th>RR</th>
+                    </tr>
+                </thead>
+                <tbody id="setupTableBody"></tbody>
+            </table>
         </div>
     </section>
 
@@ -74,7 +100,7 @@
                     <button class="filt" data-filtr="W1">W1</button>
                     <button class="filt" data-filtr="MN1">MN1</button>
                     <button class="filt" data-filtr="AKTUALNE">AKTUALNE</button>
-                    <button class="filt" data-filtr="PRZEBITA">PRZEBITA</button>
+                    <button class="filt" data-filtr="TESTOWANA">TESTOWANA</button>
                 </div>
                 <table id="zonesTable">
                     <thead>
@@ -104,5 +130,6 @@
     <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
     <script src="app.js"></script>
     <script src="app_detail.js"></script>
+    <script src="setup.js"></script>
 </body>
 </html>

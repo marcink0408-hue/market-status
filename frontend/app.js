@@ -5,6 +5,7 @@ let allData = {};          // dane per interwał (tf -> JSON z backendu)
 let currentInstrument = null;     // symbol otwartego instrumentu (widok szczegółowy)
 let highlightedZoneIndex = null;  // indeks strefy wyróżnionej w tabeli
 let zoneFilter = "all";
+let currentView = "skaner";       // "skaner" | "setup"
 
 let cfg = {
     ema9: true, ema65: true, ema107: true, ema200: true,
@@ -13,6 +14,7 @@ let cfg = {
 
 const tfBtns = document.querySelectorAll(".tf-btn");
 const grid = document.getElementById("instrumentGrid");
+const setupView = document.getElementById("setup-view");
 const statusInfo = document.getElementById("statusInfo");
 const homeView = document.getElementById("home-view");
 const detailView = document.getElementById("detail-view");
@@ -71,6 +73,20 @@ tfBtns.forEach(btn => {
         btn.classList.add("active");
         currentTimeframe = btn.dataset.tf;
         render(currentTimeframe);
+        if (currentInstrument) {
+            refreshDetail();
+        }
+    });
+});
+
+// Przyciski zakładek (SKANER / SETUP 3 ŚREDNICH)
+const tabBtns = document.querySelectorAll(".tab-btn");
+tabBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+        tabBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentView = btn.dataset.view;
+        switchView(currentView);
         if (currentInstrument) {
             refreshDetail();
         }
@@ -262,7 +278,8 @@ function attachCardClicks() {
 }
 
 function switchView(name) {
-    homeView.classList.toggle("visible", name === "home");
+    homeView.classList.toggle("visible", name === "home" || name === "skaner");
+    setupView.classList.toggle("visible", name === "setup");
     detailView.classList.toggle("visible", name === "detail");
     if (name === "detail") {
         // Kontener musi być widoczny przed inicjalizacją ECharts (wymiary 0x0 w ukrytym elemencie).
@@ -273,6 +290,10 @@ function switchView(name) {
                 window.chart.resize();
             }
         }, 150);
+    } else if (name === "setup") {
+        if (typeof window.renderSetup === "function") {
+            window.renderSetup(currentTimeframe);
+        }
     }
 }
 
@@ -373,6 +394,9 @@ async function init() {
         return;
     }
     render(currentTimeframe);
+    if (currentView === "setup" && typeof window.renderSetup === "function") {
+        window.renderSetup(currentTimeframe);
+    }
 }
 
 btnRefresh.addEventListener("click", () => refreshAllData(true));

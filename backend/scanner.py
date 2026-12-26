@@ -15,6 +15,7 @@ from .indicators import (
     supertrend,
     compute_entry_sl_tp,
 )
+from .setup_ma import analyze_setup_ma
 
 # Statusy danych
 STATUS_AKTUALNE = "AKTUALNE"
@@ -60,12 +61,17 @@ def fetch_data(provider_symbol: str, timeframe: str) -> pd.DataFrame | tuple[Non
         # Usuwamy wiersze z brakującymi wartościami close
         df = df.dropna(subset=["Close"])
 
+        # Usuwamy wiersze, w których Open/High/Low/Close to NaN lub <= 0, oraz High < Low
+        df = df.dropna(subset=["Open", "High", "Low", "Close"])
+        df = df[(df["Open"] > 0) & (df["High"] > 0) & (df["Low"] > 0) & (df["Close"] > 0)]
+        df = df[df["High"] >= df["Low"]]
+
         if df.empty:
             return None, STATUS_BRAK_DANYCH
 
         return df, None
     except Exception as exc:
-        return None, f"{STATUS_BLAD_POBIREANIA}: {exc}"
+        return None, f"{STATUS_BLAD_POBIERANIA}: {exc}"
 
 
 def _clean_series(s: pd.Series) -> list:
@@ -138,6 +144,7 @@ def analyze_instrument(
         "candles": [],
         "ema_series": {"9": [], "65": [], "107": [], "200": []},
         "supertrend": {"value": [], "trend": [], "upper": [], "lower": []},
+        "setup_ma": None,
         "run_id": run_id,
         "generated_at": generated_at,
         "timeframe": timeframe,
@@ -146,8 +153,8 @@ def analyze_instrument(
 
     if error is not None:
         # Określenie dokładnego statusu na podstawie komunikatu błędu
-        if error.startswith(STATUS_BLAD_POBIREANIA):
-            result["data_status"] = STATUS_BLAD_POBIREANIA
+        if error.startswith(STATUS_BLAD_POBIERANIA):
+            result["data_status"] = STATUS_BLAD_POBIERANIA
         else:
             result["data_status"] = STATUS_BRAK_DANYCH
         return result
@@ -191,6 +198,17 @@ def analyze_instrument(
         "upper": st["upper"][-k:],
         "lower": st["lower"][-k:],
     }
+
+    # --- Setup 3 średnich (przed wcześniejszym return dla braku EMA 200) ---
+    try:
+        result["setup_ma"] = analyze_setup_ma(
+            df,
+            timeframe=timeframe,
+            zones=[],
+            current_price=result["last_close"],
+        )
+    except Exception:
+        result["setup_ma"] = None
 
     # Sprawdzenie czy jest wystarczająco historii do EMA 200
     if n_bars < MIN_BARS_FOR_EMA_200:
@@ -238,14 +256,21 @@ def analyze_instrument(
         zones = analyze_support_resistance_zones(
             df,
             timeframe=timeframe,
-            order=5,
-            tolerance_pct=0.01,
-            min_touches=2,
         )
         result["support_resistance_zones"] = zones
     except Exception:
         result["support_resistance_zones"] = []
     zones = result["support_resistance_zones"]
+
+    # Aktualizuj setup_ma entry_sl_tp z rzeczywistymi strefami (jeśli sygnał LONG/SHORT)
+    if result.get("setup_ma") and result["setup_ma"].get("signal") in ("LONG", "SHORT"):
+        try:
+            crossover = {"direction": result["setup_ma"]["signal"]}
+            result["setup_ma"]["entry_sl_tp"] = compute_entry_sl_tp(
+                df, zones, crossover, result["last_close"],
+            )
+        except Exception:
+            pass
 
     # --- Entry / SL / TP (na podstawie sygnału EMA i rzeczywistych stref) ---
     signal = result["crossover_9_107"] or result["crossover_9_200"]

@@ -6,7 +6,6 @@ Strefy S/R obliczane na danych OHLC bez look-ahead bias.
 
 import numpy as np
 import pandas as pd
-from scipy.signal import argrelextrema
 
 
 def calculate_ema(prices: pd.Series, period: int) -> pd.Series:
@@ -93,67 +92,6 @@ def detect_crossover(ema_fast: pd.Series, ema_slow: pd.Series) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-def find_swing_points(
-    df: pd.DataFrame, order: int = 5
-) -> tuple[list[tuple[int, float]], list[tuple[int, float]]]:
-    """Wykrywa lokalne szczyty (swing highs) i dołki (swing lows).
-
-    Algorytm z analiza.py: argrelextrema z parametrem order definiującym
-    liczbę świec po obu stronach ekstremum wymaganych do potwierdzenia.
-
-    Zwraca:
-        swing_highs: lista (bar_index, cena_high) dla lokalnych maksimów
-        swing_lows:  lista (bar_index, cena_low)  dla lokalnych minimów
-    """
-    if df is None or df.empty:
-        return [], []
-
-    required = ["High", "Low"]
-    if not all(c in df.columns for c in required):
-        return [], []
-
-    high_idx = argrelextrema(df["High"].values, np.greater_equal, order=order)[0]
-    low_idx = argrelextrema(df["Low"].values, np.less_equal, order=order)[0]
-
-    swing_highs = [(int(i), float(df["High"].iloc[i])) for i in high_idx]
-    swing_lows = [(int(i), float(df["Low"].iloc[i])) for i in low_idx]
-
-    return swing_highs, swing_lows
-
-
-def cluster_price_levels(
-    prices: list[float], tolerance_pct: float = 0.01
-) -> list[list[float]]:
-    """Grupuje bliskie sobie poziomy cenowe w klastery.
-
-    Metoda z analiza.py: kolejne ceny są dopisywane do bieżącego klastra,
-    jeśli odchylają się od średniej klastra nie więcej niż tolerance_pct
-    (względnie, w stosunku do ceny).
-
-    Zwraca listę klastrów, gdzie każdy klaster to lista cen.
-    """
-    if not prices:
-        return []
-
-    sorted_prices = sorted(prices)
-    clusters: list[list[float]] = []
-    current_cluster = [sorted_prices[0]]
-
-    for price in sorted_prices[1:]:
-        cluster_mean = float(np.mean(current_cluster))
-        if cluster_mean == 0:
-            current_cluster.append(price)
-            continue
-        if abs(price - cluster_mean) / cluster_mean <= tolerance_pct:
-            current_cluster.append(price)
-        else:
-            clusters.append(current_cluster)
-            current_cluster = [price]
-    clusters.append(current_cluster)
-
-    return clusters
-
-
 def _reaction_strength(
     df: pd.DataFrame,
     pivot_idx: int,
@@ -188,177 +126,41 @@ def _reaction_strength(
     return min(max(move * 50.0, 0.0), 1.0)
 
 
-def _zone_status(
-    df: pd.DataFrame,
-    zone_type: str,
-    lower_price: float,
-    upper_price: float,
-) -> str:
-    """Określa czy strefa jest AKTUALNA czy PRZEBITA.
-
-    Zasady (brak look-ahead bias – oceniamy tylko zamknięte świece):
-    - SUPPORT/DEMAND: przebita jeśli Close spadł poniżej lower_price
-    - RESISTANCE/SUPPLY: przebita jeśli Close wzrósł powyżej upper_price
-    - W przeciwnym razie: AKTUALNE
-    """
-    if df is None or df.empty:
-        return "AKTUALNE"
-
-    closes = df["Close"].values
-    if len(closes) == 0:
-        return "AKTUALNE"
-
-    last_close = float(closes[-1])
-
-    if zone_type in ("SUPPORT", "DEMAND"):
-        if last_close < lower_price:
-            return "PRZEBITA"
-    elif zone_type in ("RESISTANCE", "SUPPLY"):
-        if last_close > upper_price:
-            return "PRZEBITA"
-
-    return "AKTUALNE"
-
-
-def _last_test_date(
-    df: pd.DataFrame,
-    zone_type: str,
-    lower_price: float,
-    upper_price: float,
-) -> str | None:
-    """Znajduje datę ostatniego testu strefy.
-
-    Test = cena dotknęła lub weszła w zakres strefy.
-    Szukamy od najnowszej świecy wstecz (bez look-ahead bias).
-    """
-    if df is None or df.empty:
-        return None
-
-    for i in range(len(df) - 1, -1, -1):
-        row_high = float(df["High"].iloc[i])
-        row_low = float(df["Low"].iloc[i])
-
-        if zone_type in ("SUPPORT", "DEMAND"):
-            if row_low <= upper_price and row_high >= lower_price:
-                return str(df.index[i].date())
-        else:
-            if row_high >= lower_price and row_low <= upper_price:
-                return str(df.index[i].date())
-
-    return None
-
-
-def _calc_strength(
-    touches: int,
-    reaction_quality: float,
-    last_test: str | None,
-    total_bars: int,
-    zone_type: str,
-    current_price: float,
-    lower_price: float,
-    upper_price: float,
-) -> float:
-    """Oblicza siłę strefy w skali 0–100.
-
-    Składniki:
-    - Liczba dotknięć (touches) – więcej = silniejsza
-    - Jakość reakcji ceny (0–1) – wyraźniejszy odbicie/odrzut = silniejsza
-    - Świeżość ostatniego testu – nowszy test = silniejsza
-    - Odległość od ceny bieżącej – bliższe strefy są bardziej istotne
-    """
-    if touches <= 0:
-        return 0.0
-
-    # Baza: liczba dotknięć (maksymalnie 40 pkt za 10+ dotknięć)
-    touch_score = min(touches / 10.0, 1.0) * 40.0
-
-    # Jakość reakcji (maksymalnie 30 pkt)
-    reaction_score = reaction_quality * 30.0
-
-    # Świeżość ostatniego testu (maksymalnie 20 pkt)
-    freshness_score = 20.0 if last_test is not None else 0.0
-
-    # Bliskość do ceny bieżącej (maksymalnie 10 pkt)
-    zone_center = (lower_price + upper_price) / 2.0
-    if current_price > 0:
-        dist_pct = abs(current_price - zone_center) / current_price
-        proximity_score = max(0.0, 10.0 * (1.0 - min(dist_pct * 10.0, 1.0)))
-    else:
-        proximity_score = 0.0
-
-    strength = touch_score + reaction_score + freshness_score + proximity_score
-    return min(strength, 100.0)
-
-
-def _remove_duplicate_zones(zones: list[dict]) -> list[dict]:
-    """Usuwa duplikaty – strefy które się niemal pokrywają (overlay > 80%)."""
-    if len(zones) <= 1:
-        return zones
-
-    result: list[dict] = []
-    for zone in zones:
-        is_duplicate = False
-        for existing in result:
-            overlap_low = max(zone["lower_price"], existing["lower_price"])
-            overlap_high = min(zone["upper_price"], existing["upper_price"])
-            if overlap_high > overlap_low:
-                overlap = overlap_high - overlap_low
-                zone_range = zone["upper_price"] - zone["lower_price"]
-                exist_range = existing["upper_price"] - existing["lower_price"]
-                min_range = min(zone_range, exist_range)
-                if min_range > 0 and overlap / min_range > 0.8:
-                    is_duplicate = True
-                    break
-        if not is_duplicate:
-            result.append(zone)
-
-    return result
-
-
 def analyze_support_resistance_zones(
     df: pd.DataFrame,
     timeframe: str = "D1",
-    order: int = 5,
-    tolerance_pct: float = 0.01,
-    min_touches: int = 2,
-    lookback_bars: int | None = None,
 ) -> list[dict]:
     """Wyznacza strefy wsparcia, oporu, popytu i podaży na podstawie danych OHLC.
 
-    Algorytm oparty na sprawdzonej matematyce z analiza.py
-    (repozytorium wsparcie_opor_xtb), dostosowanej do architektury market-status:
+    Algorytm (wszystko na cenach High/Low, nie na pikselach):
 
-    1. Wykrywanie lokalnych szczytów i dołków (argrelextrema, order)
-    2. Grupowanie bliskich poziomów w strefy (klasteryzacja tolerancyjna)
-    3. Rozpoznawanie stref popytu/podaży na podstawie reakcji ceny
-    4. Ocena siły strefy (dotknięcia, jakość reakcji, świeżość, bliskość ceny)
-    5. Wykrywanie przebitych/unieważnionych stref
-    6. Śledzenie ostatniego testu każdej strefy
-
-    Nie modyfikuje oryginalnych danych OHLC. Nie stosuje look-ahead bias.
-    Wyniki są deterministyczne: te same dane i parametry → te same strefy.
-
-    Parametry:
-        df: DataFrame z kolumnami Open, High, Low, Close (nie jest modyfikowany)
-        timeframe: etykieta interwału ("D1", "W1", "MN1" itp.)
-        order: odległość w świecach dla wykrywania ekstremów lokalnych (domyślnie 5)
-        tolerance_pct: tolerancja cenowa dla klasteryzacji (domyślnie 0.01 = 1%)
-        min_touches: minimalna liczba dotknięć dla ważnej strefy (domyślnie 2)
-        lookback_bars: liczba najnowszych świec do analizy (None = wszystkie)
-
-    Zwraca:
-        Lista słowników ze strefami, posortowana malejąco po sile.
-        Każdy słownik zawiera:
-            type:        SUPPORT | RESISTANCE | DEMAND | SUPPLY
-            lower_price: dolna granica strefy
-            upper_price: górna granica strefy
-            center_price: środek strefy
-            strength:    siła strefy 0–100
-            touches:     liczba dotknięć strefy
-            timeframe:   interwał źródłowy
-            last_test:   data ostatniego testu (ISO) lub None
-            status:      AKTUALNE | PRZEBITA
-            source:      swing_low | swing_high
+    1. Okno: ostatnie 400 zamkniętych świec.
+    2. k1 = max(3, round(N*0.012)), k3 = 3*k1.
+    3. Ekstrema: szczyt = High będący maksimum w promieniu k świec;
+       dołek = Low będącym minimum. Skanuj dla k1 i k3.
+       Każde ekstremum z k1 dostaje m=1, jeśli w odległości <= k1 świec
+       jest ekstremum tego samego typu z k3, inaczej m=0.
+    4. tol = (max High okna - min Low okna) * 0.022.
+    5. Grupowanie (szczyty i dołki razem): dopóki są nieprzypisane punkty,
+       znajdź punkt, którego sąsiedztwo |cena - p| <= tol ma największą wagę
+       w = suma(1 + 0.5*m). Policz środek c tego sąsiedztwa, zbierz wszystkie
+       punkty |cena - c| <= tol i usuń je z puli. Zachowaj grupę, jeśli ma >= 2
+       punkty lub zawiera punkt z m=1.
+    6. center = średnia cen grupy. half = min(tol*1.1, max(tol*0.5,
+       (max-min grupy)/2)). lower = center - half, upper = center + half.
+    7. strength = 100 * (0.55*min(1, w/6) + 0.25*świeżość + 0.20*rozpiętość),
+       gdzie świeżość = średni indeks świecy / (N-1), rozpiętość =
+       (max indeks - min indeks) / N.
+    8. Typ względem ostatniego Close: strefa poniżej ceny = SUPPORT,
+       powyżej = RESISTANCE. Jeśli średnia reakcja punktów >= 0.4, to
+       odpowiednio DEMAND / SUPPLY. Cena wewnątrz strefy: typ według tego,
+       czy Close >= center (SUPPORT) czy nie (RESISTANCE).
+    9. status: "TESTOWANA" gdy ostatni Close w [lower, upper], inaczej
+       "AKTUALNE".
+    10. last_test = data ostatniej świecy, której zakres High-Low nachodzi
+        na strefę.
+    11. Zwraca max 8 najsilniejszych stref ze środkiem powyżej ceny i 8
+        poniżej, posortowane malejąco po sile.
     """
     if df is None or df.empty:
         return []
@@ -367,125 +169,182 @@ def analyze_support_resistance_zones(
     if not all(c in df.columns for c in required):
         return []
 
-    n_bars = len(df)
-    if n_bars < order * 2 + 1:
+    n_full = len(df)
+    n_win = min(400, n_full)
+    df_win = df.iloc[-n_win:].copy()
+
+    current_price = float(df_win["Close"].iloc[-1])
+    N = len(df_win)
+
+    if N < 3:
         return []
 
-    if lookback_bars is not None and lookback_bars < n_bars:
-        df_work = df.iloc[-lookback_bars:].copy()
-    else:
-        df_work = df.copy()
+    k1 = max(3, round(N * 0.012))
+    k3 = 3 * k1
 
-    current_price = float(df_work["Close"].iloc[-1])
+    highs = df_win["High"].values
+    lows = df_win["Low"].values
+    closes = df_win["Close"].values
 
-    # 1. Wykrywanie swing highs i swing lows
-    swing_highs, swing_lows = find_swing_points(df_work, order=order)
+    def scan_extrema(k: int):
+        extrema = []
+        n = len(highs)
+        for i in range(k, n - k):
+            is_high = True
+            for j in range(i - k, i + k + 1):
+                if highs[j] > highs[i]:
+                    is_high = False
+                    break
+            if is_high:
+                extrema.append((i, float(highs[i]), "H"))
 
-    zones: list[dict] = []
+            is_low = True
+            for j in range(i - k, i + k + 1):
+                if lows[j] < lows[i]:
+                    is_low = False
+                    break
+            if is_low:
+                extrema.append((i, float(lows[i]), "L"))
+        return extrema
 
-    # 2a. Przetwarzanie swing lows → kandydaci na SUPPORT / DEMAND
-    low_prices = [p for _, p in swing_lows]
-    low_clusters = cluster_price_levels(low_prices, tolerance_pct)
+    extrema_k1 = scan_extrema(k1)
+    extrema_k3 = scan_extrema(k3)
 
-    low_index_map = {p: i for i, p in swing_lows}
+    k3_highs = set(idx for idx, _, typ in extrema_k3 if typ == "H")
+    k3_lows = set(idx for idx, _, typ in extrema_k3 if typ == "L")
 
-    for cluster in low_clusters:
-        if len(cluster) < min_touches:
-            continue
+    points = []
+    for idx, cena, typ in extrema_k1:
+        m = 0
+        if typ == "H":
+            for k3_idx in k3_highs:
+                if abs(idx - k3_idx) <= k1:
+                    m = 1
+                    break
+        else:
+            for k3_idx in k3_lows:
+                if abs(idx - k3_idx) <= k1:
+                    m = 1
+                    break
+        points.append((idx, cena, typ, m))
 
-        lower_price = min(cluster)
-        upper_price = max(cluster)
-        center_price = float(np.mean(cluster))
-        touches = len(cluster)
+    win_high_max = float(np.max(highs))
+    win_low_min = float(np.min(lows))
+    tol = (win_high_max - win_low_min) * 0.022
 
-        reaction_qualities = []
-        for p in cluster:
-            idx = low_index_map.get(p, -1)
-            if idx >= 0:
-                reaction_qualities.append(
-                    _reaction_strength(df_work, idx, p, is_low=True)
-                )
-        avg_reaction = float(np.mean(reaction_qualities)) if reaction_qualities else 0.0
+    groups = []
+    remaining = list(points)
 
-        zone_type = "DEMAND" if avg_reaction >= 0.4 else "SUPPORT"
+    while remaining:
+        best_idx_in_remaining = -1
+        best_weight = -1.0
 
-        status = _zone_status(df_work, zone_type, lower_price, upper_price)
+        for pi, (p_idx, p_cena, p_typ, p_m) in enumerate(remaining):
+            weight = 0.0
+            for _, cena, _, m in remaining:
+                if abs(cena - p_cena) <= tol:
+                    weight += 1.0 + 0.5 * m
 
-        last_test = _last_test_date(df_work, zone_type, lower_price, upper_price)
+            if weight > best_weight:
+                best_weight = weight
+                best_idx_in_remaining = pi
 
-        strength = _calc_strength(
-            touches, avg_reaction, last_test, n_bars,
-            zone_type, current_price, lower_price, upper_price,
+        p_idx, p_cena, p_typ, p_m = remaining[best_idx_in_remaining]
+
+        neighborhood = [pt for pt in remaining if abs(pt[1] - p_cena) <= tol]
+        c = sum(pt[1] for pt in neighborhood) / len(neighborhood)
+
+        group = [pt for pt in remaining if abs(pt[1] - c) <= tol]
+        remaining = [pt for pt in remaining if pt not in group]
+
+        if len(group) >= 2 or any(pt[3] == 1 for pt in group):
+            groups.append(group)
+
+    zone_candidates = []
+
+    for group in groups:
+        prices = [pt[1] for pt in group]
+        indices = [pt[0] for pt in group]
+        weights = [1.0 + 0.5 * pt[3] for pt in group]
+        w_sum = sum(weights)
+
+        center = sum(prices) / len(prices)
+        p_min = min(prices)
+        p_max = max(prices)
+        half = min(tol * 1.1, max(tol * 0.5, (p_max - p_min) / 2))
+        lower = center - half
+        upper = center + half
+
+        N_minus_1 = max(N - 1, 1)
+        freshness = sum(indices) / len(indices) / N_minus_1
+        spread = (max(indices) - min(indices)) / N
+        strength = 100.0 * (
+            0.55 * min(1.0, w_sum / 6.0)
+            + 0.25 * freshness
+            + 0.20 * spread
         )
 
-        zones.append({
+        reaction_vals = []
+        for idx, cena, typ, m in group:
+            is_low = (typ == "L")
+            reaction_vals.append(
+                _reaction_strength(df_win, idx, cena, is_low=is_low, look_ahead=3)
+            )
+        avg_reaction = sum(reaction_vals) / len(reaction_vals) if reaction_vals else 0.0
+
+        if current_price >= center:
+            base_type = "SUPPORT"
+            demand_type = "DEMAND"
+        else:
+            base_type = "RESISTANCE"
+            demand_type = "SUPPLY"
+
+        zone_type = demand_type if avg_reaction >= 0.4 else base_type
+
+        if lower <= current_price <= upper:
+            if current_price >= center:
+                zone_type = "SUPPORT"
+            else:
+                zone_type = "RESISTANCE"
+
+        if lower <= current_price <= upper:
+            status = "TESTOWANA"
+        else:
+            status = "AKTUALNE"
+
+        last_test = None
+        for i in range(len(df_win) - 1, -1, -1):
+            rh = float(df_win["High"].iloc[i])
+            rl = float(df_win["Low"].iloc[i])
+            if rh >= lower and rl <= upper:
+                last_test = str(df_win.index[i].date())
+                break
+
+        touches = len(group)
+
+        zone_candidates.append({
             "type": zone_type,
-            "lower_price": round(lower_price, 6),
-            "upper_price": round(upper_price, 6),
-            "center_price": round(center_price, 6),
+            "lower_price": round(lower, 6),
+            "upper_price": round(upper, 6),
+            "center_price": round(center, 6),
             "strength": round(strength, 2),
             "touches": touches,
             "timeframe": timeframe,
             "last_test": last_test,
             "status": status,
-            "source": "swing_low",
+            "source": "zone",
         })
 
-    # 2b. Przetwarzanie swing highs → kandydaci na RESISTANCE / SUPPLY
-    high_prices = [p for _, p in swing_highs]
-    high_clusters = cluster_price_levels(high_prices, tolerance_pct)
+    above = [z for z in zone_candidates if z["center_price"] > current_price]
+    below = [z for z in zone_candidates if z["center_price"] <= current_price]
 
-    high_index_map = {p: i for i, p in swing_highs}
+    above.sort(key=lambda z: z["strength"], reverse=True)
+    below.sort(key=lambda z: z["strength"], reverse=True)
 
-    for cluster in high_clusters:
-        if len(cluster) < min_touches:
-            continue
+    result = above[:8] + below[:8]
+    result.sort(key=lambda z: z["strength"], reverse=True)
 
-        lower_price = min(cluster)
-        upper_price = max(cluster)
-        center_price = float(np.mean(cluster))
-        touches = len(cluster)
-
-        reaction_qualities = []
-        for p in cluster:
-            idx = high_index_map.get(p, -1)
-            if idx >= 0:
-                reaction_qualities.append(
-                    _reaction_strength(df_work, idx, p, is_low=False)
-                )
-        avg_reaction = float(np.mean(reaction_qualities)) if reaction_qualities else 0.0
-
-        zone_type = "SUPPLY" if avg_reaction >= 0.4 else "RESISTANCE"
-
-        status = _zone_status(df_work, zone_type, lower_price, upper_price)
-
-        last_test = _last_test_date(df_work, zone_type, lower_price, upper_price)
-
-        strength = _calc_strength(
-            touches, avg_reaction, last_test, n_bars,
-            zone_type, current_price, lower_price, upper_price,
-        )
-
-        zones.append({
-            "type": zone_type,
-            "lower_price": round(lower_price, 6),
-            "upper_price": round(upper_price, 6),
-            "center_price": round(center_price, 6),
-            "strength": round(strength, 2),
-            "touches": touches,
-            "timeframe": timeframe,
-            "last_test": last_test,
-            "status": status,
-            "source": "swing_high",
-        })
-
-    # 3. Usuwanie duplikatów (strefy które się niemal pokrywają)
-    zones = _remove_duplicate_zones(zones)
-
-    # 4. Sortowanie malejąco po sile
-    zones.sort(key=lambda z: z["strength"], reverse=True)
-
-    return zones
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -611,19 +470,20 @@ def compute_entry_sl_tp(
 ) -> dict:
     """Wyznacza poziomy Entry, Stop Loss i Take Profit na podstawie rzeczywistych danych.
 
-    Logika (bez fikcyjnych danych):
+    Logika:
     - Kierunek z sygnału przecięcia EMA (crossover.direction: LONG/SHORT).
     - Entry: cena zamknięcia ostatniej świecy (jeśli brak sygnału -> None).
     - SL:
-        * LONG: najbliższe lower_price strefy SUPPORT/DEMAND poniżej ceny;
-          fallback: najniższy Low z ostatnich 20 świec.
-        * SHORT: najbliższe upper_price strefy RESISTANCE/SUPPLY powyżej ceny;
-          fallback: najwyższy High z ostatnich 20 świec.
+        * LONG: lower_price najbliższego wsparcia/popytu (SUPPORT/DEMAND) poniżej ceny
+          minus 0.25 × ATR(14). Fallback: min Low z 20 świec minus 0.25 × ATR(14).
+        * SHORT: upper_price najbliższego oporu/podaży (RESISTANCE/SUPPLY) powyżej ceny
+          plus 0.25 × ATR(14). Fallback: max High z 20 świec plus 0.25 × ATR(14).
     - TP:
-        * LONG: najbliższe upper_price strefy RESISTANCE/SUPPLY powyżej ceny;
-          fallback: entry + 2 * ryzyko (entry - SL).
-        * SHORT: najbliższe lower_price strefy SUPPORT/DEMAND poniżej ceny;
-          fallback: entry - 2 * ryzyko (SL - entry).
+        * LONG: bliższa krawędź (lower_price) pierwszej strefy RESISTANCE/SUPPLY powyżej
+          ceny dającej RR >= 1.5. Brak takiej: entry + 2 × ryzyko.
+        * SHORT: bliższa krawędź (upper_price) pierwszej strefy SUPPORT/DEMAND poniżej
+          ceny dającej RR >= 1.5. Brak takiej: entry - 2 × ryzyko.
+    - rr_ratio = zysk / ryzyko.
 
     Zwraca dict: {direction, entry, sl, tp, risk_pct, rr_ratio} lub
     {direction: None, entry: None, sl: None, tp: None} przy braku sygnału/danych.
@@ -646,6 +506,11 @@ def compute_entry_sl_tp(
 
     entry = round(float(current_price), 6)
 
+    # ATR(14) dla korekty SL
+    atr_series = _atr(df, period=14)
+    atr_val = float(atr_series.iloc[-1]) if len(atr_series) > 0 else 0.0
+    atr_adj = 0.25 * atr_val
+
     supports = [
         z for z in zones
         if z.get("type") in ("SUPPORT", "DEMAND")
@@ -660,47 +525,65 @@ def compute_entry_sl_tp(
     ]
 
     if direction == "LONG":
+        # SL: lower_price najbliższego wsparcia/popytu poniżej ceny minus 0.25*ATR
         if supports:
             sl_zone = max(supports, key=lambda z: z["upper_price"])
-            sl = round(float(sl_zone["upper_price"]), 6)
+            sl = round(float(sl_zone["lower_price"]) - atr_adj, 6)
         else:
             recent = df.tail(20)
-            sl = round(float(recent["Low"].min()), 6)
+            sl = round(float(recent["Low"].min()) - atr_adj, 6)
 
         risk = entry - sl
         if risk <= 0:
-            sl = round(entry * 0.98, 6)
+            sl = round(entry * 0.98 - atr_adj, 6)
             risk = entry - sl
 
-        if resistances:
-            tp_zone = min(resistances, key=lambda z: z["lower_price"])
-            tp = round(float(tp_zone["lower_price"]), 6)
+        # TP: bliższa krawędź pierwszej strefy RESISTANCE/SUPPLY powyżej ceny dającej RR >= 1.5
+        tp_found = None
+        for zone in sorted(resistances, key=lambda z: z["lower_price"]):
+            tp_candidate = float(zone["lower_price"])
+            profit = tp_candidate - entry
+            if profit / risk >= 1.5:
+                tp_found = tp_candidate
+                break
+
+        if tp_found is not None:
+            tp = round(tp_found, 6)
         else:
             tp = round(entry + 2.0 * risk, 6)
 
-        rr_ratio = round(risk / (tp - entry), 4) if tp > entry else None
+        rr_ratio = round((tp - entry) / risk, 4) if tp > entry else None
         risk_pct = round(risk / entry * 100.0, 4)
 
     else:  # SHORT
+        # SL: upper_price najbliższego oporu/podaży powyżej ceny plus 0.25*ATR
         if resistances:
             sl_zone = min(resistances, key=lambda z: z["lower_price"])
-            sl = round(float(sl_zone["lower_price"]), 6)
+            sl = round(float(sl_zone["upper_price"]) + atr_adj, 6)
         else:
             recent = df.tail(20)
-            sl = round(float(recent["High"].max()), 6)
+            sl = round(float(recent["High"].max()) + atr_adj, 6)
 
         risk = sl - entry
         if risk <= 0:
-            sl = round(entry * 1.02, 6)
+            sl = round(entry * 1.02 + atr_adj, 6)
             risk = sl - entry
 
-        if supports:
-            tp_zone = max(supports, key=lambda z: z["upper_price"])
-            tp = round(float(tp_zone["upper_price"]), 6)
+        # TP: bliższa krawędź pierwszej strefy SUPPORT/DEMAND poniżej ceny dającej RR >= 1.5
+        tp_found = None
+        for zone in sorted(supports, key=lambda z: z["upper_price"], reverse=True):
+            tp_candidate = float(zone["upper_price"])
+            profit = entry - tp_candidate
+            if profit / risk >= 1.5:
+                tp_found = tp_candidate
+                break
+
+        if tp_found is not None:
+            tp = round(tp_found, 6)
         else:
             tp = round(entry - 2.0 * risk, 6)
 
-        rr_ratio = round(risk / (entry - tp), 4) if entry > tp else None
+        rr_ratio = round((entry - tp) / risk, 4) if entry > tp else None
         risk_pct = round(risk / entry * 100.0, 4)
 
     result.update({

@@ -81,6 +81,134 @@ header h2 {
     font-style: italic;
 }
 
+/* Zakładki SKANER / SETUP */
+.tab-group {
+    display: flex;
+    gap: 4px;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 4px;
+    background: #161616;
+}
+
+.tab-btn {
+    background: transparent;
+    border: none;
+    color: #888;
+    padding: 8px 16px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.15s ease;
+}
+
+.tab-btn:hover {
+    color: #fff;
+    background: #222;
+}
+
+.tab-btn.active {
+    color: #ffffff;
+    background: #d32f2f;
+}
+
+/* Tabela SETUP 3 ŚREDNICH */
+.setup-panel {
+    background: #161616;
+    border: 1px solid #2a2a2a;
+    border-radius: 10px;
+    padding: 12px;
+    overflow-x: auto;
+}
+
+#setupTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.75rem;
+    text-align: left;
+}
+
+#setupTable th {
+    background: #242424;
+    color: #fff;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 8px;
+    border-bottom: 1px solid #333;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+#setupTable td {
+    padding: 8px;
+    border-bottom: 1px solid #222;
+    color: #ccc;
+}
+
+#setupTable tbody tr {
+    transition: background 0.15s;
+    cursor: pointer;
+}
+
+#setupTable tbody tr:hover {
+    background: #1e1e1e;
+}
+
+#setupTable tbody tr.selected {
+    background: rgba(211, 47, 47, 0.18);
+    outline: 2px solid #d32f2f;
+    color: #fff;
+}
+
+.lamp-setup {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 4px;
+    border-radius: 4px;
+    width: 40px;
+}
+
+.lamp-setup.light-green {
+    background: rgba(76, 175, 80, 0.2);
+    border: 1px solid rgba(76, 175, 80, 0.4);
+}
+
+.lamp-setup.light-red {
+    background: rgba(211, 47, 47, 0.2);
+    border: 1px solid rgba(211, 47, 47, 0.4);
+}
+
+.lamp-setup.light-gray {
+    background: rgba(102, 102, 102, 0.2);
+    border: 1px solid rgba(102, 102, 102, 0.3);
+}
+
+.lamp-setup .light {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+}
+
+.lamp-setup .light.fresh {
+    box-shadow: 0 0 8px currentColor;
+}
+
+.lamp-setup .light.dim {
+    opacity: 0.5;
+}
+
+.lamp-setup .lamp-date {
+    font-size: 0.6rem;
+    color: #888;
+    text-align: center;
+    line-height: 1.2;
+}
+
 /* Grid */
 .grid {
     display: grid;
@@ -418,7 +546,7 @@ header h2 {
 .t-SUPPLY { background: rgba(41, 121, 255, 0.18); color: #448aff; border: 1px solid #2979ff; }
 
 .status-AKTUALNE { color: #69f0ae; font-weight: 700; }
-.status-PRZEBITA { color: #888; font-weight: 700; text-decoration: line-through; }
+.status-TESTOWANA { color: #ffb74d; font-weight: 700; }
 
 .btn-zone {
     font-size: 0.65rem;

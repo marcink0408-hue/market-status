@@ -363,7 +363,7 @@ window.renderZonesTable = function (inst) {
         if (zoneFilter === "all") return true;
         if (["SUPPORT", "RESISTANCE", "DEMAND", "SUPPLY"].indexOf(zoneFilter) !== -1) return z.type === zoneFilter;
         if (["D1", "W1", "MN1"].indexOf(zoneFilter) !== -1) return z.timeframe === zoneFilter;
-        if (["AKTUALNE", "PRZEBITA"].indexOf(zoneFilter) !== -1) return z.status === zoneFilter;
+        if (["AKTUALNE", "TESTOWANA"].indexOf(zoneFilter) !== -1) return z.status === zoneFilter;
         return true;
     });
     filtered.sort(function (a, b) {
@@ -433,7 +433,7 @@ window.renderZonesTable = function (inst) {
     if (btnBack) btnBack.addEventListener("click", function () {
         currentInstrument = null;
         highlightedZoneIndex = null;
-        switchView("home");
+        switchView(currentView);
     });
 
     if (btnReset) btnReset.addEventListener("click", function () {

@@ -28,6 +28,7 @@ from .config import (
     PERIOD,
     SIGNAL_WINDOW,
     SL_ATR_MULT,
+    ST_FLIP_BUFFER_ATR,
     SUPER_TREND_MULT,
     SUPER_TREND_PERIOD,
     TP_RR,
@@ -141,15 +142,20 @@ def _supertrend(df: pd.DataFrame, period: int = SUPER_TREND_PERIOD, mult: float 
             lower[i] = max(curr_lower, prev_lower)
 
         curr_close = float(df["Close"].iloc[i])
+        atr_v = float(atr.iloc[i])
+        buffer = ST_FLIP_BUFFER_ATR * atr_v
+
         if prev_trend == 1:
-            if curr_close <= prev_lower:
+            # Wzrostowy -> spadkowy dopiero gdy close < dolna - bufor * ATR
+            if curr_close < prev_lower - buffer:
                 trend[i] = -1
                 st[i] = upper[i]
             else:
                 trend[i] = 1
                 st[i] = lower[i]
         else:
-            if curr_close >= prev_upper:
+            # Spadkowy -> wzrostowy dopiero gdy close > górna + bufor * ATR
+            if curr_close > prev_upper + buffer:
                 trend[i] = 1
                 st[i] = lower[i]
             else:
@@ -241,7 +247,16 @@ def _scan_setups(df, ema_fast, ema_slow, atr, st_value, st_trend):
 
 
 def compute_signal(df: pd.DataFrame) -> dict | None:
-    """Zwraca sygnał dla ostatniej zamkniętej świecy (lub None), zgodnie z logiką alignment."""
+    """Zwraca sygnał dla ostatniej zamkniętej świecy (lub None).
+
+    Sygnał może wynikać wyłącznie z setupu (nowy układ + filtry),
+    nigdy z samego położenia EMA ani kierunku SuperTrend.
+    Warunki:
+    - układ musi być aktywny na ostatniej zamkniętej świecy (bez przerwy),
+    - sygnał powstał na jednej z ostatnich SIGNAL_WINDOW zamkniętych świec,
+    - filtry (body, gap) muszą przejść na świecy sygnału.
+    Zwraca pole signal_age (wiek w świecach, 0 = ostatnia zamknięta).
+    """
     if len(df) < max(EMA_SLOW, ATR_PERIOD, SUPER_TREND_PERIOD) + 2:
         return None
 
@@ -255,14 +270,22 @@ def compute_signal(df: pd.DataFrame) -> dict | None:
     active, setup_start = _scan_setups(df, ema_fast, ema_slow, atr, st_value, st_trend)
 
     n = len(df)
-    for i in range(n - 1, -1, -1):
-        dir_now = active[i]
-        if dir_now is None:
+
+    # Układ musi trwać nadal na ostatniej zamkniętej świecy.
+    last_dir = active[n - 1]
+    if last_dir is None:
+        return None
+    last_sidx = setup_start[n - 1]
+    if last_sidx is None:
+        return None
+
+    # Szukaj najnowszej świecy sygnału w oknie SIGNAL_WINDOW od końca.
+    for i in range(n - 1, max(n - 1 - SIGNAL_WINDOW, last_sidx) - 1, -1):
+        if active[i] != last_dir:
             continue
-        sidx = setup_start[i]
-        if sidx is None:
+        if setup_start[i] != last_sidx:
             continue
-        if i - sidx > SIGNAL_WINDOW:
+        if i - last_sidx > SIGNAL_WINDOW:
             continue
         body = abs(float(closes.iloc[i]) - float(opens.iloc[i]))
         atr_v = float(atr.iloc[i])
@@ -273,14 +296,15 @@ def compute_signal(df: pd.DataFrame) -> dict | None:
             continue
         entry = float(closes.iloc[i])
         risk = SL_ATR_MULT * atr_v
-        if dir_now == "LONG":
+        if last_dir == "LONG":
             sl = entry - risk
             tp = entry + TP_RR * risk
         else:
             sl = entry + risk
             tp = entry - TP_RR * risk
+        signal_age = (n - 1) - i  # 0 = ostatnia zamknięta świeca
         return {
-            "direction": dir_now,
+            "direction": last_dir,
             "entry": round(entry, 6),
             "sl": round(sl, 6),
             "tp": round(tp, 6),
@@ -291,14 +315,18 @@ def compute_signal(df: pd.DataFrame) -> dict | None:
             "st_trend": int(st_trend.iloc[i]),
             "st_line": round(float(st_value.iloc[i]), 6),
             "atr": round(atr_v, 6),
-            "setup_start": df.index[sidx],
+            "setup_start": df.index[last_sidx],
+            "signal_age": signal_age,
         }
 
     return None
 
 
 def find_all_signals(df: pd.DataFrame) -> list[dict]:
-    """Zwraca wszystkie sygnały historyczne (do budowy historii 30 dni)."""
+    """Zwraca sygnały historyczne (do budowy historii 30 dni).
+
+    Jeden sygnał na setup — pierwszy który przechodzi filtry w oknie SIGNAL_WINDOW.
+    """
     if len(df) < max(EMA_SLOW, ATR_PERIOD, SUPER_TREND_PERIOD) + 2:
         return []
 
@@ -313,15 +341,25 @@ def find_all_signals(df: pd.DataFrame) -> list[dict]:
 
     signals = []
     n = len(df)
+    last_setup_key = None  # (direction, setup_start_idx) już obsłużony
+
     for i in range(n):
         dir_now = active[i]
         if dir_now is None:
+            last_setup_key = None
             continue
         sidx = setup_start[i]
         if sidx is None:
+            last_setup_key = None
             continue
         if i - sidx > SIGNAL_WINDOW:
             continue
+
+        setup_key = (dir_now, sidx)
+        if setup_key == last_setup_key:
+            # Jeden układ = najwyżej jeden sygnał.
+            continue
+
         body = abs(float(closes.iloc[i]) - float(opens.iloc[i]))
         atr_v = float(atr.iloc[i])
         gap = abs(float(ema_fast.iloc[i]) - float(ema_slow.iloc[i]))
@@ -329,6 +367,9 @@ def find_all_signals(df: pd.DataFrame) -> list[dict]:
             continue
         if gap <= GAP_MULT * atr_v:
             continue
+
+        # Sygnał zapala się na tej świecy.
+        last_setup_key = setup_key
         entry = float(closes.iloc[i])
         risk = SL_ATR_MULT * atr_v
         if dir_now == "LONG":

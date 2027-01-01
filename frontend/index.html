@@ -2,43 +2,34 @@
 <html lang="pl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Market Status – EMA 9/107 + SuperTrend 17/4 (D1)</title>
     <link rel="stylesheet" href="style.css">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
 <body>
-    <header>
+    <header class="app-header">
         <h1>MARKET STATUS</h1>
-        <div class="subtitle">D1 · EMA 9/107 + SuperTrend 17/4</div>
+        <div id="updatedInfo" class="updated">Data aktualizacji: –</div>
+        <div id="counterInfo" class="counter">Aktywne: <span class="c-buy">0 kupna</span>, <span class="c-sell">0 sprzedaży</span></div>
     </header>
 
-    <div class="toolbar">
-        <div id="statusInfo" class="status-info">Ładowanie danych…</div>
-        <div id="nextUpdate" class="next-update">Następna aktualizacja: –</div>
-    </div>
-
-    <section class="table-section">
-        <table id="marketTable">
-            <thead>
-                <tr>
-                    <th>Instrument</th>
-                    <th>Cena</th>
-                    <th>EMA 9</th>
-                    <th>EMA 107</th>
-                    <th>SuperTrend</th>
-                    <th>Układ</th>
-                    <th>Sygnał</th>
-                </tr>
-            </thead>
-            <tbody id="marketTableBody"></tbody>
-        </table>
+    <section class="section">
+        <h2 class="section-title">AKTYWNE SYGNAŁY</h2>
+        <div id="signalsGrid" class="signals-grid"></div>
+        <p id="signalsEmpty" class="empty-msg">Brak aktywnych sygnałów</p>
     </section>
 
-    <section class="history-section">
-        <h2>Sygnały z ostatnich 30 dni</h2>
-        <div id="historyList" class="history-list"></div>
-        <p id="historyEmpty" class="empty-msg">Brak sygnałów w ostatnim tygodniu</p>
+    <section class="section">
+        <h2 class="section-title">POZOSTAŁE INSTRUMENTY</h2>
+        <div id="instrumentsList" class="instruments-list"></div>
+    </section>
+
+    <section class="section">
+        <h2 class="section-title history-title" id="historyTitle">
+            HISTORIA 30 DNI <span class="arrow">▾</span>
+        </h2>
+        <div id="historyList" class="history-list collapsed"></div>
     </section>
 
     <div class="footer-hint">
@@ -60,41 +51,20 @@
         const db = getDatabase(app);
         const PUBLIC_REF = ref(db, "marketStatus/public");
 
-        const tableBody = document.getElementById("marketTableBody");
-        const statusInfo = document.getElementById("statusInfo");
-        const historyList = document.getElementById("historyList");
-        const historyEmpty = document.getElementById("historyEmpty");
-
         const PRICE_4 = new Set(["EURUSD", "EURPLN", "USDPLN"]);
+
+        const GROUP_ORDER = ["INDEKSY", "SUROWCE", "WALUTY", "KRIPTO"];
+        const GROUP_LABELS = {
+            "INDEKSY": "Indeksy",
+            "SUROWCE": "Surowce",
+            "WALUTY": "Waluty",
+            "KRIPTO": "Krypto",
+        };
 
         function formatPrice(value, name) {
             if (value == null || value === undefined) return "—";
-            const v = Math.abs(value);
             if (PRICE_4.has(name)) return value.toFixed(4);
             return value.toFixed(2);
-        }
-
-        function signalClass(signal) {
-            if (!signal) return "signal-none";
-            return signal === "KUPUJ" || signal === "LONG" ? "signal-buy" : "signal-sell";
-        }
-
-        function signalLabel(signal) {
-            if (!signal) return "BRAK";
-            return signal === "KUPUJ" || signal === "LONG" ? "KUPUJ" : "SPRZEDAJ";
-        }
-
-        function stTrendLabel(trend) {
-            if (trend === 1) return "WZROSTOWY";
-            if (trend === -1) return "SPADKOWY";
-            return "—";
-        }
-
-        function formatCandleTime(iso) {
-            if (!iso) return "—";
-            const d = new Date(iso);
-            if (isNaN(d.getTime())) return "—";
-            return d.toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric" });
         }
 
         function escapeHtml(text) {
@@ -104,65 +74,144 @@
             return div.innerHTML;
         }
 
-        function renderDetail(row, instrument) {
-            const detailId = "detail-" + instrument.name.replace(/\s+/g, "_");
-            let detail = document.getElementById(detailId);
-            if (!detail) {
-                detail = document.createElement("tr");
-                detail.id = detailId;
-                detail.className = "detail-row";
-                detail.innerHTML = "<td colspan='6'><div class='detail-content'></div></td>";
-                row.parentNode.insertBefore(detail, row.nextSibling);
-            }
-            const content = detail.querySelector(".detail-content");
-            const sig = instrument.signal;
-            const sigTime = instrument.signal_candle_time ? formatCandleTime(instrument.signal_candle_time) : "—";
-            let html = "<strong>Czas świecy:</strong> " + sigTime + "<br>";
-            if (sig) {
-                html += "<strong>Ostatnie przecięcie:</strong> " + sig + "<br>";
-                html += "<strong>Wejście:</strong> " + (instrument.signal_entry != null ? formatPrice(instrument.signal_entry, instrument.name) : "—") + "<br>";
-                html += "<strong>SL:</strong> " + (instrument.signal_sl != null ? formatPrice(instrument.signal_sl, instrument.name) : "—") + "<br>";
-                html += "<strong>TP:</strong> " + (instrument.signal_tp != null ? formatPrice(instrument.signal_tp, instrument.name) : "—") + "<br>";
-                html += "<strong>RR:</strong> 1:2";
-            } else {
-                html += "Brak aktywnego sygnału.";
-            }
-            content.innerHTML = html;
-            const hidden = detail.classList.contains("hidden");
-            detail.classList.toggle("hidden", !hidden);
-            row.classList.toggle("expanded", !hidden);
+        function formatDateOnly(iso) {
+            if (!iso) return "—";
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return "—";
+            return d.toLocaleDateString("pl-PL", {
+                timeZone: "Europe/Warsaw",
+                day: "2-digit", month: "2-digit", year: "numeric",
+            });
         }
 
-        function renderTable(instruments, updatedAt) {
-            const sorted = Object.values(instruments).sort((a, b) => a.name.localeCompare(b.name));
-            const updated = updatedAt ? new Date(updatedAt).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" }) : "—";
-            statusInfo.textContent = "Status danych: aktualizacja z " + updated + " | Firebase Realtime Database";
+        function trendLabel(trend) {
+            if (trend === 1) return "\u25b2 trend wzrostowy";
+            if (trend === -1) return "\u25bc trend spadkowy";
+            return "\u2022 brak";
+        }
 
-            tableBody.innerHTML = "";
-            for (const inst of sorted) {
-                const tr = document.createElement("tr");
-                tr.className = "instrument-row";
-                const sig = inst.signal || null;
-                const trendTxt = stTrendLabel(inst.st_trend);
-                const trendClass = inst.st_trend === 1 ? "st-up" : (inst.st_trend === -1 ? "st-down" : "st-none");
+        function trendClass(trend) {
+            if (trend === 1) return "trend-up";
+            if (trend === -1) return "trend-down";
+            return "trend-none";
+        }
 
-                tr.innerHTML =
-                    "<td><strong>" + escapeHtml(inst.name) + "</strong><br><small style='color:#888'>" + escapeHtml(inst.group) + "</small></td>" +
-                    "<td>" + formatPrice(inst.price, inst.name) + "</td>" +
-                    "<td>" + formatPrice(inst.ema_fast, inst.name) + "</td>" +
-                    "<td>" + formatPrice(inst.ema_slow, inst.name) + "</td>" +
-                    "<td><span class='st-badge " + trendClass + "'>" + trendTxt + "</span></td>" +
-                    "<td><span class='trend-badge'>" + escapeHtml(inst.trend || "BRAK UKŁADU") + "</span></td>" +
-                    "<td><span class='signal-badge " + signalClass(sig) + "'>" + signalLabel(sig) + "</span></td>";
+        function renderSignals(instruments) {
+            const grid = document.getElementById("signalsGrid");
+            const emptyMsg = document.getElementById("signalsEmpty");
+            const counterBuy = document.querySelector(".c-buy");
+            const counterSell = document.querySelector(".c-sell");
 
-                tr.addEventListener("click", (function(instRef, trRef) {
-                    return function() { renderDetail(trRef, instRef); };
-                })(inst, tr));
-                tableBody.appendChild(tr);
+            const signals = Object.values(instruments)
+                .filter(inst => !inst.error && inst.signal)
+                .sort((a, b) => {
+                    const ta = a.signal_candle_time ? new Date(a.signal_candle_time).getTime() : 0;
+                    const tb = b.signal_candle_time ? new Date(b.signal_candle_time).getTime() : 0;
+                    return tb - ta;
+                });
+
+            let buyCount = 0;
+            let sellCount = 0;
+
+            grid.innerHTML = "";
+            for (const inst of signals) {
+                const isBuy = inst.signal === "KUPUJ" || inst.signal === "LONG";
+                if (isBuy) buyCount++; else sellCount++;
+
+                const age = inst.signal_age != null ? inst.signal_age : "\u2014";
+                const isNew = age === 0;
+                const borderClass = isBuy ? "signal-buy" : "signal-sell";
+                const arrow = isBuy ? "\u25b2" : "\u25bc";
+                const label = isBuy ? "KUPUJ" : "SPRZEDAJ";
+
+                const card = document.createElement("div");
+                card.className = "signal-card " + borderClass;
+                card.innerHTML =
+                    '<div class="signal-header">' +
+                    '<span class="signal-arrow">' + arrow + '</span>' +
+                    '<span class="signal-label">' + label + '</span>' +
+                    (isNew ? '<span class="new-badge">NOWY</span>' : '') +
+                    '</div>' +
+                    '<div class="signal-name">' + escapeHtml(inst.name) + '</div>' +
+                    '<div class="signal-date">' + formatDateOnly(inst.signal_candle_time) + '</div>' +
+                    '<div class="signal-prices">' +
+                    '<div class="price-row"><span class="price-label">Wej\u015bcie</span><span class="price-value">' + formatPrice(inst.signal_entry, inst.name) + '</span></div>' +
+                    '<div class="price-row"><span class="price-label">SL</span><span class="price-value">' + formatPrice(inst.signal_sl, inst.name) + '</span></div>' +
+                    '<div class="price-row"><span class="price-label">TP</span><span class="price-value">' + formatPrice(inst.signal_tp, inst.name) + '</span></div>' +
+                    '</div>' +
+                    '<div class="signal-age">Wiek: ' + age + ' \u015bwiec' + (age === 0 ? " (ostatnia zamkni\u0119ta)" : "") + '</div>';
+                grid.appendChild(card);
+            }
+
+            if (counterBuy) counterBuy.textContent = buyCount + " kupna";
+            if (counterSell) counterSell.textContent = sellCount + " sprzeda\u017cy";
+
+            if (signals.length === 0) {
+                emptyMsg.style.display = "block";
+                grid.style.display = "none";
+            } else {
+                emptyMsg.style.display = "none";
+                grid.style.display = "grid";
+            }
+        }
+
+        function renderInstruments(instruments) {
+            const container = document.getElementById("instrumentsList");
+            container.innerHTML = "";
+
+            const byGroup = {};
+            for (const inst of Object.values(instruments)) {
+                if (inst.error) continue;
+                const g = inst.group || "INNE";
+                if (!byGroup[g]) byGroup[g] = [];
+                byGroup[g].push(inst);
+            }
+
+            for (const groupName of GROUP_ORDER) {
+                const items = byGroup[groupName];
+                if (!items || items.length === 0) continue;
+
+                items.sort((a, b) => a.name.localeCompare(b.name));
+
+                const groupSection = document.createElement("div");
+                groupSection.className = "group-section";
+                groupSection.innerHTML = '<div class="group-label">' + GROUP_LABELS[groupName] + '</div>';
+
+                for (const inst of items) {
+                    const row = document.createElement("div");
+                    row.className = "instrument-row";
+                    const trendTxt = trendLabel(inst.st_trend);
+                    const trendCls = trendClass(inst.st_trend);
+
+                    row.innerHTML =
+                        '<div class="row-main">' +
+                        '<div class="row-name">' + escapeHtml(inst.name) + '</div>' +
+                        '<div class="row-price">' + formatPrice(inst.price, inst.name) + '</div>' +
+                        '<div class="row-trend"><span class="trend-badge ' + trendCls + '">' + trendTxt + '</span></div>' +
+                        '</div>' +
+                        '<div class="row-detail collapsed">' +
+                        '<div class="detail-line"><span>EMA 9:</span> <span>' + formatPrice(inst.ema_fast, inst.name) + '</span></div>' +
+                        '<div class="detail-line"><span>EMA 107:</span> <span>' + formatPrice(inst.ema_slow, inst.name) + '</span></div>' +
+                        '<div class="detail-line"><span>SuperTrend:</span> <span>' + formatPrice(inst.st_value, inst.name) + '</span> <span class="st-dir">' + (inst.st_trend === 1 ? "wzrostowy" : inst.st_trend === -1 ? "spadkowy" : "\u2014") + '</span></div>' +
+                        '</div>';
+
+                    row.addEventListener("click", function() {
+                        const detail = this.querySelector(".row-detail");
+                        const isCollapsed = detail.classList.contains("collapsed");
+                        detail.classList.toggle("collapsed", !isCollapsed);
+                        this.classList.toggle("expanded", isCollapsed);
+                    });
+
+                    groupSection.appendChild(row);
+                }
+
+                container.appendChild(groupSection);
             }
         }
 
         function renderHistory(history) {
+            const list = document.getElementById("historyList");
+            const title = document.getElementById("historyTitle");
             const now = new Date();
             const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
@@ -173,37 +222,42 @@
                 })
                 .sort((a, b) => new Date(b.candle_time) - new Date(a.candle_time));
 
+            title.addEventListener("click", function() {
+                const collapsed = list.classList.toggle("collapsed");
+                title.querySelector(".arrow").textContent = collapsed ? "\u25be" : "\u25b4";
+            });
+
             if (entries.length === 0) {
-                historyList.style.display = "none";
-                historyEmpty.style.display = "block";
+                list.innerHTML = "<p class='empty-msg'>Brak sygna\u0142\u00f3w w ostatnich 30 dniach</p>";
                 return;
             }
 
-            historyEmpty.style.display = "none";
-            historyList.style.display = "block";
-            historyList.innerHTML = "";
-
+            list.innerHTML = "";
             for (const h of entries) {
                 const d = new Date(h.candle_time);
-                const timeStr = d.toLocaleString("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+                const timeStr = d.toLocaleString("pl-PL", {
+                    timeZone: "Europe/Warsaw",
+                    day: "2-digit", month: "2-digit", year: "numeric",
+                    hour: "2-digit", minute: "2-digit",
+                });
+                const typeClass = h.type === "KUPUJ" ? "hist-buy" : "hist-sell";
                 const item = document.createElement("div");
                 item.className = "history-item";
-                const typeClass = h.type === "KUPUJ" ? "history-buy" : "history-sell";
                 item.innerHTML =
-                    "<span class='history-time'>" + timeStr + "</span>" +
-                    "<span class='history-instr'>" + escapeHtml(h.instrument) + "</span>" +
-                    "<span class='history-type " + typeClass + "'>" + escapeHtml(h.type) + "</span>" +
-                    "<span class='history-entry'>Wej: " + formatPrice(h.entry, h.instrument) + "</span>" +
-                    "<span class='history-sl'>SL: " + formatPrice(h.sl, h.instrument) + "</span>" +
-                    "<span class='history-tp'>TP: " + formatPrice(h.tp, h.instrument) + "</span>";
-                historyList.appendChild(item);
+                    '<span class="hist-time">' + timeStr + '</span>' +
+                    '<span class="hist-instr">' + escapeHtml(h.instrument) + '</span>' +
+                    '<span class="hist-type ' + typeClass + '">' + escapeHtml(h.type) + '</span>' +
+                    '<span class="hist-entry">Wej: ' + formatPrice(h.entry, h.instrument) + '</span>' +
+                    '<span class="hist-sl">SL: ' + formatPrice(h.sl, h.instrument) + '</span>' +
+                    '<span class="hist-tp">TP: ' + formatPrice(h.tp, h.instrument) + '</span>';
+                list.appendChild(item);
             }
         }
 
         onValue(PUBLIC_REF, (snapshot) => {
             const data = snapshot.val();
             if (!data) {
-                statusInfo.textContent = "Brak danych w Firebase (marketStatus/public).";
+                document.getElementById("updatedInfo").textContent = "Brak danych w Firebase.";
                 return;
             }
 
@@ -211,21 +265,19 @@
             const instruments = data.instruments || {};
             const history = data.history || [];
 
-            renderTable(instruments, updatedAt);
+            const updated = updatedAt ? new Date(updatedAt).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" }) : "\u2014";
+            document.getElementById("updatedInfo").textContent = "Data aktualizacji: " + updated;
+
+            renderSignals(instruments);
+            renderInstruments(instruments);
             renderHistory(history);
 
             const now = new Date();
             const next = new Date(now);
             next.setHours(next.getHours() + 1, 5, 0, 0);
-            document.getElementById("nextUpdate").textContent = "Następna aktualizacja ok. " +
-                next.toLocaleString("pl-PL", { timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit" });
         }, (error) => {
-            console.error("Błąd odczytu Firebase:", error);
-            if (error && error.code === "PERMISSION_DENIED") {
-                statusInfo.textContent = "Brak dostępu do Firebase, sprawdź reguły dla marketStatus";
-            } else {
-                statusInfo.textContent = "Błąd ładowania danych z Firebase.";
-            }
+            console.error("B\u0142\u0105d odczytu Firebase:", error);
+            document.getElementById("updatedInfo").textContent = "B\u0142\u0105d \u0142adowania danych z Firebase.";
         });
     </script>
 </body>

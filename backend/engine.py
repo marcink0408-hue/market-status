@@ -364,6 +364,7 @@ def run() -> None:
             "signal_sl": data["signal"]["sl"] if data["signal"] else None,
             "signal_tp": data["signal"]["tp"] if data["signal"] else None,
             "signal_candle_time": _iso(data["signal"]["candle_time"]) if data["signal"] else None,
+            "signal_age": data["signal"]["signal_age"] if data["signal"] else None,
             "trend": data["trend"],
             "error": False,
             "status": "OK",

@@ -1,8 +1,4 @@
-"""Konfiguracja instrumentów i mapowanie symboli Yahoo Finance.
-
-Źródło prawdy dla symboli: rejestr istniejącego projektu (src/market_status/data/registry.py)
-oraz output/state.json. Symbole nie są wymyślone – pochodzą z dotychczasowej konfiguracji.
-"""
+"""Konfiguracja instrumentów i wskaźników dla strategii EMA 9/107 + SuperTrend 17/4 (H1)."""
 
 INSTRUMENTS = [
     # Indeksy
@@ -22,18 +18,29 @@ INSTRUMENTS = [
     {"symbol": "bitcoin", "name": "BITCOIN", "group": "KRIPTO", "provider_symbol": "BTC-USD"},
 ]
 
-TIMEFRAMES = ["D1", "W1", "MN1"]
+# Interwał i zakres danych (Yahoo Finance)
+TIMEFRAME = "H1"
+INTERVAL = "1h"
+PERIOD = "180d"
+MIN_CANDLES = 300  # minimalna liczba świec wymagana
 
-# Minimalna liczba świec wymagana do obliczenia EMA 200
-MIN_BARS_FOR_EMA_200 = 200
+# Wskaźniki
+EMA_FAST = 9
+EMA_SLOW = 107
+ATR_PERIOD = 14
+SUPER_TREND_PERIOD = 17
+SUPER_TREND_MULT = 4.0
 
-# Liczba zamkniętych świec po której sygnał przecięcia EMA wygasa (per interwał)
-# Ważność liczona od świecy, na której wystąpiło przecięcie.
-SIGNAL_EXPIRATION_BARS = {
-    "D1": 30,
-    "W1": 12,
-    "MN1": 6,
-}
+# Poziomy zlecenia
+SL_ATR_MULT = 1.5
+TP_RR = 2.0  # TP = 2 × odległość SL
 
-# Interwał domyślny
-DEFAULT_TIMEFRAME = "D1"
+# Firebase Realtime Database (REST, bez kluczy API / firebase-admin)
+FIREBASE_DATABASE_URL = "https://marcin-dom-default-rtdb.europe-west1.firebasedatabase.app"
+FIREBASE_NODE = "marketStatus"
+
+# Tylko zapis w tym węźle jest dozwolony (walidacja w engine.py)
+FIREBASE_WRITE_PREFIX = FIREBASE_NODE + "/"
+
+# Strefa czasowa wyświetlania
+DISPLAY_TIMEZONE = "Europe/Warsaw"

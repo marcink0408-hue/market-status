@@ -3,133 +3,228 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Marcin – Mój XTB | Skaner EMA 9/107/200</title>
+    <title>Market Status – EMA 9/107 + SuperTrend 17/4 (H1)</title>
     <link rel="stylesheet" href="style.css">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
 <body>
     <header>
-        <h1>MARCIN – MÓJ XTB</h1>
-        <h2>SKANER EMA 9 / 107 / 200</h2>
+        <h1>MARKET STATUS</h1>
+        <div class="subtitle">H1 · EMA 9/107 + SuperTrend 17/4</div>
     </header>
 
     <div class="toolbar">
-        <div class="tab-group">
-            <button class="tab-btn active" data-view="skaner">SKANER</button>
-            <button class="tab-btn" data-view="setup">SETUP 3 ŚREDNICH</button>
-        </div>
-        <div class="tf-group">
-            <button class="tf-btn active" data-tf="D1">D1</button>
-            <button class="tf-btn" data-tf="W1">W1</button>
-            <button class="tf-btn" data-tf="MN1">MN1</button>
-        </div>
-        <div class="status-info" id="statusInfo">Ładowanie danych…</div>
-        <div class="refresh-group">
-            <button id="btnRefresh" class="btn-refresh" type="button" aria-label="Ręczna aktualizacja danych rynkowych">AKTUALIZUJ</button>
-            <span id="refreshStatus" class="refresh-status"></span>
-        </div>
+        <div id="statusInfo" class="status-info">Ładowanie danych…</div>
+        <div id="nextUpdate" class="next-update">Następna aktualizacja: –</div>
     </div>
 
-    <section id="home-view" class="view visible">
-        <div class="grid" id="instrumentGrid">
-            <!-- Karty instrumentów wstrzykiwane przez JavaScript -->
-        </div>
+    <section class="table-section">
+        <table id="marketTable">
+            <thead>
+                <tr>
+                    <th>Instrument</th>
+                    <th>Cena</th>
+                    <th>EMA 9</th>
+                    <th>EMA 107</th>
+                    <th>SuperTrend</th>
+                    <th>Sygnał</th>
+                </tr>
+            </thead>
+            <tbody id="marketTableBody"></tbody>
+        </table>
     </section>
 
-    <section id="setup-view" class="view">
-        <div class="setup-panel">
-            <table id="setupTable">
-                <thead>
-                    <tr>
-                        <th>Instrument</th>
-                        <th>Cena</th>
-                        <th>EMA 10 / LWMA 10</th>
-                        <th>SMMA 8 / LWMA 33</th>
-                        <th>EMA 10 / MMA 50</th>
-                        <th>Sygnał</th>
-                        <th>Entry</th>
-                        <th>SL</th>
-                        <th>TP</th>
-                        <th>RR</th>
-                    </tr>
-                </thead>
-                <tbody id="setupTableBody"></tbody>
-            </table>
-        </div>
+    <section class="history-section">
+        <h2>Sygnały z ostatnich 7 dni</h2>
+        <div id="historyList" class="history-list"></div>
+        <p id="historyEmpty" class="empty-msg">Brak sygnałów w ostatnim tygodniu</p>
     </section>
 
     <div class="footer-hint">
-        Źródło danych: Yahoo Finance (yfinance). Aktualizacja automatyczna przez GitHub Actions.
+        Źródło danych: Yahoo Finance · baza: Firebase Realtime Database · aktualizacja co godzinę o 5 min.
     </div>
 
-    <!-- Widok szczegółowy instrumentu (wykres + tabela stref) -->
-    <section id="detail-view" class="view">
-        <div class="detail-header">
-            <button id="btnBack" class="btn-back">← Powrót do skanera</button>
-            <div class="detail-id">
-                <h2 id="detailName">Instrument</h2>
-                <div id="detailMeta" class="detail-meta"></div>
-            </div>
-            <div class="detail-toolbar">
-                <label class="chip"><input type="checkbox" id="cfgEma9" checked> EMA 9</label>
-                <label class="chip"><input type="checkbox" id="cfgEma65" checked> EMA 65</label>
-                <label class="chip"><input type="checkbox" id="cfgEma107" checked> EMA 107</label>
-                <label class="chip"><input type="checkbox" id="cfgEma200" checked> EMA 200</label>
-                <label class="chip"><input type="checkbox" id="cfgSupertrend" checked> SuperTrend</label>
-                <label class="chip"><input type="checkbox" id="cfgZones" checked> Strefy S/R</label>
-                <label class="chip"><input type="checkbox" id="cfgEntrySlTp" checked> Entry/SL/TP</label>
-                <button id="btnResetZoom" class="btn-reset">Dopasuj wykres</button>
-            </div>
-        </div>
+    <!-- Usunięto widok szczegółowy (wykresy/strefy) – strona wyświetla tylko tabelę i historię z Firebase -->
 
-        <div class="detail-body">
-            <div id="chartContainer" class="chart-container"></div>
+    <!-- Firebase SDK (CDN) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-            <div class="zones-panel">
-                <div class="zones-header">
-                    <h3 id="zonesTitle">Strefy wsparcia, oporu, popytu i podaży</h3>
-                    <span id="zonesCount" class="zones-count">0</span>
-                </div>
-                <div class="zone-filters" id="zoneFilters">
-                    <button class="filt active" data-filtr="all">Wszystkie</button>
-                    <button class="filt" data-filtr="SUPPORT">SUPPORT</button>
-                    <button class="filt" data-filtr="RESISTANCE">RESISTANCE</button>
-                    <button class="filt" data-filtr="DEMAND">DEMAND</button>
-                    <button class="filt" data-filtr="SUPPLY">SUPPLY</button>
-                    <button class="filt" data-filtr="D1">D1</button>
-                    <button class="filt" data-filtr="W1">W1</button>
-                    <button class="filt" data-filtr="MN1">MN1</button>
-                    <button class="filt" data-filtr="AKTUALNE">AKTUALNE</button>
-                    <button class="filt" data-filtr="TESTOWANA">TESTOWANA</button>
-                </div>
-                <table id="zonesTable">
-                    <thead>
-                        <tr>
-                            <th>Typ</th>
-                            <th>Dolna granica</th>
-                            <th>Górna granica</th>
-                            <th>Środek strefy</th>
-                            <th>Siła</th>
-                            <th>Testy</th>
-                            <th>Interwał</th>
-                            <th>Ostatni test</th>
-                            <th>Status</th>
-                            <th>Odległość od ceny</th>
-                            <th class="th-akcja">Akcja</th>
-                        </tr>
-                    </thead>
-                    <tbody id="zonesTableBody"></tbody>
-                </table>
-                <p id="zonesEmpty" class="empty-msg hidden">
-                    Brak dostępnych stref dla tego instrumentu i interwału w tym przebiegu analizy.
-                </p>
-            </div>
-        </div>
-    </section>
+        const firebaseConfig = {
+            databaseURL: "https://marcin-dom-default-rtdb.europe-west1.firebasedatabase.app",
+        };
 
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
-    <script src="app.js"></script>
-    <script src="app_detail.js"></script>
-    <script src="setup.js"></script>
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const PUBLIC_REF = ref(db, "marketStatus/public");
+
+        const tableBody = document.getElementById("marketTableBody");
+        const statusInfo = document.getElementById("statusInfo");
+        const historyList = document.getElementById("historyList");
+        const historyEmpty = document.getElementById("historyEmpty");
+
+        const PRICE_4 = new Set(["EURUSD", "EURPLN", "USDPLN"]);
+
+        function formatPrice(value, name) {
+            if (value == null || value === undefined) return "—";
+            const v = Math.abs(value);
+            if (PRICE_4.has(name)) return value.toFixed(4);
+            return value.toFixed(2);
+        }
+
+        function signalClass(signal) {
+            if (!signal) return "signal-none";
+            return signal === "KUPUJ" || signal === "LONG" ? "signal-buy" : "signal-sell";
+        }
+
+        function signalLabel(signal) {
+            if (!signal) return "BRAK";
+            return signal === "KUPUJ" || signal === "LONG" ? "KUPUJ" : "SPRZEDAJ";
+        }
+
+        function stTrendLabel(trend) {
+            if (trend === 1) return "WZROSTOWY";
+            if (trend === -1) return "SPADKOWY";
+            return "—";
+        }
+
+        function formatCandleTime(iso) {
+            if (!iso) return "—";
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return "—";
+            return d.toLocaleString("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+        }
+
+        function escapeHtml(text) {
+            if (!text) return text;
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function renderDetail(row, instrument) {
+            const detailId = "detail-" + instrument.name.replace(/\s+/g, "_");
+            let detail = document.getElementById(detailId);
+            if (!detail) {
+                detail = document.createElement("tr");
+                detail.id = detailId;
+                detail.className = "detail-row";
+                detail.innerHTML = "<td colspan='6'><div class='detail-content'></div></td>";
+                row.parentNode.insertBefore(detail, row.nextSibling);
+            }
+            const content = detail.querySelector(".detail-content");
+            const sig = instrument.signal;
+            const sigTime = instrument.signal_candle_time ? formatCandleTime(instrument.signal_candle_time) : "—";
+            let html = "<strong>Czas świecy:</strong> " + sigTime + "<br>";
+            if (sig) {
+                html += "<strong>Ostatnie przecięcie:</strong> " + sig + "<br>";
+                html += "<strong>Wejście:</strong> " + (instrument.signal_entry != null ? formatPrice(instrument.signal_entry, instrument.name) : "—") + "<br>";
+                html += "<strong>SL:</strong> " + (instrument.signal_sl != null ? formatPrice(instrument.signal_sl, instrument.name) : "—") + "<br>";
+                html += "<strong>TP:</strong> " + (instrument.signal_tp != null ? formatPrice(instrument.signal_tp, instrument.name) : "—") + "<br>";
+                html += "<strong>RR:</strong> 1:2";
+            } else {
+                html += "Brak aktywnego sygnału.";
+            }
+            content.innerHTML = html;
+            const hidden = detail.classList.contains("hidden");
+            detail.classList.toggle("hidden", !hidden);
+            row.classList.toggle("expanded", !hidden);
+        }
+
+        function renderTable(instruments, updatedAt) {
+            const sorted = Object.values(instruments).sort((a, b) => a.name.localeCompare(b.name));
+            const updated = updatedAt ? new Date(updatedAt).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" }) : "—";
+            statusInfo.textContent = "Status danych: aktualizacja z " + updated + " | Firebase Realtime Database";
+
+            tableBody.innerHTML = "";
+            for (const inst of sorted) {
+                const tr = document.createElement("tr");
+                tr.className = "instrument-row";
+                const sig = inst.signal || null;
+                const trendTxt = stTrendLabel(inst.st_trend);
+                const trendClass = inst.st_trend === 1 ? "st-up" : (inst.st_trend === -1 ? "st-down" : "st-none");
+
+                tr.innerHTML =
+                    "<td><strong>" + escapeHtml(inst.name) + "</strong><br><small style='color:#888'>" + escapeHtml(inst.group) + "</small></td>" +
+                    "<td>" + formatPrice(inst.price, inst.name) + "</td>" +
+                    "<td>" + formatPrice(inst.ema_fast, inst.name) + "</td>" +
+                    "<td>" + formatPrice(inst.ema_slow, inst.name) + "</td>" +
+                    "<td><span class='st-badge " + trendClass + "'>" + trendTxt + "</span></td>" +
+                    "<td><span class='signal-badge " + signalClass(sig) + "'>" + signalLabel(sig) + "</span></td>";
+
+                tr.addEventListener("click", (function(instRef, trRef) {
+                    return function() { renderDetail(trRef, instRef); };
+                })(inst, tr));
+                tableBody.appendChild(tr);
+            }
+        }
+
+        function renderHistory(history) {
+            const now = new Date();
+            const cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+            const entries = history
+                .filter(h => {
+                    const d = new Date(h.candle_time);
+                    return d >= cutoff;
+                })
+                .sort((a, b) => new Date(b.candle_time) - new Date(a.candle_time));
+
+            if (entries.length === 0) {
+                historyList.style.display = "none";
+                historyEmpty.style.display = "block";
+                return;
+            }
+
+            historyEmpty.style.display = "none";
+            historyList.style.display = "block";
+            historyList.innerHTML = "";
+
+            for (const h of entries) {
+                const d = new Date(h.candle_time);
+                const timeStr = d.toLocaleString("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+                const item = document.createElement("div");
+                item.className = "history-item";
+                const typeClass = h.type === "KUPUJ" ? "history-buy" : "history-sell";
+                item.innerHTML =
+                    "<span class='history-time'>" + timeStr + "</span>" +
+                    "<span class='history-instr'>" + escapeHtml(h.instrument) + "</span>" +
+                    "<span class='history-type " + typeClass + "'>" + escapeHtml(h.type) + "</span>" +
+                    "<span class='history-entry'>Wej: " + formatPrice(h.entry, h.instrument) + "</span>" +
+                    "<span class='history-sl'>SL: " + formatPrice(h.sl, h.instrument) + "</span>" +
+                    "<span class='history-tp'>TP: " + formatPrice(h.tp, h.instrument) + "</span>";
+                historyList.appendChild(item);
+            }
+        }
+
+        onValue(PUBLIC_REF, (snapshot) => {
+            const data = snapshot.val();
+            if (!data) {
+                statusInfo.textContent = "Brak danych w Firebase (marketStatus/public).";
+                return;
+            }
+
+            const updatedAt = data.updated_at || null;
+            const instruments = data.instruments || {};
+            const history = data.history || [];
+
+            renderTable(instruments, updatedAt);
+            renderHistory(history);
+
+            const now = new Date();
+            const next = new Date(now);
+            next.setHours(next.getHours() + 1, 5, 0, 0);
+            document.getElementById("nextUpdate").textContent = "Następna aktualizacja ok. " +
+                next.toLocaleString("pl-PL", { timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit" });
+        }, (error) => {
+            console.error("Błąd odczytu Firebase:", error);
+            if (error && error.code === "PERMISSION_DENIED") {
+                statusInfo.textContent = "Brak dostępu do Firebase, sprawdź reguły dla marketStatus";
+            } else {
+                statusInfo.textContent = "Błąd ładowania danych z Firebase.";
+            }
+        });
+    </script>
 </body>
 </html>

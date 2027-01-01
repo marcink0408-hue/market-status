@@ -686,3 +686,158 @@ header h2 {
 #zonesTable tbody tr.zone-hidden-row td { opacity: .58; }
 .t-DEMAND { background: rgba(0, 230, 118, .16); color: #00e676; border: 1px solid #00e676; }
 .t-SUPPLY { background: rgba(255, 23, 68, .16); color: #ff5252; border: 1px solid #ff1744; }
+/* ===== Nowy minimalistyczny frontend (Market Status) ===== */
+
+.subtitle {
+    font-size: 0.9rem;
+    font-weight: 400;
+    color: #b0b0b0;
+    margin-top: 4px;
+}
+
+.toolbar {
+    justify-content: space-between;
+}
+
+.status-info {
+    font-size: 0.85rem;
+    color: #888;
+    font-style: italic;
+}
+
+.next-update {
+    font-size: 0.85rem;
+    color: #666;
+    font-style: italic;
+}
+
+.table-section {
+    margin-bottom: 30px;
+    overflow-x: auto;
+}
+
+#marketTable {
+    width: 100%;
+    border-collapse: collapse;
+    background: #161616;
+    border: 1px solid #2a2a2a;
+    border-radius: 10px;
+    font-size: 0.85rem;
+}
+
+#marketTable th {
+    background: #242424;
+    color: #fff;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 10px 8px;
+    border-bottom: 1px solid #333;
+    text-align: left;
+}
+
+#marketTable td {
+    padding: 10px 8px;
+    border-bottom: 1px solid #222;
+    color: #ccc;
+}
+
+#marketTable tbody tr {
+    transition: background 0.15s;
+    cursor: pointer;
+}
+
+#marketTable tbody tr:hover {
+    background: #1e1e1e;
+}
+
+#marketTable tbody tr.expanded {
+    background: rgba(41, 121, 255, 0.1);
+}
+
+.detail-row td {
+    padding: 12px 8px !important;
+    background: #0f0f0f;
+    border-top: 2px solid #2979ff;
+}
+
+.detail-content {
+    font-size: 0.85rem;
+    color: #e0e0e0;
+    line-height: 1.6;
+}
+
+.st-badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 3px 7px;
+    border-radius: 4px;
+}
+
+.st-up { background: rgba(0, 230, 118, 0.18); color: #00e676; border: 1px solid #00e676; }
+.st-down { background: rgba(255, 23, 68, 0.18); color: #ff5252; border: 1px solid #ff1744; }
+.st-none { background: rgba(102, 102, 102, 0.2); color: #888; border: 1px solid #666; }
+
+.signal-badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 4px 9px;
+    border-radius: 4px;
+}
+
+.signal-buy { background: rgba(76, 175, 80, 0.2); color: #4caf50; border: 1px solid #4caf50; }
+.signal-sell { background: rgba(211, 47, 47, 0.2); color: #d32f2f; border: 1px solid #d32f2f; }
+.signal-none { background: rgba(102, 102, 102, 0.2); color: #888; border: 1px solid #666; }
+
+.history-section {
+    margin-top: 30px;
+}
+
+.history-section h2 {
+    font-size: 1rem;
+    color: #ffffff;
+    margin-bottom: 10px;
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.history-item {
+    display: flex;
+    gap: 12px;
+    padding: 8px 12px;
+    background: #161616;
+    border: 1px solid #2a2a2a;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    color: #e0e0e0;
+    flex-wrap: wrap;
+}
+
+.history-time { color: #888; font-size: 0.8rem; min-width: 130px; }
+.history-instr { font-weight: 700; color: #ffffff; }
+.history-buy { color: #4caf50; font-weight: 700; }
+.history-sell { color: #d32f2f; font-weight: 700; }
+.history-entry, .history-sl, .history-tp { color: #bbb; font-size: 0.8rem; }
+
+.empty-msg {
+    font-size: 0.85rem;
+    color: #888;
+    text-align: center;
+    padding: 24px;
+    margin: 0;
+}
+
+.footer-hint {
+    margin-top: 40px;
+    text-align: center;
+    font-size: 0.75rem;
+    color: #555;
+}

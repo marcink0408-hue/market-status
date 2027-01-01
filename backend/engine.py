@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 import os
+import sys
 
 import pandas as pd
 import requests
@@ -280,8 +281,6 @@ def run() -> None:
         if key not in seen:
             seen.add(key)
             unique_history.append(h)
-            seen.add(key)
-            unique_history.append(h)
 
 
     # --- Przetwarzanie sygnałów na Telegram (nowe świece niż stan) ---
@@ -396,9 +395,27 @@ def run() -> None:
         "instruments": public_instruments,
         "history": unique_history,
     }
-    firebase_put(f"{FIREBASE_WRITE_PREFIX}public", public_payload)
+    ok = firebase_put(f"{FIREBASE_WRITE_PREFIX}public", public_payload)
 
-    print(f"Engine zakończono o {_iso(now)}. Instrumenty: {len(INSTRUMENTS)}, sygnały Telegram: {len(telegram_messages)}")
+    # Policz instrumenty z danymi i z błędami
+    ok_count = sum(1 for d in instrument_data.values() if not d["error"])
+    err_count = sum(1 for d in instrument_data.values() if d["error"])
+
+    if not ok:
+        print("BŁĄD: Nie udało się zapisać danych do Firebase (marketStatus/public)")
+        sys.exit(1)
+
+    if ok_count == 0:
+        print("BŁĄD: Brak danych dla wszystkich instrumentów")
+        sys.exit(1)
+
+    print(
+        f"Engine zakończono o {_iso(now)}. "
+        f"Instrumenty z danymi: {ok_count}, z błędami: {err_count}, "
+        f"sygnały w historii: {len(unique_history)}, "
+        f"sygnały Telegram: {len(telegram_messages)}. "
+        f"Zapisano do marketStatus/public."
+    )
 
 
 if __name__ == "__main__":

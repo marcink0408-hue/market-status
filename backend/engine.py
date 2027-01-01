@@ -1,4 +1,4 @@
-"""Silnik sygnałów EMA 9/107 + SuperTrend 17/4 (H1): dane, baza Firebase, Telegram."""
+"""Silnik sygnałów EMA 9/107 + SuperTrend 17/4 (D1): dane, baza Firebase, Telegram."""
 
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -9,15 +9,16 @@ import pandas as pd
 import requests
 
 from .config import (
-    ATR_PERIOD,
-    EMA_FAST,
-    EMA_SLOW,
     FIREBASE_DATABASE_URL,
     FIREBASE_NODE,
+    FIREBASE_STATE_PREFIX,
     FIREBASE_WRITE_PREFIX,
+    HISTORY_DAYS,
     INSTRUMENTS,
     SL_ATR_MULT,
     SUPER_TREND_PERIOD,
+    TELEGRAM_END_HOUR,
+    TELEGRAM_START_HOUR,
     TP_RR,
 )
 
@@ -25,8 +26,10 @@ from .strategy import (
     STATUS_BRAK_DANYCH,
     _supertrend,
     _wilder_atr,
+    compute_indicators,
     compute_signal,
     fetch_data,
+    find_all_signals,
     format_price,
 )
 
@@ -49,7 +52,7 @@ def require_market_status_path(path: str) -> None:
         raise ValueError(f"Niedozwolona ścieżka zapisu: {path} (dozwolone tylko {FIREBASE_WRITE_PREFIX}*)")
 
 
-def firebase_get(path: str):
+def firebase_get(path: str, raise_on_error: bool = False):
     """GET z Firebase Realtime Database. Zwraca dict lub None."""
     url = _firebase_url(path)
     try:
@@ -65,9 +68,13 @@ def firebase_get(path: str):
     except requests.exceptions.HTTPError as exc:
         if exc.response is not None and exc.response.status_code == 401:
             print("Brak dostępu do Firebase, sprawdź reguły dla marketStatus")
+        if raise_on_error:
+            raise
         return None
     except Exception as exc:
         print(f"Błąd odczytu Firebase {path}: {exc}")
+        if raise_on_error:
+            raise
         return None
 
 
@@ -109,28 +116,28 @@ def telegram_send(token: str, chat_id: str, text: str) -> bool:
 
 
 def telegram_message(signal: dict, instrument: dict) -> str:
-    """Buduje treść wiadomości Telegrama po polsku."""
+    """Buduje treść wiadomości Telegrama po polsku (D1)."""
     direction_pl = "KUPNA" if signal["direction"] == "LONG" else "SPRZEDAŻY"
     emoji = "🟢" if signal["direction"] == "LONG" else "🔴"
     name = instrument["name"]
-    # czas świecy UTC -> Europe/Warsaw do wyświetlenia
+    # czas świecy UTC -> Europe/Warsaw do wyświetlenia (tylko data)
     candle_time = signal["candle_time"]
     if candle_time.tzinfo is None:
         candle_time = candle_time.replace(tzinfo=timezone.utc)
     candle_warsaw = candle_time.astimezone(WARSAW_TZ)
-    candle_str = candle_warsaw.strftime("%Y-%m-%d %H:%M %Z")
+    candle_str = candle_warsaw.strftime("%Y-%m-%d")
     price_name = name
     entry_txt = format_price(signal["entry"], price_name)
     sl_txt = format_price(signal["sl"], price_name)
     tp_txt = format_price(signal["tp"], price_name)
     return (
         f"{emoji} SYGNAŁ {direction_pl}\n"
-        f"{name}, H1\n"
+        f"{name}, D1\n"
         f"Cena: {entry_txt}\n"
         f"SL: {sl_txt}\n"
         f"TP: {tp_txt}\n"
         f"RR 1:2\n"
-        f"Czas świecy: {candle_str}"
+        f"Data świecy: {candle_str}"
     )
 
 
@@ -158,71 +165,34 @@ def _parse_iso(s: str | None) -> datetime | None:
         return None
 
 
-def _find_all_signals(df: pd.DataFrame) -> list[dict]:
-    """Skanuje wszystkie świece i zwraca sygnały LONG/SHORT z ich poziomami."""
-    signals = []
-    n = len(df)
-    if n < max(EMA_SLOW, ATR_PERIOD, SUPER_TREND_PERIOD) + 2:
-        return signals
+def compute_trend(df: pd.DataFrame) -> str:
+    """Zwraca 'UKŁAD LONG', 'UKŁAD SHORT' lub 'BRAK UKŁADU' dla ostatniej świecy."""
+    from .strategy import _setup_direction
 
-    closes = df["Close"]
-    ema_fast = closes.ewm(span=EMA_FAST, adjust=False).mean()
-    ema_slow = closes.ewm(span=EMA_SLOW, adjust=False).mean()
-    atr = _wilder_atr(df, ATR_PERIOD)
-    st_value, st_trend, _ = _supertrend(df)
+    ind = compute_indicators(df)
+    last = ind["last"]
+    direction = _setup_direction(
+        last["close"], last["ema_fast"], last["ema_slow"],
+        last["st_trend"], last["st_value"],
+    )
+    if direction == "LONG":
+        return "UKŁAD LONG"
+    if direction == "SHORT":
+        return "UKŁAD SHORT"
+    return "BRAK UKŁADU"
 
-    for i in range(1, n):
-        fast_curr = float(ema_fast.iloc[i])
-        slow_curr = float(ema_slow.iloc[i])
-        fast_prev = float(ema_fast.iloc[i - 1])
-        slow_prev = float(ema_slow.iloc[i - 1])
-        close = float(closes.iloc[i])
-        st_t = int(st_trend.iloc[i])
-        st_l = float(st_value.iloc[i])
-        atr_v = float(atr.iloc[i])
-        candle_time = df.index[i]
 
-        if pd.isna(fast_curr) or pd.isna(slow_curr) or pd.isna(fast_prev) or pd.isna(slow_prev):
-            continue
-        if pd.isna(close) or pd.isna(atr_v) or pd.isna(st_l):
-            continue
 
-        direction = None
-        if fast_curr > slow_curr and fast_prev <= slow_prev and st_t == 1 and close > st_l:
-            direction = "LONG"
-        elif fast_curr < slow_curr and fast_prev >= slow_prev and st_t == -1 and close < st_l:
-            direction = "SHORT"
-
-        if direction is None:
-            continue
-
-        risk = SL_ATR_MULT * atr_v
-        entry = close
-        if direction == "LONG":
-            sl = entry - risk
-            tp = entry + TP_RR * risk
-        else:
-            sl = entry + risk
-            tp = entry - TP_RR * risk
-
-        signals.append({
-            "direction": direction,
-            "entry": round(entry, 6),
-            "sl": round(sl, 6),
-            "tp": round(tp, 6),
-            "rr": TP_RR,
-            "candle_time": candle_time,
-        })
-
-    return signals
 def run() -> None:
-    """Główny punkt wejścia silnika."""
+    """Główny punkt wejścia silnika (D1)."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
     have_telegram = bool(token and chat_id)
 
     now = _utc_now()
-    three_hours_ago = now - timedelta(hours=3)
+    warsaw = ZoneInfo("Europe/Warsaw")
+    now_warsaw = now.astimezone(warsaw)
+    in_telegram_window = TELEGRAM_START_HOUR <= now_warsaw.hour < TELEGRAM_END_HOUR
 
     # Pobierz dane i wyznacz sygnały dla wszystkich instrumentów
     instrument_data = {}
@@ -236,38 +206,45 @@ def run() -> None:
                 "error": True,
                 "df": None,
                 "signal": None,
+                "trend": "BRAK UKŁADU",
             }
             continue
 
         signal = compute_signal(df)
+        trend = compute_trend(df)
         instrument_data[symbol] = {
             "name": inst["name"],
             "group": inst["group"],
             "error": False,
             "df": df,
             "signal": signal,
+            "trend": trend,
             "last_candle_time": df.index[-1],
         }
 
-    # --- Odczyt stanu z Firebase ---
-    state_raw = firebase_get(f"{FIREBASE_WRITE_PREFIX}state")
+    # --- Odczyt stanu z Firebase (marketStatus/state_d1) ---
+    try:
+        state_raw = firebase_get(f"{FIREBASE_STATE_PREFIX}", raise_on_error=True)
+    except Exception:
+        print("BŁĄD: Nie można odczytać stanu z Firebase (marketStatus/state_d1).")
+        sys.exit(1)
     state = state_raw if isinstance(state_raw, dict) else {}
-    first_run = not isinstance(state_raw, dict)
+    first_run = state_raw is None
 
-    # --- Historia 7 dni ---
+    # --- Historia 30 dni ---
     history_entries = []
-    cutoff_7d = now - timedelta(days=7)
+    cutoff = now - timedelta(days=HISTORY_DAYS)
 
     for symbol, data in instrument_data.items():
         if data["error"]:
             continue
         df = data["df"]
-        signals = _find_all_signals(df)
+        signals = find_all_signals(df)
         for sig in signals:
             ct = sig["candle_time"]
             if ct.tzinfo is None:
                 ct = ct.replace(tzinfo=timezone.utc)
-            if ct < cutoff_7d:
+            if ct < cutoff:
                 continue
             history_entries.append({
                 "instrument": data["name"],
@@ -288,7 +265,7 @@ def run() -> None:
             unique_history.append(h)
 
 
-    # --- Przetwarzanie sygnałów na Telegram (nowe świece niż stan) ---
+    # --- Przetwarzanie sygnałów na Telegram ---
     telegram_messages = []
 
     for symbol, data in instrument_data.items():
@@ -303,12 +280,13 @@ def run() -> None:
         signal = data["signal"]
 
         if first_run:
+            # Pierwsze uruchomienie: brak węzła, bez wysyłki, tylko zapis stanu
             new_state = {
                 "last_candle_time": _iso(df.index[-1]),
                 "last_signal_time": _iso(signal["candle_time"]) if signal else None,
                 "last_signal_direction": signal["direction"] if signal else None,
             }
-            firebase_put(f"{FIREBASE_WRITE_PREFIX}state/{symbol}", new_state)
+            firebase_put(f"{FIREBASE_STATE_PREFIX}{symbol}", new_state)
             continue
 
         if signal is None:
@@ -317,7 +295,7 @@ def run() -> None:
                 "last_signal_time": _iso(last_signal_state) if last_signal_state else None,
                 "last_signal_direction": inst_state.get("last_signal_direction") if isinstance(inst_state, dict) else None,
             }
-            firebase_put(f"{FIREBASE_WRITE_PREFIX}state/{symbol}", new_state)
+            firebase_put(f"{FIREBASE_STATE_PREFIX}{symbol}", new_state)
             continue
 
         sig_time = signal["candle_time"]
@@ -327,11 +305,9 @@ def run() -> None:
         is_new_candle = last_candle_state is None or sig_time > last_candle_state
 
         if is_new_candle:
-            if sig_time >= three_hours_ago:
-                should_send = True
-                if last_signal_state is not None and sig_time <= last_signal_state:
-                    should_send = False
-                if should_send:
+            # Sygnał tylko z ostatniej zamkniętej świecy, raz, w oknie 07:00-22:00 Warsaw
+            if in_telegram_window:
+                if last_signal_state is None or sig_time > last_signal_state:
                     telegram_messages.append((symbol, data, signal))
 
             new_state = {
@@ -339,16 +315,16 @@ def run() -> None:
                 "last_signal_time": _iso(sig_time),
                 "last_signal_direction": signal["direction"],
             }
-            firebase_put(f"{FIREBASE_WRITE_PREFIX}state/{symbol}", new_state)
+            firebase_put(f"{FIREBASE_STATE_PREFIX}{symbol}", new_state)
         else:
             new_state = {
                 "last_candle_time": _iso(df.index[-1]) if last_candle_state is None else _iso(last_candle_state),
                 "last_signal_time": _iso(last_signal_state) if last_signal_state else None,
                 "last_signal_direction": inst_state.get("last_signal_direction") if isinstance(inst_state, dict) else None,
             }
-            firebase_put(f"{FIREBASE_WRITE_PREFIX}state/{symbol}", new_state)
+            firebase_put(f"{FIREBASE_STATE_PREFIX}{symbol}", new_state)
 
-    # --- Wysyłka Telegrama (ponowienie w limicie 3 godzin) ---
+    # --- Wysyłka Telegrama ---
     if have_telegram:
         for symbol, data, signal in telegram_messages:
             text = telegram_message(signal, data)
@@ -371,29 +347,39 @@ def run() -> None:
                 "group": data["group"],
                 "error": True,
                 "status": STATUS_BRAK_DANYCH,
+                "trend": "BRAK UKŁADU",
             }
             continue
-
-        ind = compute_indicators(data["df"])
-        last_ind = ind["last"]
-        sig = data["signal"]
 
         public_instruments[symbol] = {
             "name": data["name"],
             "group": data["group"],
-            "price": last_ind["close"],
-            "ema_fast": last_ind["ema_fast"],
-            "ema_slow": last_ind["ema_slow"],
-            "st_value": last_ind["st_value"],
-            "st_trend": last_ind["st_trend"],
-            "signal": sig["direction"] if sig else None,
-            "signal_entry": sig["entry"] if sig else None,
-            "signal_sl": sig["sl"] if sig else None,
-            "signal_tp": sig["tp"] if sig else None,
-            "signal_candle_time": _iso(sig["candle_time"]) if sig else None,
+            "price": None,
+            "ema_fast": None,
+            "ema_slow": None,
+            "st_value": None,
+            "st_trend": None,
+            "signal": data["signal"]["direction"] if data["signal"] else None,
+            "signal_entry": data["signal"]["entry"] if data["signal"] else None,
+            "signal_sl": data["signal"]["sl"] if data["signal"] else None,
+            "signal_tp": data["signal"]["tp"] if data["signal"] else None,
+            "signal_candle_time": _iso(data["signal"]["candle_time"]) if data["signal"] else None,
+            "trend": data["trend"],
             "error": False,
             "status": "OK",
         }
+
+    # Wypełnij wskaźniki z compute_indicators (bez zaokrąglania w bazie)
+    for symbol, data in instrument_data.items():
+        if data["error"]:
+            continue
+        ind = compute_indicators(data["df"])
+        last_ind = ind["last"]
+        public_instruments[symbol]["price"] = last_ind["close"]
+        public_instruments[symbol]["ema_fast"] = last_ind["ema_fast"]
+        public_instruments[symbol]["ema_slow"] = last_ind["ema_slow"]
+        public_instruments[symbol]["st_value"] = last_ind["st_value"]
+        public_instruments[symbol]["st_trend"] = last_ind["st_trend"]
 
     public_payload = {
         "updated_at": _iso(now),

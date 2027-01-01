@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Market Status – EMA 9/107 + SuperTrend 17/4 (H1)</title>
+    <title>Market Status – EMA 9/107 + SuperTrend 17/4 (D1)</title>
     <link rel="stylesheet" href="style.css">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
 <body>
     <header>
         <h1>MARKET STATUS</h1>
-        <div class="subtitle">H1 · EMA 9/107 + SuperTrend 17/4</div>
+        <div class="subtitle">D1 · EMA 9/107 + SuperTrend 17/4</div>
     </header>
 
     <div class="toolbar">
@@ -27,6 +27,7 @@
                     <th>EMA 9</th>
                     <th>EMA 107</th>
                     <th>SuperTrend</th>
+                    <th>Układ</th>
                     <th>Sygnał</th>
                 </tr>
             </thead>
@@ -35,7 +36,7 @@
     </section>
 
     <section class="history-section">
-        <h2>Sygnały z ostatnich 7 dni</h2>
+        <h2>Sygnały z ostatnich 30 dni</h2>
         <div id="historyList" class="history-list"></div>
         <p id="historyEmpty" class="empty-msg">Brak sygnałów w ostatnim tygodniu</p>
     </section>
@@ -93,7 +94,7 @@
             if (!iso) return "—";
             const d = new Date(iso);
             if (isNaN(d.getTime())) return "—";
-            return d.toLocaleString("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+            return d.toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric" });
         }
 
         function escapeHtml(text) {
@@ -151,6 +152,7 @@
                     "<td>" + formatPrice(inst.ema_fast, inst.name) + "</td>" +
                     "<td>" + formatPrice(inst.ema_slow, inst.name) + "</td>" +
                     "<td><span class='st-badge " + trendClass + "'>" + trendTxt + "</span></td>" +
+                    "<td><span class='trend-badge'>" + escapeHtml(inst.trend || "BRAK UKŁADU") + "</span></td>" +
                     "<td><span class='signal-badge " + signalClass(sig) + "'>" + signalLabel(sig) + "</span></td>";
 
                 tr.addEventListener("click", (function(instRef, trRef) {
@@ -162,7 +164,7 @@
 
         function renderHistory(history) {
             const now = new Date();
-            const cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+            const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
             const entries = history
                 .filter(h => {

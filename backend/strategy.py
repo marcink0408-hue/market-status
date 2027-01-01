@@ -1,4 +1,16 @@
-"""Pobieranie danych, wskaźniki i sygnał EMA 9/107 + SuperTrend 17/4 (H1)."""
+"""Pobieranie danych, wskaźniki i sygnał EMA 9/107 + SuperTrend 17/4 (D1).
+
+Logika sygnału (alignment):
+- Układ LONG: SuperTrend wzrostowy (trend==1) i EMA9 > EMA107.
+- Układ SHORT: SuperTrend spadkowy (trend==-1) i EMA9 < EMA107.
+- Setup zaczyna się na pierwszej świecy, na której układ powstał po raz pierwszy
+  (na poprzedniej go nie było). Kolejność przecięcia EMA i zmiany SuperTrend nie ma znaczenia.
+- Filtry na świecę sygnału: |Close - Open| <= 2.0 × ATR oraz |EMA9 - EMA107| > 0.1 × ATR.
+- Sygnał zapala się na pierwszej świecy spełniającej filtry: na świecy powstania układu
+  lub jednej z 5 następnych, o ile układ trwa bez przerwy. Potem setup przepada.
+- Jeden układ = najwyżej jeden sygnał.
+- Wejście = close świecy sygnału, SL = 1.5 × ATR, TP = 2 × odległość SL.
+"""
 
 from datetime import datetime, timedelta, timezone
 
@@ -7,11 +19,14 @@ import yfinance as yf
 
 from .config import (
     ATR_PERIOD,
+    BODY_MULT,
     EMA_FAST,
     EMA_SLOW,
+    GAP_MULT,
     INTERVAL,
     MIN_CANDLES,
     PERIOD,
+    SIGNAL_WINDOW,
     SL_ATR_MULT,
     SUPER_TREND_MULT,
     SUPER_TREND_PERIOD,
@@ -26,6 +41,7 @@ PRICE_4_DECIMALS = {"EURUSD", "EURPLN", "USDPLN"}
 
 def fetch_data(provider_symbol: str) -> pd.DataFrame | None:
     now = datetime.now(timezone.utc)
+    warsaw = None
 
     for attempt in range(MAX_FETCH_ATTEMPTS):
         try:
@@ -53,7 +69,16 @@ def fetch_data(provider_symbol: str) -> pd.DataFrame | None:
             df = df[(df["Open"] > 0) & (df["High"] > 0) & (df["Low"] > 0) & (df["Close"] > 0)]
             df = df[df["High"] >= df["Low"]]
 
-            df = df[df.index + pd.Timedelta(hours=1) <= now]
+            # Tylko zamknięte świece: data świecy wcześniejsza niż dzisiejsza data w strefie rynku.
+            if warsaw is None:
+                from zoneinfo import ZoneInfo
+                warsaw = ZoneInfo("Europe/Warsaw")
+            today_warsaw = now.astimezone(warsaw).date()
+            if df.index.tz is None:
+                idx = df.index.tz_localize("UTC").tz_convert(warsaw)
+            else:
+                idx = df.index.tz_convert(warsaw)
+            df = df[idx.date < today_warsaw]
 
             if len(df) < MIN_CANDLES:
                 continue
@@ -147,6 +172,7 @@ def compute_indicators(df: pd.DataFrame) -> dict:
 
     last = {
         "close": float(closes.iloc[-1]),
+        "open": float(df["Open"].iloc[-1]),
         "ema_fast": float(ema_fast.iloc[-1]),
         "ema_slow": float(ema_slow.iloc[-1]),
         "atr": float(atr.iloc[-1]),
@@ -157,59 +183,176 @@ def compute_indicators(df: pd.DataFrame) -> dict:
     prev = {
         "ema_fast": float(ema_fast.iloc[-2]),
         "ema_slow": float(ema_slow.iloc[-2]),
+        "st_trend": int(st_trend.iloc[-2]),
     }
     return {"last": last, "prev": prev}
 
 
+def _setup_direction(close, fast, slow, st_trend, st_line) -> str | None:
+    """Kierunek układu na danej świecy: LONG, SHORT lub None."""
+    if st_trend == 1 and fast > slow and close > st_line:
+        return "LONG"
+    if st_trend == -1 and fast < slow and close < st_line:
+        return "SHORT"
+    return None
+
+
+def _scan_setups(df, ema_fast, ema_slow, atr, st_value, st_trend):
+    """Etykietuje każdą świecę kierunkiem trwającego układu i indeksem jego początku."""
+    n = len(df)
+    active = [None] * n
+    setup_start = [None] * n
+    current_setup_dir = None
+    setup_start_idx = None
+    closes = df["Close"]
+
+    for i in range(n):
+        fast_curr = float(ema_fast.iloc[i])
+        slow_curr = float(ema_slow.iloc[i])
+        close_curr = float(closes.iloc[i])
+        st_t = int(st_trend.iloc[i])
+        st_l = float(st_value.iloc[i])
+        atr_v = float(atr.iloc[i])
+
+        if pd.isna(fast_curr) or pd.isna(slow_curr) or pd.isna(close_curr) or pd.isna(atr_v) or pd.isna(st_l):
+            active[i] = None
+            continue
+
+        dir_now = _setup_direction(close_curr, fast_curr, slow_curr, st_t, st_l)
+
+        if dir_now is None:
+            current_setup_dir = None
+            setup_start_idx = None
+            active[i] = None
+            continue
+
+        if current_setup_dir is None:
+            current_setup_dir = dir_now
+            setup_start_idx = i
+            setup_start[i] = i
+        elif current_setup_dir != dir_now:
+            current_setup_dir = dir_now
+            setup_start_idx = i
+            setup_start[i] = i
+
+        active[i] = current_setup_dir
+
+    return active, setup_start
+
+
 def compute_signal(df: pd.DataFrame) -> dict | None:
+    """Zwraca sygnał dla ostatniej zamkniętej świecy (lub None), zgodnie z logiką alignment."""
     if len(df) < max(EMA_SLOW, ATR_PERIOD, SUPER_TREND_PERIOD) + 2:
         return None
 
-    ind = compute_indicators(df)
-    last = ind["last"]
-    prev = ind["prev"]
+    closes = df["Close"]
+    opens = df["Open"]
+    ema_fast = closes.ewm(span=EMA_FAST, adjust=False).mean()
+    ema_slow = closes.ewm(span=EMA_SLOW, adjust=False).mean()
+    atr = _wilder_atr(df, ATR_PERIOD)
+    st_value, st_trend, _ = _supertrend(df)
 
-    close = last["close"]
-    ema_fast = last["ema_fast"]
-    ema_slow = last["ema_slow"]
-    prev_fast = prev["ema_fast"]
-    prev_slow = prev["ema_slow"]
-    st_trend = last["st_trend"]
-    st_line = last["st_value"]
+    active, setup_start = _scan_setups(df, ema_fast, ema_slow, atr, st_value, st_trend)
 
-    direction = None
-    if ema_fast > ema_slow and prev_fast <= prev_slow and st_trend == 1 and close > st_line:
-        direction = "LONG"
-    elif ema_fast < ema_slow and prev_fast >= prev_slow and st_trend == -1 and close < st_line:
-        direction = "SHORT"
+    n = len(df)
+    for i in range(n - 1, -1, -1):
+        dir_now = active[i]
+        if dir_now is None:
+            continue
+        sidx = setup_start[i]
+        if sidx is None:
+            continue
+        if i - sidx > SIGNAL_WINDOW:
+            continue
+        body = abs(float(closes.iloc[i]) - float(opens.iloc[i]))
+        atr_v = float(atr.iloc[i])
+        gap = abs(float(ema_fast.iloc[i]) - float(ema_slow.iloc[i]))
+        if body > BODY_MULT * atr_v:
+            continue
+        if gap <= GAP_MULT * atr_v:
+            continue
+        entry = float(closes.iloc[i])
+        risk = SL_ATR_MULT * atr_v
+        if dir_now == "LONG":
+            sl = entry - risk
+            tp = entry + TP_RR * risk
+        else:
+            sl = entry + risk
+            tp = entry - TP_RR * risk
+        return {
+            "direction": dir_now,
+            "entry": round(entry, 6),
+            "sl": round(sl, 6),
+            "tp": round(tp, 6),
+            "rr": TP_RR,
+            "candle_time": df.index[i],
+            "ema_fast": round(float(ema_fast.iloc[i]), 6),
+            "ema_slow": round(float(ema_slow.iloc[i]), 6),
+            "st_trend": int(st_trend.iloc[i]),
+            "st_line": round(float(st_value.iloc[i]), 6),
+            "atr": round(atr_v, 6),
+            "setup_start": df.index[sidx],
+        }
 
-    if direction is None:
-        return None
+    return None
 
-    atr = last["atr"]
-    entry = close
-    risk = SL_ATR_MULT * atr
 
-    if direction == "LONG":
-        sl = entry - risk
-        tp = entry + TP_RR * risk
-    else:
-        sl = entry + risk
-        tp = entry - TP_RR * risk
+def find_all_signals(df: pd.DataFrame) -> list[dict]:
+    """Zwraca wszystkie sygnały historyczne (do budowy historii 30 dni)."""
+    if len(df) < max(EMA_SLOW, ATR_PERIOD, SUPER_TREND_PERIOD) + 2:
+        return []
 
-    return {
-        "direction": direction,
-        "entry": round(entry, 6),
-        "sl": round(sl, 6),
-        "tp": round(tp, 6),
-        "rr": TP_RR,
-        "candle_time": last["candle_time"],
-        "ema_fast": round(ema_fast, 6),
-        "ema_slow": round(ema_slow, 6),
-        "st_trend": st_trend,
-        "st_line": round(st_line, 6),
-        "atr": round(atr, 6),
-    }
+    closes = df["Close"]
+    opens = df["Open"]
+    ema_fast = closes.ewm(span=EMA_FAST, adjust=False).mean()
+    ema_slow = closes.ewm(span=EMA_SLOW, adjust=False).mean()
+    atr = _wilder_atr(df, ATR_PERIOD)
+    st_value, st_trend, _ = _supertrend(df)
+
+    active, setup_start = _scan_setups(df, ema_fast, ema_slow, atr, st_value, st_trend)
+
+    signals = []
+    n = len(df)
+    for i in range(n):
+        dir_now = active[i]
+        if dir_now is None:
+            continue
+        sidx = setup_start[i]
+        if sidx is None:
+            continue
+        if i - sidx > SIGNAL_WINDOW:
+            continue
+        body = abs(float(closes.iloc[i]) - float(opens.iloc[i]))
+        atr_v = float(atr.iloc[i])
+        gap = abs(float(ema_fast.iloc[i]) - float(ema_slow.iloc[i]))
+        if body > BODY_MULT * atr_v:
+            continue
+        if gap <= GAP_MULT * atr_v:
+            continue
+        entry = float(closes.iloc[i])
+        risk = SL_ATR_MULT * atr_v
+        if dir_now == "LONG":
+            sl = entry - risk
+            tp = entry + TP_RR * risk
+        else:
+            sl = entry + risk
+            tp = entry - TP_RR * risk
+        signals.append({
+            "direction": dir_now,
+            "entry": round(entry, 6),
+            "sl": round(sl, 6),
+            "tp": round(tp, 6),
+            "rr": TP_RR,
+            "candle_time": df.index[i],
+            "ema_fast": round(float(ema_fast.iloc[i]), 6),
+            "ema_slow": round(float(ema_slow.iloc[i]), 6),
+            "st_trend": int(st_trend.iloc[i]),
+            "st_line": round(float(st_value.iloc[i]), 6),
+            "atr": round(atr_v, 6),
+            "setup_start": df.index[sidx],
+        })
+
+    return signals
 
 
 def format_price(value: float | None, instrument_name: str) -> str:

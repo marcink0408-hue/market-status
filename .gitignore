@@ -1,24 +1,20 @@
+# Python
 __pycache__/
-*.pyc
-*.pyo
-
-# Środowisko wirtualne Python (lokalne, nie commitować)
-.venv/
-
-# Pliki generowane dynamicznie – nie trzymamy ich w repo
-output/
-data_cache/
-state/
-
-# Lekki silnik trendu (lite/)
-lite_out/
-
-# Frontend React (artefakty budowy – nie trzymamy w repo)
-frontend-react/node_modules/
-frontend-react/dist/
-
-# Logi i sekrety lokalne
-*.log
+*.py[cod]
+*$py.class
+*.so
+.Python
 .env
-.env.local
-.env.*.local
+.venv
+env/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data/output (not committed)
+data_cache/
+output/
+state/
+*.log

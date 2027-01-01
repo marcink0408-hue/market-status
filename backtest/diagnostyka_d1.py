@@ -1,19 +1,17 @@
-"""Diagnostyka backtestu D1 (EMA 9/107 + SuperTrend 17/4, okno 5 świec).
+"""Diagnostyka backtestu D1 (EMA 9/107 + SuperTrend 17/4, okno 5 swiec).
 
 Uzywa TEJ SAMEJ funkcji sygnalow co silnik (backend/strategy.py: find_all_signals)
 i tych samych parametrow (SL_ATR_MULT=1.5, TP_RR=2.0, ST_FLIP_BUFFER_ATR=0.1,
 SIGNAL_WINDOW=5, BODY_MULT=2.0, GAP_MULT=0.1). BEZ optymalizacji, bez zmian w
 silniku, bez wysylania do Firebase/Telegrama.
 
-Wejscie: otwarcie nastepnej swiecy po swiecy sygnalu.
-SL i TP w jednej swiecy = SL. Luka za SL (otwarcie za poziomem SL) = wyjscie po
-otwarciu. Wyniki w R przed i po kosztach.
+Diagnostyka pobiera dane samodzielnie: period="10y", interval="1d" (silnik zostaje
+przy swoim okresie z backend/config.py).
 """
 from __future__ import annotations
 
 import importlib.util
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +43,6 @@ def _load_strategy():
 
 strategy, bcfg = _load_strategy()
 find_all_signals = strategy.find_all_signals
-fetch_data = strategy.fetch_data
 INSTRUMENTS = bcfg.INSTRUMENTS
 SL_ATR_MULT = bcfg.SL_ATR_MULT
 TP_RR = bcfg.TP_RR
@@ -54,6 +51,7 @@ TP_RR = bcfg.TP_RR
 # Slowniki kosztow (do edycji). Wartosci w % ceny.
 # spread: koszt na transakcję (raz za otwarcie+zamkniecie w ramach jednej transakcji)
 # swap: koszt za kazdy rozpoczeta dzien trzymania pozycji
+# To zalozenia (nie koszty rzeczywiste brokera), opisane w raporcie.
 # ---------------------------------------------------------------------------
 SPREAD_PCT = {
     "forex": 0.01,      # waluty
@@ -84,26 +82,29 @@ def swap_pct_daily_for(group: str) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Bootstrap 95% CI sredniej R po miesiacach wejścia
+# Bootstrap 95% CI sredniej R po miesiacach wejścia.
+# Losuje ze zwracaniem cale miesiace; w kazdej probie licz srednia R ze
+# WSZYSTKICH transakcji z wylosowanych miesiecy (nie srednia ze srednich).
+# n_boot=10000, staly seed.
 # ---------------------------------------------------------------------------
-def bootstrap_ci_rs(rs: list[float], entry_dates: list[pd.Timestamp], n_boot: int = 2000, seed: int = 42):
-    """95% percentile CI sredniej R, resamplowanie miesiecy wejścia z zwracaniem."""
+def bootstrap_ci(rs: list[float], entry_dates: list[pd.Timestamp], n_boot: int = 10000, seed: int = 42):
     if not rs:
         return (float("nan"), float("nan"), float("nan"))
     rs = np.asarray(rs, dtype=float)
-    dates = pd.to_datetime(entry_dates, utc=True)
+    dates = pd.to_datetime(entry_dates, utc=True).tz_convert(None)
     months = dates.to_period("M")
-    uniq = months.unique()
-    mean_per_month = {m: rs[months == m].mean() for m in uniq}
+    dfm = pd.DataFrame({"R": rs, "M": months})
+    uniq = dfm["M"].unique().tolist()
+    trades_by_month = {m: dfm.loc[dfm["M"] == m, "R"].to_numpy() for m in uniq}
     rng = np.random.default_rng(seed)
     boots = np.empty(n_boot)
     for b in range(n_boot):
         draw = rng.choice(uniq, size=len(uniq), replace=True)
-        boots[b] = np.mean([mean_per_month[m] for m in draw])
+        all_r = np.concatenate([trades_by_month[m] for m in draw]) if len(draw) else np.array([0.0])
+        boots[b] = all_r.mean()
     lo = np.percentile(boots, 2.5)
     hi = np.percentile(boots, 97.5)
     return float(rs.mean()), float(lo), float(hi)
-
 
 # ---------------------------------------------------------------------------
 # Symulacja jednej transakcji D1 na podstawie sygnalu z silnika
@@ -139,7 +140,7 @@ def simulate_trade(df: pd.DataFrame, sig: dict, sp_pct: float, swap_pct: float) 
     exit_time = None
     result = None
 
-    # Obserwuj od swiecy wejścia (w tej samej swiezy moze trafic SL/TP).
+    # Obserwuj od swiecy wejścia (w tej samej swiecy moze trafic SL/TP).
     for j in range(entry_idx, len(df)):
         row = df.iloc[j]
         o = float(row["Open"])
@@ -215,23 +216,42 @@ def simulate_trade(df: pd.DataFrame, sig: dict, sp_pct: float, swap_pct: float) 
         "days": days,
         "cost_pct": cost_pct,
         "cost_R": cost_R,
+        "spread_R": sp_pct / risk_pct if risk_pct > 0 else 0.0,
+        "swap_R": (swap_pct * days) / risk_pct if risk_pct > 0 else 0.0,
         "group": sig.get("group", ""),
         "name": sig.get("name", ""),
         "symbol": sig.get("symbol", ""),
     }
 
 
-def run_instrument(instr: dict) -> list[dict]:
+def run_instrument(instr: dict) -> tuple[list[dict], dict]:
     provider = instr["provider_symbol"]
-    df = fetch_data(provider)
-    if df is None or len(df) < 100:
-        print(f"  [pomijam {instr['symbol']}] brak danych")
-        return []
+    symbol = instr["symbol"]
+    try:
+        ticker = yf.Ticker(provider)
+        df = ticker.history(period="10y", interval="1d")
+    except Exception as e:
+        print(f"  [blad pobrania {symbol}: {e}]")
+        return [], {"symbol": symbol, "candles": 0, "range": "brak danych", "trades": 0, "error": str(e)}
+
+    if df is None or df.empty or len(df) < 100:
+        print(f"  [pomijam {symbol}] brak danych ({0 if df is None else len(df)} swiec)")
+        return [], {"symbol": symbol, "candles": int(len(df)) if df is not None else 0,
+                    "range": "brak danych", "trades": 0}
+
+    df = df[["Open", "High", "Low", "Close"]].dropna()
+    df = df[~df.index.duplicated(keep="first")].sort_index()
+
+    first_date = df.index.min().date()
+    last_date = df.index.max().date()
+    n_candles = len(df)
+
     signals = find_all_signals(df)
     for s in signals:
         s["group"] = instr.get("group", "")
         s["name"] = instr.get("name", "")
         s["symbol"] = instr.get("symbol", "")
+
     sp = spread_pct_for(instr.get("group", ""), instr.get("name", ""))
     sw = swap_pct_daily_for(instr.get("group", ""))
     trades = []
@@ -239,12 +259,16 @@ def run_instrument(instr: dict) -> list[dict]:
         t = simulate_trade(df, s, sp, sw)
         if t is not None:
             trades.append(t)
-    print(f"  {instr['symbol']:8s} ({instr.get('group',''):7s}) sygnaly={len(signals):3d} transakcje={len(trades):3d}")
-    return trades
+
+    print(f"  {symbol:8s} ({instr.get('group',''):7s}) swiecy={n_candles:5d} "
+          f"{first_date} -> {last_date} sygnaly={len(signals):3d} transakcje={len(trades):3d}")
+    info = {"symbol": symbol, "group": instr.get("group", ""), "candles": n_candles,
+            "range": f"{first_date} -> {last_date}", "trades": len(trades)}
+    return trades, info
 
 
 # ---------------------------------------------------------------------------
-# Statystyki per podzbior
+# Statystyki per podzbior (ogolnie, grupa, kierunek, okres)
 # ---------------------------------------------------------------------------
 def subset_stats(trades: list[dict]) -> dict | None:
     if not trades:
@@ -257,14 +281,20 @@ def subset_stats(trades: list[dict]) -> dict | None:
     gross_pos = float(rg[rg > 0].sum())
     gross_neg = float(-rg[rg < 0].sum())
     pf = gross_pos / gross_neg if gross_neg > 0 else float("inf")
-    mean_g, lo_g, hi_g = bootstrap_ci_rs(rg.tolist(), dates)
-    mean_n, lo_n, hi_n = bootstrap_ci_rs(rn.tolist(), dates)
+    mean_g, lo_g, hi_g = bootstrap_ci(rg.tolist(), dates)
+    mean_n, lo_n, hi_n = bootstrap_ci(rn.tolist(), dates)
+    avg_spread = float(np.mean([t["spread_R"] for t in trades]))
+    avg_swap = float(np.mean([t["swap_R"] for t in trades]))
+    avg_days = float(np.mean([t["days"] for t in trades]))
     return {
         "n": int(len(rg)),
         "wr": wr,
         "pf": pf,
         "mean_g": mean_g, "ci_g": (lo_g, hi_g),
         "mean_n": mean_n, "ci_n": (lo_n, hi_n),
+        "avg_spread_R": avg_spread,
+        "avg_swap_R": avg_swap,
+        "avg_days": avg_days,
     }
 
 
@@ -285,34 +315,46 @@ def ci_str(ci) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Okresy: pierwsze 5 lat / ostatnie 5 lat
+# Podzial na dwie rozne polowy po dacie wejścia: 2017-2021 i 2022-2026
 # ---------------------------------------------------------------------------
-def split_periods(trades: list[dict]):
-    if not trades:
-        return trades, trades
-    dates = [pd.Timestamp(t["entry_time"]) for t in trades]
-    t0, t1 = min(dates), max(dates)
-    cut1 = t0 + pd.Timedelta(days=5 * 365.25)
-    cut2 = t1 - pd.Timedelta(days=5 * 365.25)
-    first = [t for t in trades if pd.Timestamp(t["entry_time"]) <= cut1]
-    last = [t for t in trades if pd.Timestamp(t["entry_time"]) >= cut2]
-    return first, last
+CUT = pd.Timestamp("2022-01-01", tz="UTC")
+
+
+def split_halves(trades: list[dict]):
+    h1 = [t for t in trades if pd.Timestamp(t["entry_time"]) < CUT]
+    h2 = [t for t in trades if pd.Timestamp(t["entry_time"]) >= CUT]
+    return h1, h2
+
+
+def group_key(t: dict) -> str:
+    return (t.get("group") or "?").upper()
+
+
+def fmt_block(title: str, s: dict | None, lines: list[str]) -> None:
+    lines.append(f"### {title}")
+    if s is None:
+        lines.append("Brak transakcji.")
+        lines.append("")
+        return
+    lines.append(f"- n = {s['n']}, WR = {s['wr']*100:.1f}%, PF = {pf_str(s['pf'])}")
+    lines.append(f"- sredni R brutto = {s['mean_g']:+.2f}  CI 95% = {ci_str(s['ci_g'])}")
+    lines.append(f"- sredni R netto  = {s['mean_n']:+.2f}  CI 95% = {ci_str(s['ci_n'])}")
+    lines.append(f"- sredni koszt transakcji w R = {s['avg_spread_R']+s['avg_swap_R']:+.3f}  "
+                 f"(spread {s['avg_spread_R']:+.3f} + swap {s['avg_swap_R']:+.3f})")
+    lines.append(f"- sredni czas trzymania = {s['avg_days']:.1f} dni")
+    lines.append("")
 
 
 # ---------------------------------------------------------------------------
 # Raport markdown
 # ---------------------------------------------------------------------------
-def fmt_group_key(g: str) -> str:
-    return (g or "?").upper()
-
-
-def build_report_part1(all_trades: list[dict]) -> list[str]:
+def build_report_head(all_trades: list[dict], instrument_infos: list[dict]) -> list[str]:
     lines = []
     lines.append("# Diagnostyka backtestu D1 – EMA 9/107 + SuperTrend 17/4 (okno 5 swiec)")
     lines.append("")
     lines.append("Silnik: `backend/strategy.py` (`find_all_signals`, bufor 0.1 x ATR, okno 5 swiec).")
     lines.append("Parametry niezmienione: SL = 1.5 x ATR(14), TP = 2 x SL (RR 1:2), EMA 9/107, SuperTrend 17/4.")
-    lines.append("Instrumenty: z `backend/config.py` (10 symboli, D1, 5y).")
+    lines.append("Instrumenty: z `backend/config.py` (11 symboli, D1, pobrane period=10y, interval=1d).")
     lines.append("Wejscie: otwarcie nastepnej swiecy po swiecy sygnalu. SL i TP w jednej swiecy = SL.")
     lines.append("Luka za SL (otwarcie juz poza poziomem SL) = wyjscie po otwarciu.")
     lines.append("Wyniki w R (jednostka ryzyka = odleglosc wejscie->SL).")
@@ -324,114 +366,108 @@ def build_report_part1(all_trades: list[dict]) -> list[str]:
     lines.append("  To zalozenia (nie koszty rzeczywiste brokera), opisane w raporcie.")
     lines.append("")
     lines.append("Legenda: n = liczba transakcji, WR = win rate (R brutto > 0), PF = profit factor,")
-    lines.append("  mean R gross / net = srednia R przed i po kosztach, CI 95% = bootstrap po miesiacach wejścia.")
+    lines.append("  mean R brutto/netto = srednia R przed i po kosztach, CI 95% = bootstrap po miesiacach wejścia,")
+    lines.append("  bootstrap: resamplowanie miesięcy ze zwracaniem, srednia ze WSZYSTKICH transakcji w miesiącach,")
+    lines.append("  n_boot=10000, seed=42.")
     lines.append("")
+    lines.append("## Dane pobrane na instrument (11 symboli)")
+    lines.append("| Instrument | Grupa | Swiecy | Zakres dat | Transakcje |")
+    lines.append("|---|---|---:|---|---:|")
+    missing = []
+    for info in instrument_infos:
+        if info.get("candles", 0) < 100:
+            missing.append(info["symbol"])
+        lines.append(f"| {info['symbol']} | {info.get('group','')} | {info['candles']} | {info['range']} | {info['trades']} |")
+    if missing:
+        lines.append("")
+        lines.append("**Uwaga – brakujace/niewystarczajace dane:** " + ", ".join(missing) + ".")
+    else:
+        lines.append("")
+        lines.append("**Uwaga:** wszystkie 11 instrumentów ma dane — żaden nie brakuje. Wcześniejsze 10 wynikało zapewne z filtra okresu 5y / MIN_CANDLES=300 w `fetch_data` silnika; diagnostyka pobiera okres 10y bez tego filtra.")
+    lines.append("")
+    return lines, missing
+
+def build_report_body(lines: list[str], all_trades: list[dict]) -> list[str]:
     if not all_trades:
         lines.append("Brak transakcji.")
         return lines
-    st = subset_stats(all_trades)
-    lines.append("## Ogolnie (wszystkie instrumenty)")
-    lines.append(f"- n = {st['n']}, WR = {st['wr']*100:.1f}%, PF = {pf_str(st['pf'])}")
-    lines.append(f"- sredni R (brutto/przed kosztami) = {st['mean_g']:+.2f}  95% CI = {ci_str(st['ci_g'])}")
-    lines.append(f"- sredni R (netto/po kosztach)   = {st['mean_n']:+.2f}  95% CI = {ci_str(st['ci_n'])}")
-    lines.append("")
-    lines.append("## Rozbicie na grupy aktywow")
-    groups = {}
-    for t in all_trades:
-        groups.setdefault(fmt_group_key(t["group"]), []).append(t)
-    lines.append("| Grupa | n | WR % | PF | sredni R brutto | CI 95% brutto | sredni R netto | CI 95% netto |")
-    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|")
-    for g in sorted(groups):
-        s = subset_stats(groups[g])
-        lines.append(f"| {g} | {s['n']} | {s['wr']*100:.1f} | {pf_str(s['pf'])} | {s['mean_g']:+.2f} | {ci_str(s['ci_g'])} | {s['mean_n']:+.2f} | {ci_str(s['ci_n'])} |")
-    lines.append("")
-    return lines
 
+    h1, h2 = split_halves(all_trades)
 
-def build_report_part2(lines: list[str], all_trades: list[dict]) -> list[str]:
-    if not all_trades:
-        return lines
-    lines.append("## Rozbicie na kierunek (LONG / SHORT)")
-    for direction in ["long", "short"]:
-        sub = [t for t in all_trades if t["type"] == direction]
-        s = subset_stats(sub)
-        label = "LONG" if direction == "long" else "SHORT"
-        lines.append(f"### {label}")
-        lines.append(f"- n = {s['n']}, WR = {s['wr']*100:.1f}%, PF = {pf_str(s['pf'])}")
-        lines.append(f"- sredni R brutto = {s['mean_g']:+.2f}  CI 95% = {ci_str(s['ci_g'])}")
-        lines.append(f"- sredni R netto  = {s['mean_n']:+.2f}  CI 95% = {ci_str(s['ci_n'])}")
+    def overall_block(title: str, trades_sub: list[dict]) -> None:
+        lines.append(f"## {title}")
+        s = subset_stats(trades_sub)
+        fmt_block("Ogolnie", s, lines)
+
+        # Grupy
+        lines.append("#### Po grupach aktywow")
+        groups = {}
+        for t in trades_sub:
+            groups.setdefault(group_key(t), []).append(t)
+        lines.append("| Grupa | n | WR % | PF | sredni R brutto | CI 95% brutto | sredni R netto | CI 95% netto | koszt R (spr+swap) | sredni dni |")
+        lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        for g in sorted(groups):
+            sg = subset_stats(groups[g])
+            lines.append(f"| {g} | {sg['n']} | {sg['wr']*100:.1f} | {pf_str(sg['pf'])} | {sg['mean_g']:+.2f} | {ci_str(sg['ci_g'])} | {sg['mean_n']:+.2f} | {ci_str(sg['ci_n'])} | {sg['avg_spread_R']+sg['avg_swap_R']:+.3f} | {sg['avg_days']:.1f} |")
         lines.append("")
 
-    lines.append("## Okresy: pierwsze 5 lat vs ostatnie 5 lat")
-    t0 = min(pd.Timestamp(t["entry_time"]) for t in all_trades)
-    t1 = max(pd.Timestamp(t["entry_time"]) for t in all_trades)
-    lines.append(f"- Zakres danych: {t0.date()} -> {t1.date()}")
-    lines.append(f"- Pierwsze 5 lat: do { (t0+pd.Timedelta(days=5*365.25)).date() }")
-    lines.append(f"- Ostatnie 5 lat: od { (t1-pd.Timedelta(days=5*365.25)).date() }")
-    lines.append("")
-
-    def okres_block(tytul: str, sub: list[dict]):
-        lines.append(f"### {tytul}")
-        if not sub:
-            lines.append("Brak transakcji w tym okresie.")
-            lines.append("")
-            return None
-        s = subset_stats(sub)
-        lines.append(f"- n = {s['n']}, WR = {s['wr']*100:.1f}%, PF = {pf_str(s['pf'])}")
-        lines.append(f"- sredni R brutto = {s['mean_g']:+.2f}  CI 95% = {ci_str(s['ci_g'])}")
-        lines.append(f"- sredni R netto  = {s['mean_n']:+.2f}  CI 95% = {ci_str(s['ci_n'])}")
+        # Kierunek
+        lines.append("#### Po kierunku (LONG / SHORT)")
+        for direction in ["long", "short"]:
+            sub = [t for t in trades_sub if t["type"] == direction]
+            sg = subset_stats(sub)
+            label = "LONG" if direction == "long" else "SHORT"
+            fmt_block(label, sg, lines)
         lines.append("")
-        return s
 
-    first, last = split_periods(all_trades)
-    s_first = okres_block("Pierwsze 5 lat", first)
-    s_last = okres_block("Ostatnie 5 lat", last)
+    overall_block("Ogolnie (wszystkie instrumenty)", all_trades)
+    overall_block("Polowa I: 2017-2021", h1)
+    overall_block("Polowa II: 2022-2026", h2)
 
-    lines.append("## Różnice utrzymujące się w obu okresach")
-    if s_first and s_last:
-        dg = s_first['mean_g'] - s_last['mean_g']
-        lines.append("- Sredni R brutto: ")
-        lines.append(f"  {'podobny w obu okresach' if abs(dg) < 0.05 else 'roznicuje sie o ' + f'{abs(dg):.2f} R'} miedzy okresami.")
-        lines.append("- Win rate: ")
-        if abs(s_first['wr'] - s_last['wr']) < 0.03:
-            lines.append("  podobny w obu okresach (roznica < 3 pp).")
+    # Wnioski
+    lines.append("## Wnioski z obu polow")
+    s1 = subset_stats(h1)
+    s2 = subset_stats(h2)
+    if s1 and s2:
+        dg = s1['mean_g'] - s2['mean_g']
+        dwr = (s1['wr'] - s2['wr']) * 100
+        dpf = None
+        if s1['pf'] != float('inf') and s2['pf'] != float('inf'):
+            dpf = s1['pf'] - s2['pf']
+        lines.append(f"- Sredni R brutto: polowa I = {s1['mean_g']:+.2f}, polowa II = {s2['mean_g']:+.2f} (roznica {dg:+.2f} R).")
+        lines.append(f"- Win rate: polowa I = {s1['wr']*100:.1f}%, polowa II = {s2['wr']*100:.1f}% (roznica {dwr:+.1f} pp).")
+        if dpf is not None:
+            lines.append(f"- Profit factor: polowa I = {pf_str(s1['pf'])}, polowa II = {pf_str(s2['pf'])} (roznica {dpf:+.2f}).")
         else:
-            lines.append(f"  roznica {abs(s_first['wr']-s_last['wr'])*100:.1f} pp.")
-        lines.append("- Profit factor: ")
-        if s_first['pf'] != float('inf') and s_last['pf'] != float('inf'):
-            dpf = abs(s_first['pf'] - s_last['pf'])
-            lines.append(f"  {'porownywalny' if dpf < 0.3 else 'rozny'} miedzy okresami.")
-        else:
-            lines.append("  nieobliczalny (brak strat w jednym z okresow).")
+            lines.append("- Profit factor: nieobliczalny w jednej z polow (brak strat).")
+        lines.append(f"- Liczba transakcji: polowa I = {s1['n']}, polowa II = {s2['n']}.")
+        lines.append("")
+        lines.append("Interpretacja: wnioskujemy z powyzszych liczb; nie ma tu gotowych formułek.")
+        lines.append("Różnice między polowami i cechy utrzymujące się sa oceniane na podstawie faktycznych wartosci.")
     else:
-        lines.append("Za mało danych do wiarygodnego porównania obu okresów (dane pokrywają około 5 lat).")
+        lines.append("Za mało danych do wiarygodnego porównania obu polow.")
     lines.append("")
     lines.append("Uwaga: to diagnostyka, nie optymalizacja. Parametry i lista instrumentow nie zostaly zmienione.")
     lines.append("Brak wysyłki do Firebase ani Telegrama.")
     return lines
 
 
-def build_report(all_trades: list[dict]) -> str:
-    lines = build_report_part1(all_trades)
-    lines = build_report_part2(lines, all_trades)
-    lines.append("")
-    lines.append("## Warunki ATR w silniku (backend/strategy.py)")
-    lines.append("- Bufor SuperTrend (ST_FLIP_BUFFER_ATR = 0.1): JUŻ BYŁ W KODZIE — kierunek zmienia się na wzrostowy dopiero gdy close > górna wstęga + 0.1 × ATR, a na spadkowy gdy close < dolna wstęga - 0.1 × ATR (ATR okresu 17, ten sam co SuperTrend). Sama linia bez przesunięcia.")
-    lines.append("- Filtr separacji (GAP_MULT = 0.1, |EMA9 - EMA107| > 0.1 × ATR(14)): JUŻ BYŁ W KODZIE — osobna reguła niż bufor, stosowana w `find_all_signals`.")
-    lines.append("Diagnostyka korzysta z tych samych funkcji ze `strategy.py` (`find_all_signals`); nie duplikuje logiki.")
-    return "\n".join(lines)
-
-
 def main():
     all_trades = []
+    instrument_infos = []
     for instr in INSTRUMENTS:
         try:
-            trades = run_instrument(instr)
+            trades, info = run_instrument(instr)
             all_trades.extend(trades)
+            instrument_infos.append(info)
         except Exception as e:
             print(f"  [blad {instr['symbol']}: {e}]")
+            instrument_infos.append({"symbol": instr["symbol"], "candles": 0,
+                                     "range": "blad", "trades": 0, "group": instr.get("group","")})
 
-    report = build_report(all_trades)
+    lines, missing = build_report_head(all_trades, instrument_infos)
+    lines = build_report_body(lines, all_trades)
+    report = "\n".join(lines)
     out_path = OUT_DIR / "diagnostyka.md"
     out_path.write_text(report, encoding="utf-8")
     print(f"\nRaport zapisany: {out_path}")

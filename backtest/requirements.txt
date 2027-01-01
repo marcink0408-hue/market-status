@@ -1,0 +1,15 @@
+
+---
+
+## Podsumowanie zmian
+
+| Element | Było | Jest |
+|---|---|---|
+| SuperTrend length | 10 | **17** |
+| SuperTrend multiplier | 3.0 | **4.0** |
+| EMA 200 | tak (filtr) | **usunięta** |
+| Filtr long | ST=1 **i** Close>EMA200 | **tylko ST=1** |
+| Filtr short | ST=-1 **i** Close<EMA200 | **tylko ST=-1** |
+| EMA 9/107 | tak | tak (bez zmian) |
+
+Wszystko gotowe – wklej pliki, odpal `python main.py`.

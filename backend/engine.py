@@ -244,7 +244,7 @@ def run() -> None:
         }
 
     # --- Odczyt stanu z Firebase ---
-    state_raw = firebase_get("state")
+    state_raw = firebase_get(f"{FIREBASE_WRITE_PREFIX}state")
     state = state_raw if isinstance(state_raw, dict) else {}
     first_run = not isinstance(state_raw, dict)
 
@@ -304,7 +304,7 @@ def run() -> None:
                 "last_signal_time": _iso(signal["candle_time"]) if signal else None,
                 "last_signal_direction": signal["direction"] if signal else None,
             }
-            firebase_put(f"state/{symbol}", new_state)
+            firebase_put(f"{FIREBASE_WRITE_PREFIX}state/{symbol}", new_state)
             continue
 
         if signal is None:
@@ -313,7 +313,7 @@ def run() -> None:
                 "last_signal_time": _iso(last_signal_state) if last_signal_state else None,
                 "last_signal_direction": inst_state.get("last_signal_direction") if isinstance(inst_state, dict) else None,
             }
-            firebase_put(f"state/{symbol}", new_state)
+            firebase_put(f"{FIREBASE_WRITE_PREFIX}state/{symbol}", new_state)
             continue
 
         sig_time = signal["candle_time"]
@@ -335,14 +335,14 @@ def run() -> None:
                 "last_signal_time": _iso(sig_time),
                 "last_signal_direction": signal["direction"],
             }
-            firebase_put(f"state/{symbol}", new_state)
+            firebase_put(f"{FIREBASE_WRITE_PREFIX}state/{symbol}", new_state)
         else:
             new_state = {
                 "last_candle_time": _iso(df.index[-1]) if last_candle_state is None else _iso(last_candle_state),
                 "last_signal_time": _iso(last_signal_state) if last_signal_state else None,
                 "last_signal_direction": inst_state.get("last_signal_direction") if isinstance(inst_state, dict) else None,
             }
-            firebase_put(f"state/{symbol}", new_state)
+            firebase_put(f"{FIREBASE_WRITE_PREFIX}state/{symbol}", new_state)
 
     # --- Wysyłka Telegrama (ponowienie w limicie 3 godzin) ---
     if have_telegram:
@@ -396,7 +396,7 @@ def run() -> None:
         "instruments": public_instruments,
         "history": unique_history,
     }
-    firebase_put("public", public_payload)
+    firebase_put(f"{FIREBASE_WRITE_PREFIX}public", public_payload)
 
     print(f"Engine zakończono o {_iso(now)}. Instrumenty: {len(INSTRUMENTS)}, sygnały Telegram: {len(telegram_messages)}")
 

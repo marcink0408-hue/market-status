@@ -2,7 +2,7 @@ name: Market Status Engine & Pages
 
 on:
   push:
-    branches: [market-status-clean]
+    branches: [v3]
   schedule:
     - cron: '5 * * * *'
   workflow_dispatch:
@@ -40,7 +40,7 @@ jobs:
   deploy:
     needs: engine
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/market-status-clean'
+    if: github.ref == 'refs/heads/v3'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

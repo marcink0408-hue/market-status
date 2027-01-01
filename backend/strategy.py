@@ -26,7 +26,6 @@ PRICE_4_DECIMALS = {"EURUSD", "EURPLN", "USDPLN"}
 
 def fetch_data(provider_symbol: str) -> pd.DataFrame | None:
     now = datetime.now(timezone.utc)
-    last_error = None
 
     for attempt in range(MAX_FETCH_ATTEMPTS):
         try:
@@ -34,7 +33,6 @@ def fetch_data(provider_symbol: str) -> pd.DataFrame | None:
             df = ticker.history(interval=INTERVAL, period=PERIOD)
 
             if df is None or df.empty:
-                last_error = "pusta odpowiedź"
                 continue
 
             if len(df) < MIN_CANDLES:
@@ -45,7 +43,6 @@ def fetch_data(provider_symbol: str) -> pd.DataFrame | None:
                     df = df2
 
             if df is None or df.empty or len(df) < MIN_CANDLES:
-                last_error = f"za mało świec ({len(df) if df is not None else 0})"
                 continue
 
             df = df[["Open", "High", "Low", "Close"]].copy()
@@ -59,13 +56,12 @@ def fetch_data(provider_symbol: str) -> pd.DataFrame | None:
             df = df[df.index + pd.Timedelta(hours=1) <= now]
 
             if len(df) < MIN_CANDLES:
-                last_error = f"za mało zamkniętych świec ({len(df)})"
                 continue
 
             return df
 
-        except Exception as exc:
-            last_error = str(exc)
+        except Exception:
+            pass
 
     return None
 

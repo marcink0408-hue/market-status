@@ -2,8 +2,8 @@
 
 from datetime import datetime, timedelta, timezone
 import os
-import traceback
 
+import pandas as pd
 import requests
 
 from .config import (
@@ -15,10 +15,10 @@ from .config import (
     FIREBASE_WRITE_PREFIX,
     INSTRUMENTS,
     SL_ATR_MULT,
-    SUPER_TREND_MULT,
     SUPER_TREND_PERIOD,
     TP_RR,
 )
+
 from .strategy import (
     STATUS_BRAK_DANYCH,
     _supertrend,
@@ -211,8 +211,6 @@ def _find_all_signals(df: pd.DataFrame) -> list[dict]:
     return signals
 def run() -> None:
     """Główny punkt wejścia silnika."""
-    from .config import INSTRUMENTS
-
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
     have_telegram = bool(token and chat_id)

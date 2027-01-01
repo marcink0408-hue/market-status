@@ -1,6 +1,7 @@
 """Silnik sygnałów EMA 9/107 + SuperTrend 17/4 (H1): dane, baza Firebase, Telegram."""
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 import os
 import sys
 
@@ -31,6 +32,7 @@ from .strategy import (
 
 FIREBASE_ROOT = FIREBASE_DATABASE_URL.rstrip("/")
 TELEGRAM_API = "https://api.telegram.org/bot{token}/sendMessage"
+WARSAW_TZ = ZoneInfo("Europe/Warsaw")
 
 # Instrumenty z 4 miejscami po przecinku
 PRICE_4_NAMES = {"EURUSD", "EURPLN", "USDPLN"}
@@ -38,7 +40,7 @@ PRICE_4_NAMES = {"EURUSD", "EURPLN", "USDPLN"}
 # --- Firebase REST helpers ---
 
 def _firebase_url(path: str) -> str:
-    return f"{FIREBASE_ROOT}/{FIREBASE_NODE}/{path}.json"
+    return f"{FIREBASE_ROOT}/{path}.json"
 
 
 def require_market_status_path(path: str) -> None:
@@ -111,11 +113,12 @@ def telegram_message(signal: dict, instrument: dict) -> str:
     direction_pl = "KUPNA" if signal["direction"] == "LONG" else "SPRZEDAŻY"
     emoji = "🟢" if signal["direction"] == "LONG" else "🔴"
     name = instrument["name"]
-    # czas świecy UTC -> string
+    # czas świecy UTC -> Europe/Warsaw do wyświetlenia
     candle_time = signal["candle_time"]
     if candle_time.tzinfo is None:
         candle_time = candle_time.replace(tzinfo=timezone.utc)
-    candle_str = candle_time.strftime("%Y-%m-%d %H:%M UTC")
+    candle_warsaw = candle_time.astimezone(WARSAW_TZ)
+    candle_str = candle_warsaw.strftime("%Y-%m-%d %H:%M %Z")
     price_name = name
     entry_txt = format_price(signal["entry"], price_name)
     sl_txt = format_price(signal["sl"], price_name)
@@ -138,6 +141,8 @@ def _utc_now() -> datetime:
 def _iso(dt: datetime) -> str:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
     return dt.isoformat()
 
 

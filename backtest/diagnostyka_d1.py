@@ -414,6 +414,11 @@ def build_report_part2(lines: list[str], all_trades: list[dict]) -> list[str]:
 def build_report(all_trades: list[dict]) -> str:
     lines = build_report_part1(all_trades)
     lines = build_report_part2(lines, all_trades)
+    lines.append("")
+    lines.append("## Warunki ATR w silniku (backend/strategy.py)")
+    lines.append("- Bufor SuperTrend (ST_FLIP_BUFFER_ATR = 0.1): JUŻ BYŁ W KODZIE — kierunek zmienia się na wzrostowy dopiero gdy close > górna wstęga + 0.1 × ATR, a na spadkowy gdy close < dolna wstęga - 0.1 × ATR (ATR okresu 17, ten sam co SuperTrend). Sama linia bez przesunięcia.")
+    lines.append("- Filtr separacji (GAP_MULT = 0.1, |EMA9 - EMA107| > 0.1 × ATR(14)): JUŻ BYŁ W KODZIE — osobna reguła niż bufor, stosowana w `find_all_signals`.")
+    lines.append("Diagnostyka korzysta z tych samych funkcji ze `strategy.py` (`find_all_signals`); nie duplikuje logiki.")
     return "\n".join(lines)
 
 

@@ -27,12 +27,12 @@ Legenda: n = liczba transakcji, WR = win rate (R brutto > 0), PF = profit factor
 | INDEKSY | 65 | 29.2 | 0.77 | -0.16 | [-0.51, 0.22] | -0.29 | [-0.63, 0.08] |
 | KRIPTO | 20 | 45.0 | 1.64 | +0.35 | [-0.29, 0.98] | +0.31 | [-0.33, 0.93] |
 | SUROWCE | 59 | 33.9 | 1.19 | +0.13 | [-0.34, 1.01] | +0.02 | [-0.47, 0.86] |
-| WALUTY | 50 | 46.0 | 1.51 | +0.29 | [-0.12, 0.90] | +0.13 | [-0.43, 0.74] |
+| WALUTY | 50 | 46.0 | 1.52 | +0.29 | [-0.12, 0.90] | +0.13 | [-0.43, 0.75] |
 
 ## Rozbicie na kierunek (LONG / SHORT)
 ### LONG
 - n = 110, WR = 36.4%, PF = 1.08
-- sredni R brutto = +0.05  CI 95% = [-0.16, 0.54]
+- sredni R brutto = +0.06  CI 95% = [-0.16, 0.54]
 - sredni R netto  = -0.09  CI 95% = [-0.28, 0.39]
 
 ### SHORT
@@ -65,3 +65,8 @@ Legenda: n = liczba transakcji, WR = win rate (R brutto > 0), PF = profit factor
 
 Uwaga: to diagnostyka, nie optymalizacja. Parametry i lista instrumentow nie zostaly zmienione.
 Brak wysyłki do Firebase ani Telegrama.
+
+## Warunki ATR w silniku (backend/strategy.py)
+- Bufor SuperTrend (ST_FLIP_BUFFER_ATR = 0.1): JUŻ BYŁ W KODZIE — kierunek zmienia się na wzrostowy dopiero gdy close > górna wstęga + 0.1 × ATR, a na spadkowy gdy close < dolna wstęga - 0.1 × ATR (ATR okresu 17, ten sam co SuperTrend). Sama linia bez przesunięcia.
+- Filtr separacji (GAP_MULT = 0.1, |EMA9 - EMA107| > 0.1 × ATR(14)): JUŻ BYŁ W KODZIE — osobna reguła niż bufor, stosowana w `find_all_signals`.
+Diagnostyka korzysta z tych samych funkcji ze `strategy.py` (`find_all_signals`); nie duplikuje logiki.

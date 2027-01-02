@@ -18,7 +18,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 from diagnostyka_d1 import (  # noqa: E402
     INSTRUMENTS, N_INSTR, spread_pct_for, trade_costs, bootstrap_ci,
-    run_instrument_rr, OUT_DIR,
+    run_instrument_rr, filter_non_overlapping, OUT_DIR,
 )
 
 # ---------------------------------------------------------------------------
@@ -264,6 +264,18 @@ def run_instrument_pullback(instr: dict) -> tuple[list[dict], dict]:
         t["swap_short"] = sw_short
         trades.append(t)
 
+    # Max 1 otwarta pozycja na instrument
+    trades = filter_non_overlapping(trades)
+
+    # Asercja: entry_time >= exit_time poprzedniej transakcji
+    for i in range(1, len(trades)):
+        et = pd.Timestamp(trades[i]["entry_time"])
+        pe = pd.Timestamp(trades[i - 1]["exit_time"])
+        assert et >= pe, (
+            f"Nakladanie pozycji Pullback: {trades[i]['symbol']} entry={et} "
+            f"przed exit poprzedniej={pe}"
+        )
+
     info = {"symbol": name, "candles": len(df),
             "range": f"{first_date} -> {last_date}",
             "group": group, "is_pln": is_pln, "signals": len(signals),
@@ -283,19 +295,24 @@ def subset_stats(trades: list[dict], swap_mult: float = 1.0) -> dict | None:
     r_bruttos = []
     days_list = []
     for t in trades:
-        swl = t.get("swap_long", 0.015)
-        sws = t.get("swap_short", 0.015)
-        try:
-            swl = float(swl)
-        except (TypeError, ValueError):
-            swl = 0.015
-        try:
-            sws = float(sws)
-        except (TypeError, ValueError):
-            sws = 0.015
-        swap_pct = (swl if t["type"] == "long" else sws) * swap_mult
-        c = trade_costs(t, swap_pct)
-        r_nets.append(c["r_net"])
+        # Uzyj wstępnie obliczonego r_net (z trade_costs w diagnostyka_d1) jesli dostepne,
+        # w przeciwnym razie przelicz przez trade_costs (wlasne transakcje Pullback).
+        if "r_net" in t:
+            r_nets.append(t["r_net"])
+        else:
+            swl = t.get("swap_long", 0.015)
+            sws = t.get("swap_short", 0.015)
+            try:
+                swl = float(swl)
+            except (TypeError, ValueError):
+                swl = 0.015
+            try:
+                sws = float(sws)
+            except (TypeError, ValueError):
+                sws = 0.015
+            swap_pct = (swl if t["type"] == "long" else sws) * swap_mult
+            c = trade_costs(t, swap_pct)
+            r_nets.append(c["r_net"])
         r_bruttos.append(t["R_gross"])
         days_list.append(t["days"])
 
@@ -312,18 +329,21 @@ def subset_stats(trades: list[dict], swap_mult: float = 1.0) -> dict | None:
     median_n = float(np.median(rn))
     avg_cost_items = []
     for t in trades:
-        swl = t.get("swap_long", 0.015)
-        sws = t.get("swap_short", 0.015)
-        try:
-            swl = float(swl)
-        except (TypeError, ValueError):
-            swl = 0.015
-        try:
-            sws = float(sws)
-        except (TypeError, ValueError):
-            sws = 0.015
-        swap_pct = (swl if t["type"] == "long" else sws) * swap_mult
-        avg_cost_items.append(trade_costs(t, swap_pct)["cost_R"])
+        if "cost_R" in t:
+            avg_cost_items.append(t["cost_R"])
+        else:
+            swl = t.get("swap_long", 0.015)
+            sws = t.get("swap_short", 0.015)
+            try:
+                swl = float(swl)
+            except (TypeError, ValueError):
+                swl = 0.015
+            try:
+                sws = float(sws)
+            except (TypeError, ValueError):
+                sws = 0.015
+            swap_pct = (swl if t["type"] == "long" else sws) * swap_mult
+            avg_cost_items.append(trade_costs(t, swap_pct)["cost_R"])
     avg_cost = float(np.mean(avg_cost_items))
     avg_days = float(np.mean(days_list))
 
@@ -485,7 +505,40 @@ def build_comparison_section(lines: list[str], pullback_trades: list[dict],
     compare_block("Polowa I: 2017-2021", h1_p, h1_c, donchian_trades)
     compare_block("Polowa II: 2022-2026", h2_p, h2_c, donchian_trades)
 
-    compare_block("Polowa II: 2022-2026", h2_p, h2_c, donchian_trades)
+
+def build_sample_trades_section(lines: list[str], all_trades: list[dict]) -> None:
+    """Wypisuje 3 transakcje LONG i 3 SHORT z datami, cenami, dniami, kosztem R i R netto."""
+    lines.append("## Przykladowe transakcje (Pullback EMA 20 + ADX, pierwsze 3 LONG i 3 SHORT)")
+    lines.append("")
+
+    longs = [t for t in all_trades if t["type"] == "long"][:3]
+    shorts = [t for t in all_trades if t["type"] == "short"][:3]
+
+    lines.append("### LONG")
+    lines.append("| Instrument | Wejscie | Wyjscie | Dni | Koszt R | R brutto | R netto | Wynik |")
+    lines.append("|---|---|---|---:|---:|---:|---:|---|")
+    for t in longs:
+        et = pd.Timestamp(t["entry_time"]).strftime("%Y-%m-%d")
+        xt = pd.Timestamp(t["exit_time"]).strftime("%Y-%m-%d")
+        r_net = t.get("r_net", 0.0)
+        cost_R = t.get("cost_R", 0.0)
+        lines.append(
+            f"| {t['symbol']} | {et} | {xt} | {t['days']} | {cost_R:+.3f} | {t['R_gross']:+.2f} | {r_net:+.2f} | {t['result']} |"
+        )
+    lines.append("")
+
+    lines.append("### SHORT")
+    lines.append("| Instrument | Wejscie | Wyjscie | Dni | Koszt R | R brutto | R netto | Wynik |")
+    lines.append("|---|---|---|---:|---:|---:|---:|---|")
+    for t in shorts:
+        et = pd.Timestamp(t["entry_time"]).strftime("%Y-%m-%d")
+        xt = pd.Timestamp(t["exit_time"]).strftime("%Y-%m-%d")
+        r_net = t.get("r_net", 0.0)
+        cost_R = t.get("cost_R", 0.0)
+        lines.append(
+            f"| {t['symbol']} | {et} | {xt} | {t['days']} | {cost_R:+.3f} | {t['R_gross']:+.2f} | {r_net:+.2f} | {t['result']} |"
+        )
+    lines.append("")
 
 
 def build_criterion(lines: list[str], pullback_trades: list[dict], current_trades: list[dict]) -> None:
@@ -584,6 +637,9 @@ def main():
     # Porównanie z obecnym setupem i Donchianem
     d_trades_all = all_donchian if use_donchian else None
     build_comparison_section(lines, all_pullback, all_current, d_trades_all)
+
+    # Przykladowe transakcje
+    build_sample_trades_section(lines, all_pullback)
 
     # Kryterium
     build_criterion(lines, all_pullback, all_current)

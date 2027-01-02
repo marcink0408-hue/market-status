@@ -12,161 +12,177 @@ Wyniki w R (1R = odległość wejście → stop).
 
 ### Ogolnie (wszystkie instrumenty)
 ### Ogolnie (swap 1x (biezace))
-- n = 16567, WR = 31.9%, PF = 1.09
-- sredni R brutto = +0.05  CI 95% = [-0.05, 0.16]
-- sredni R netto (swap 1x) = -0.14  CI 95% = [-0.23, -0.04]
-- mediana R netto (swap 1x) = -0.89
-- sredni koszt transakcji w R (swap 1x) = +0.184
-- sredni czas trzymania = 27.8 dni
-- udzial 5% najlepszych w sumie R = +618.3%
+- n = 4219, WR = 32.7%, PF = 1.03
+- sredni R brutto = +0.02  CI 95% = [-0.07, 0.11]
+- sredni R netto (swap 1x) = -0.14  CI 95% = [-0.22, -0.06]
+- mediana R netto (swap 1x) = -0.79
+- sredni koszt transakcji w R (swap 1x) = +0.153
+- sredni czas trzymania = 28.8 dni
+- udzial 5% najlepszych w sumie R = +1734.5%
 
 #### Po grupach aktywow
 | Grupa | n | WR % | PF | sredni R brutto | CI 95% brutto | sredni R netto | CI 95% netto | koszt R | sredni dni |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| AKCJE | 7064 | 33.3 | 1.18 | +0.10 | [-0.03, 0.24] | -0.07 | [-0.19, 0.06] | +0.165 | 29.2 |
-| INDEKSY | 3968 | 31.1 | 0.81 | -0.11 | [-0.27, 0.05] | -0.32 | [-0.46, -0.18] | +0.202 | 24.9 |
-| KRIPTO | 446 | 42.6 | 6.12 | +2.45 | [0.84, 4.71] | +2.08 | [0.56, 4.23] | +0.354 | 26.7 |
-| SUROWCE | 3778 | 29.8 | 0.91 | -0.06 | [-0.19, 0.08] | -0.26 | [-0.39, -0.13] | +0.200 | 24.7 |
-| WALUTY | 1311 | 29.5 | 0.68 | -0.19 | [-0.32, -0.05] | -0.31 | [-0.44, -0.18] | +0.120 | 38.8 |
+| AKCJE | 1701 | 33.8 | 1.09 | +0.05 | [-0.07, 0.17] | -0.09 | [-0.20, 0.02] | +0.132 | 28.8 |
+| INDEKSY | 926 | 32.3 | 0.82 | -0.11 | [-0.30, 0.09] | -0.28 | [-0.45, -0.09] | +0.160 | 26.0 |
+| KRIPTO | 106 | 41.5 | 4.28 | +1.60 | [0.44, 3.39] | +1.32 | [0.23, 3.00] | +0.275 | 23.5 |
+| SUROWCE | 933 | 30.7 | 0.97 | -0.02 | [-0.16, 0.13] | -0.21 | [-0.33, -0.07] | +0.182 | 25.0 |
+| WALUTY | 553 | 31.5 | 0.82 | -0.10 | [-0.25, 0.04] | -0.25 | [-0.38, -0.10] | +0.137 | 41.0 |
 
 #### Po kierunku (LONG / SHORT)
 ### LONG (swap 1x (biezace))
-- n = 10585, WR = 36.8%, PF = 1.49
-- sredni R brutto = +0.27  CI 95% = [0.13, 0.43]
-- sredni R netto (swap 1x) = +0.01  CI 95% = [-0.12, 0.16]
-- mediana R netto (swap 1x) = -0.79
-- sredni koszt transakcji w R (swap 1x) = +0.256
-- sredni czas trzymania = 30.6 dni
-- udzial 5% najlepszych w sumie R = +144.4%
+- n = 2241, WR = 39.2%, PF = 1.53
+- sredni R brutto = +0.28  CI 95% = [0.15, 0.41]
+- sredni R netto (swap 1x) = +0.04  CI 95% = [-0.08, 0.16]
+- mediana R netto (swap 1x) = -0.66
+- sredni koszt transakcji w R (swap 1x) = +0.235
+- sredni czas trzymania = 32.5 dni
+- udzial 5% najlepszych w sumie R = +129.9%
 
 ### SHORT (swap 1x (biezace))
-- n = 5982, WR = 23.4%, PF = 0.50
-- sredni R brutto = -0.34  CI 95% = [-0.44, -0.22]
-- sredni R netto (swap 1x) = -0.40  CI 95% = [-0.50, -0.28]
-- mediana R netto (swap 1x) = -1.01
-- sredni koszt transakcji w R (swap 1x) = +0.055
-- sredni czas trzymania = 22.8 dni
-- udzial 5% najlepszych w sumie R = -57.9%
+- n = 1978, WR = 25.2%, PF = 0.56
+- sredni R brutto = -0.28  CI 95% = [-0.40, -0.14]
+- sredni R netto (swap 1x) = -0.35  CI 95% = [-0.47, -0.21]
+- mediana R netto (swap 1x) = -0.97
+- sredni koszt transakcji w R (swap 1x) = +0.061
+- sredni czas trzymania = 24.6 dni
+- udzial 5% najlepszych w sumie R = -69.5%
 
 
 ### Polowa I: 2017-2021
 ### Ogolnie (swap 1x (biezace))
-- n = 8396, WR = 33.0%, PF = 1.26
-- sredni R brutto = +0.16  CI 95% = [0.01, 0.32]
-- sredni R netto (swap 1x) = -0.07  CI 95% = [-0.20, 0.08]
-- mediana R netto (swap 1x) = -0.93
-- sredni koszt transakcji w R (swap 1x) = +0.217
-- sredni czas trzymania = 28.5 dni
-- udzial 5% najlepszych w sumie R = +255.1%
+- n = 2089, WR = 33.5%, PF = 1.18
+- sredni R brutto = +0.10  CI 95% = [-0.03, 0.23]
+- sredni R netto (swap 1x) = -0.08  CI 95% = [-0.20, 0.05]
+- mediana R netto (swap 1x) = -0.81
+- sredni koszt transakcji w R (swap 1x) = +0.178
+- sredni czas trzymania = 29.4 dni
+- udzial 5% najlepszych w sumie R = +337.5%
 
 #### Po grupach aktywow
 | Grupa | n | WR % | PF | sredni R brutto | CI 95% brutto | sredni R netto | CI 95% netto | koszt R | sredni dni |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| AKCJE | 3515 | 34.7 | 1.31 | +0.18 | [-0.01, 0.39] | -0.02 | [-0.20, 0.18] | +0.195 | 29.9 |
-| INDEKSY | 2055 | 31.9 | 0.88 | -0.07 | [-0.27, 0.15] | -0.31 | [-0.48, -0.11] | +0.230 | 24.9 |
-| KRIPTO | 252 | 45.6 | 9.34 | +3.85 | [1.08, 7.78] | +3.44 | [0.83, 7.18] | +0.388 | 29.6 |
-| SUROWCE | 1925 | 30.9 | 1.00 | -0.00 | [-0.18, 0.18] | -0.26 | [-0.41, -0.09] | +0.247 | 25.6 |
-| WALUTY | 649 | 28.7 | 0.64 | -0.21 | [-0.35, -0.07] | -0.36 | [-0.49, -0.22] | +0.141 | 40.0 |
+| AKCJE | 837 | 34.3 | 1.14 | +0.08 | [-0.11, 0.27] | -0.08 | [-0.25, 0.09] | +0.154 | 29.2 |
+| INDEKSY | 460 | 33.3 | 0.97 | -0.02 | [-0.27, 0.29] | -0.21 | [-0.44, 0.09] | +0.185 | 26.4 |
+| KRIPTO | 50 | 46.0 | 7.00 | +2.73 | [0.46, 6.38] | +2.42 | [0.29, 5.89] | +0.287 | 25.7 |
+| SUROWCE | 465 | 32.3 | 1.15 | +0.09 | [-0.09, 0.28] | -0.14 | [-0.30, 0.04] | +0.220 | 25.9 |
+| WALUTY | 277 | 31.4 | 0.84 | -0.09 | [-0.27, 0.10] | -0.25 | [-0.42, -0.05] | +0.149 | 41.0 |
 
 #### Po kierunku (LONG / SHORT)
 ### LONG (swap 1x (biezace))
-- n = 5750, WR = 38.3%, PF = 1.70
-- sredni R brutto = +0.38  CI 95% = [0.18, 0.62]
-- sredni R netto (swap 1x) = +0.09  CI 95% = [-0.10, 0.31]
-- mediana R netto (swap 1x) = -0.77
-- sredni koszt transakcji w R (swap 1x) = +0.286
-- sredni czas trzymania = 31.5 dni
-- udzial 5% najlepszych w sumie R = +121.0%
+- n = 1125, WR = 42.6%, PF = 1.92
+- sredni R brutto = +0.44  CI 95% = [0.26, 0.62]
+- sredni R netto (swap 1x) = +0.16  CI 95% = [-0.01, 0.33]
+- mediana R netto (swap 1x) = -0.55
+- sredni koszt transakcji w R (swap 1x) = +0.272
+- sredni czas trzymania = 34.8 dni
+- udzial 5% najlepszych w sumie R = +93.6%
 
 ### SHORT (swap 1x (biezace))
-- n = 2646, WR = 21.4%, PF = 0.52
-- sredni R brutto = -0.34  CI 95% = [-0.52, -0.12]
-- sredni R netto (swap 1x) = -0.41  CI 95% = [-0.59, -0.20]
+- n = 964, WR = 22.9%, PF = 0.56
+- sredni R brutto = -0.30  CI 95% = [-0.49, -0.05]
+- sredni R netto (swap 1x) = -0.37  CI 95% = [-0.56, -0.12]
 - mediana R netto (swap 1x) = -1.01
-- sredni koszt transakcji w R (swap 1x) = +0.067
-- sredni czas trzymania = 21.9 dni
-- udzial 5% najlepszych w sumie R = -69.6%
+- sredni koszt transakcji w R (swap 1x) = +0.068
+- sredni czas trzymania = 23.0 dni
+- udzial 5% najlepszych w sumie R = -78.9%
 
 
 ### Polowa II: 2022-2026
 ### Ogolnie (swap 1x (biezace))
-- n = 8171, WR = 30.8%, PF = 0.92
-- sredni R brutto = -0.05  CI 95% = [-0.18, 0.09]
-- sredni R netto (swap 1x) = -0.21  CI 95% = [-0.32, -0.08]
-- mediana R netto (swap 1x) = -0.86
-- sredni koszt transakcji w R (swap 1x) = +0.149
-- sredni czas trzymania = 27.1 dni
-- udzial 5% najlepszych w sumie R = -520.1%
+- n = 2130, WR = 31.8%, PF = 0.89
+- sredni R brutto = -0.06  CI 95% = [-0.18, 0.05]
+- sredni R netto (swap 1x) = -0.20  CI 95% = [-0.30, -0.09]
+- mediana R netto (swap 1x) = -0.77
+- sredni koszt transakcji w R (swap 1x) = +0.129
+- sredni czas trzymania = 28.3 dni
+- udzial 5% najlepszych w sumie R = -398.9%
 
 #### Po grupach aktywow
 | Grupa | n | WR % | PF | sredni R brutto | CI 95% brutto | sredni R netto | CI 95% netto | koszt R | sredni dni |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| AKCJE | 3549 | 32.0 | 1.04 | +0.02 | [-0.15, 0.21] | -0.12 | [-0.27, 0.05] | +0.135 | 28.5 |
-| INDEKSY | 1913 | 30.3 | 0.75 | -0.16 | [-0.39, 0.08] | -0.34 | [-0.54, -0.13] | +0.172 | 24.8 |
-| KRIPTO | 194 | 38.7 | 2.26 | +0.63 | [0.02, 1.24] | +0.31 | [-0.23, 0.86] | +0.309 | 22.8 |
-| SUROWCE | 1853 | 28.6 | 0.82 | -0.11 | [-0.33, 0.11] | -0.27 | [-0.47, -0.07] | +0.152 | 23.7 |
-| WALUTY | 662 | 30.4 | 0.72 | -0.17 | [-0.37, 0.06] | -0.27 | [-0.48, -0.03] | +0.099 | 37.5 |
+| AKCJE | 864 | 33.3 | 1.03 | +0.02 | [-0.13, 0.18] | -0.10 | [-0.23, 0.05] | +0.111 | 28.4 |
+| INDEKSY | 466 | 31.3 | 0.68 | -0.21 | [-0.48, 0.05] | -0.35 | [-0.61, -0.12] | +0.135 | 25.5 |
+| KRIPTO | 56 | 37.5 | 2.15 | +0.60 | [-0.02, 1.35] | +0.33 | [-0.22, 0.99] | +0.263 | 21.6 |
+| SUROWCE | 468 | 29.1 | 0.80 | -0.13 | [-0.32, 0.09] | -0.28 | [-0.46, -0.08] | +0.145 | 24.1 |
+| WALUTY | 276 | 31.5 | 0.79 | -0.12 | [-0.32, 0.11] | -0.24 | [-0.45, -0.02] | +0.125 | 40.9 |
 
 #### Po kierunku (LONG / SHORT)
 ### LONG (swap 1x (biezace))
-- n = 4835, WR = 34.9%, PF = 1.25
-- sredni R brutto = +0.14  CI 95% = [-0.05, 0.35]
-- sredni R netto (swap 1x) = -0.08  CI 95% = [-0.26, 0.10]
-- mediana R netto (swap 1x) = -0.81
-- sredni koszt transakcji w R (swap 1x) = +0.220
-- sredni czas trzymania = 29.6 dni
-- udzial 5% najlepszych w sumie R = +218.5%
+- n = 1116, WR = 35.8%, PF = 1.21
+- sredni R brutto = +0.12  CI 95% = [-0.06, 0.29]
+- sredni R netto (swap 1x) = -0.08  CI 95% = [-0.25, 0.07]
+- mediana R netto (swap 1x) = -0.75
+- sredni koszt transakcji w R (swap 1x) = +0.198
+- sredni czas trzymania = 30.1 dni
+- udzial 5% najlepszych w sumie R = +259.7%
 
 ### SHORT (swap 1x (biezace))
-- n = 3336, WR = 25.0%, PF = 0.49
-- sredni R brutto = -0.33  CI 95% = [-0.46, -0.20]
-- sredni R netto (swap 1x) = -0.38  CI 95% = [-0.51, -0.25]
-- mediana R netto (swap 1x) = -0.92
-- sredni koszt transakcji w R (swap 1x) = +0.045
-- sredni czas trzymania = 23.6 dni
-- udzial 5% najlepszych w sumie R = -48.4%
+- n = 1014, WR = 27.4%, PF = 0.56
+- sredni R brutto = -0.27  CI 95% = [-0.41, -0.13]
+- sredni R netto (swap 1x) = -0.33  CI 95% = [-0.47, -0.19]
+- mediana R netto (swap 1x) = -0.80
+- sredni koszt transakcji w R (swap 1x) = +0.054
+- sredni czas trzymania = 26.2 dni
+- udzial 5% najlepszych w sumie R = -60.3%
 
 
 ## Donchian 20/10 — R netto dla roznych swapow (ogolnie)
 
 | Swap | n | WR % | PF | sredni R netto | CI 95% netto | sredni koszt R | sredni dni |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 0.0x | 16567 | 31.9 | 1.09 | +0.03 | [-0.07, 0.14] | +0.019 | 27.8 |
-| 1x (bieżący) | 16567 | 31.9 | 1.09 | -0.14 | [-0.23, -0.04] | +0.184 | 27.8 |
-| 2.0x | 16567 | 31.9 | 1.09 | -0.30 | [-0.38, -0.21] | +0.348 | 27.8 |
+| 0.0x | 4219 | 32.7 | 1.03 | -0.01 | [-0.09, 0.08] | +0.017 | 28.8 |
+| 1x (bieżący) | 4219 | 32.7 | 1.03 | -0.14 | [-0.22, -0.06] | +0.153 | 28.8 |
+| 2.0x | 4219 | 32.7 | 1.03 | -0.28 | [-0.35, -0.20] | +0.290 | 28.8 |
 
 ## Porównanie z obecnym setupem (RR 1:2, EMA 9/107 + SuperTrend 17/4)
 
 Oba na tych samych danych (10y, D1), te same koszty (swap 1x).
 
 ### Ogolnie (wszystkie instrumenty)
-- Donchian 20/10: n = 16567, WR = 31.9%, PF = 1.09,
-  sredni R brutto = +0.05, sredni R netto = -0.14  CI = [-0.23, -0.04]
-- Obecny (RR 1:2): n = 1853, WR = 35.9%, PF = 1.06,
-  sredni R brutto = +0.04, sredni R netto = +0.02  CI = [-0.07, 0.12]
-- Roznica sredniej R netto (Donchian - obecny) = -0.16 R.
+- Donchian 20/10: n = 4219, WR = 32.7%, PF = 1.03,
+  sredni R brutto = +0.02, sredni R netto = -0.14  CI = [-0.22, -0.06]
+- Obecny (RR 1:2): n = 1805, WR = 36.2%, PF = 1.07,
+  sredni R brutto = +0.05, sredni R netto = -0.08  CI = [-0.17, 0.01]
+- Roznica sredniej R netto (Donchian - obecny) = -0.06 R.
 
 ### Polowa I: 2017-2021
-- Donchian 20/10: n = 8396, WR = 33.0%, PF = 1.26,
-  sredni R brutto = +0.16, sredni R netto = -0.07  CI = [-0.20, 0.08]
-- Obecny (RR 1:2): n = 937, WR = 36.3%, PF = 1.08,
-  sredni R brutto = +0.05, sredni R netto = +0.04  CI = [-0.09, 0.17]
-- Roznica sredniej R netto (Donchian - obecny) = -0.10 R.
+- Donchian 20/10: n = 2089, WR = 33.5%, PF = 1.18,
+  sredni R brutto = +0.10, sredni R netto = -0.08  CI = [-0.20, 0.05]
+- Obecny (RR 1:2): n = 918, WR = 36.3%, PF = 1.08,
+  sredni R brutto = +0.05, sredni R netto = -0.09  CI = [-0.21, 0.02]
+- Roznica sredniej R netto (Donchian - obecny) = +0.01 R.
 
 ### Polowa II: 2022-2026
-- Donchian 20/10: n = 8171, WR = 30.8%, PF = 0.92,
-  sredni R brutto = -0.05, sredni R netto = -0.21  CI = [-0.32, -0.08]
-- Obecny (RR 1:2): n = 916, WR = 35.6%, PF = 1.05,
-  sredni R brutto = +0.03, sredni R netto = +0.00  CI = [-0.13, 0.15]
-- Roznica sredniej R netto (Donchian - obecny) = -0.21 R.
+- Donchian 20/10: n = 2130, WR = 31.8%, PF = 0.89,
+  sredni R brutto = -0.06, sredni R netto = -0.20  CI = [-0.30, -0.09]
+- Obecny (RR 1:2): n = 887, WR = 36.1%, PF = 1.07,
+  sredni R brutto = +0.05, sredni R netto = -0.07  CI = [-0.20, 0.07]
+- Roznica sredniej R netto (Donchian - obecny) = -0.13 R.
+
+## Przykladowe transakcje (Donchian 20/10, pierwsze 3 LONG i 3 SHORT)
+
+### LONG
+| Instrument | Wejscie | Wyjscie | Dni | Koszt R | R brutto | R netto | Wynik |
+|---|---|---|---:|---:|---:|---:|---|
+| US500 | 2017-02-10 | 2017-03-22 | 39 | +0.000 | +1.06 | +0.00 | Donchian |
+| US500 | 2017-04-26 | 2017-05-18 | 22 | +0.000 | -0.98 | +0.00 | Donchian |
+| US500 | 2017-05-26 | 2017-08-11 | 77 | +0.000 | +0.90 | +0.00 | Donchian |
+
+### SHORT
+| Instrument | Wejscie | Wyjscie | Dni | Koszt R | R brutto | R netto | Wynik |
+|---|---|---|---:|---:|---:|---:|---|
+| US500 | 2017-03-22 | 2017-04-05 | 14 | +0.000 | -1.00 | +0.00 | SL |
+| US500 | 2017-08-11 | 2017-08-16 | 5 | +0.000 | -1.00 | +0.00 | SL |
+| US500 | 2017-08-18 | 2017-08-30 | 12 | +0.000 | -1.00 | +0.00 | SL |
 
 ## Kryterium: czy Donchian 20/10 jest lepszy od obecnego setupu?
 
 Kryterium ustalone z góry: Donchian przechodzi tylko, jeśli w OBU połowach (2017-2021 i 2022-2026)
 ma średnią R netto > 0 oraz wyższą niż obecny setup (RR 1:2).
 
-- Polowa I (2017-2021): Donchian R netto = -0.07, obecny R netto = +0.04
-- Polowa II (2022-2026): Donchian R netto = -0.21, obecny R netto = +0.00
+- Polowa I (2017-2021): Donchian R netto = -0.08, obecny R netto = -0.09
+- Polowa II (2022-2026): Donchian R netto = -0.20, obecny R netto = -0.07
 - Warunek polowa I: R netto > 0 i > obecny: NIE
 - Warunek polowa II: R netto > 0 i > obecny: NIE
 => **Kryterium NIE SPEŁNIONE: Donchian 20/10 nie jest lepszy od obecnego setupu.**

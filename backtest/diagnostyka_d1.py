@@ -312,6 +312,18 @@ def run_instrument_rr(instr: dict, tp_rr: float) -> tuple[list[dict], dict]:
         t.update(c)
         trades.append(t)
 
+    # Max 1 otwarta pozycja na instrument: usuń nakładające się
+    trades = filter_non_overlapping(trades)
+
+    # Asercja: entry_time >= exit_time poprzedniej transakcji
+    for i in range(1, len(trades)):
+        et = pd.Timestamp(trades[i]["entry_time"])
+        pe = pd.Timestamp(trades[i - 1]["exit_time"])
+        assert et >= pe, (
+            f"Nakladanie pozycji: {trades[i]['symbol']} entry={et} "
+            f"przed exit poprzedniej={pe}"
+        )
+
     info["trades"] = len(trades)
     print(f"  {name:8s} ({group:7s}) tp={tp_rr} swiecy={info['candles']:5d} "
           f"{info['range']} sygnaly={info['signals']:3d} transakcje={len(trades):3d}")
@@ -373,6 +385,22 @@ def split_halves(trades: list[dict]):
     h1 = [t for t in trades if pd.Timestamp(t["entry_time"]) < CUT]
     h2 = [t for t in trades if pd.Timestamp(t["entry_time"]) >= CUT]
     return h1, h2
+
+
+def filter_non_overlapping(trades: list[dict]) -> list[dict]:
+    """Zostaw tylko transakcje bez nakładania się pozycji (max 1 otwarta na instrument).
+
+    Kolejny sygnał przyjmowany dopiero na świecy zamkniętej po wyjściu poprzedniej.
+    """
+    trades_sorted = sorted(trades, key=lambda t: t["entry_time"])
+    result = []
+    last_exit = None
+    for t in trades_sorted:
+        et = pd.Timestamp(t["entry_time"])
+        if last_exit is None or et >= last_exit:
+            result.append(t)
+            last_exit = pd.Timestamp(t["exit_time"])
+    return result
 
 
 def group_key(t: dict) -> str:
@@ -448,6 +476,37 @@ def build_per_instrument_table(lines: list[str], per_instrument: dict) -> None:
         r15 = d.get("rr15", {})
         lines.append(f"| {name} | {group} | {d.get('range','?')} | {r2.get('n',0)} | {r2.get('wr',0)*100:.1f} | {r2.get('mean_n',0.0):+.2f} | {r15.get('n',0)} | {r15.get('wr',0)*100:.1f} | {r15.get('mean_n',0.0):+.2f} |")
     lines.append("")
+
+def build_sample_trades_section(lines: list[str], all_trades: list[dict]) -> None:
+    """Wypisuje 3 transakcje LONG i 3 SHORT z datami, cenami, dniami, kosztem R i R netto."""
+    lines.append("## Przykladowe transakcje (RR 1:2, pierwsze 3 LONG i 3 SHORT)")
+    lines.append("")
+
+    longs = [t for t in all_trades if t["type"] == "long"][:3]
+    shorts = [t for t in all_trades if t["type"] == "short"][:3]
+
+    lines.append("### LONG")
+    lines.append("| Instrument | Wejscie | Wyjscie | Dni | Koszt R | R brutto | R netto | Wynik |")
+    lines.append("|---|---|---|---:|---:|---:|---:|---|")
+    for t in longs:
+        et = pd.Timestamp(t["entry_time"]).strftime("%Y-%m-%d")
+        xt = pd.Timestamp(t["exit_time"]).strftime("%Y-%m-%d")
+        lines.append(
+            f"| {t['symbol']} | {et} | {xt} | {t['days']} | {t['cost_R']:+.3f} | {t['R_gross']:+.2f} | {t['r_net']:+.2f} | {t['result']} |"
+        )
+    lines.append("")
+
+    lines.append("### SHORT")
+    lines.append("| Instrument | Wejscie | Wyjscie | Dni | Koszt R | R brutto | R netto | Wynik |")
+    lines.append("|---|---|---|---:|---:|---:|---:|---|")
+    for t in shorts:
+        et = pd.Timestamp(t["entry_time"]).strftime("%Y-%m-%d")
+        xt = pd.Timestamp(t["exit_time"]).strftime("%Y-%m-%d")
+        lines.append(
+            f"| {t['symbol']} | {et} | {xt} | {t['days']} | {t['cost_R']:+.3f} | {t['R_gross']:+.2f} | {t['r_net']:+.2f} | {t['result']} |"
+        )
+    lines.append("")
+
 
 def build_conclusion(lines: list[str], stats_r2: dict, stats_r15: dict) -> None:
     lines.append("## Kryterium: czy RR 1.5 jest lepsze od RR 2.0?")
@@ -539,6 +598,8 @@ def main():
         build_rr_section(lines, all_trades_by_rr[tp_rr], tp_rr, None)
 
     build_per_instrument_table(lines, per_instrument)
+
+    build_sample_trades_section(lines, all_trades_by_rr[2.0])
 
     h1_r2, h2_r2 = split_halves(all_trades_by_rr[2.0])
     h1_r15, h2_r15 = split_halves(all_trades_by_rr[1.5])

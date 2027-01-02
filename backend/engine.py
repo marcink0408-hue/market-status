@@ -1,414 +1,424 @@
-"""Silnik sygnałów EMA 9/107 + SuperTrend 17/4 (D1): dane, baza Firebase, Telegram."""
+"""Market Status engine - EMA 10/20 cross alerts (D1).
 
-from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
+Uses exclusively backend/ema_cross.py. Fetches Yahoo Finance data, detects
+EMA 10/20 crosses, updates the dashboard (marketStatus/public +
+frontend/data.json) and optionally sends one daily Telegram message after
+07:00 Europe/Warsaw with all fresh, not-yet-sent crosses.
+
+Writes to Firebase only under marketStatus/ (public and state_ema1020).
+"""
+
+from __future__ import annotations
+
+import json
 import os
 import sys
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
 
-import pandas as pd
 import requests
 
-from .config import (
-    FIREBASE_DATABASE_URL,
-    FIREBASE_NODE,
-    FIREBASE_STATE_PREFIX,
-    FIREBASE_WRITE_PREFIX,
-    HISTORY_DAYS,
-    INSTRUMENTS,
-    SL_ATR_MULT,
-    SUPER_TREND_PERIOD,
-    TELEGRAM_END_HOUR,
-    TELEGRAM_START_HOUR,
-    TP_RR,
-)
-
-from .strategy import (
+from backend.ema_cross import (
+    analyze_instrument,
     STATUS_BRAK_DANYCH,
-    _supertrend,
-    _wilder_atr,
-    compute_indicators,
-    compute_signal,
-    fetch_data,
-    find_all_signals,
-    format_price,
+    DIRECTION_LONG,
+    DIRECTION_SHORT,
+    TREND_WZROSTOWY,
+    TREND_SPADKOWY,
 )
 
-FIREBASE_ROOT = FIREBASE_DATABASE_URL.rstrip("/")
-TELEGRAM_API = "https://api.telegram.org/bot{token}/sendMessage"
 WARSAW_TZ = ZoneInfo("Europe/Warsaw")
+TELEGRAM_MESSAGE_LIMIT = 4096
+SEND_HOUR = 7  # Telegram send only at hour >= 07:00 Warsaw
 
-# Instrumenty z 4 miejscami po przecinku
-PRICE_4_NAMES = {"EURUSD", "EURPLN", "USDPLN"}
+FIREBASE_ROOT = "marketStatus"
+PUBLIC_PATH = f"{FIREBASE_ROOT}/public"
+STATE_PATH = f"{FIREBASE_ROOT}/state_ema1020"
 
-# --- Firebase REST helpers ---
+# (Polish name, Yahoo Finance ticker, category)
+INSTRUMENTS = [
+    # Indices
+    ("US500", "^GSPC", "Indices"),
+    ("US30", "^DJI", "Indices"),
+    ("NASDAQ", "^IXIC", "Indices"),
+    ("US100", "^NDX", "Indices"),
+    ("US2000", "^RUT", "Indices"),
+    ("UK100", "^FTSE", "Indices"),
+    ("DE40", "^GDAXI", "Indices"),
+    ("FR40", "^FCHI", "Indices"),
+    ("EU50", "^STOXX50E", "Indices"),
+    ("JP225", "^N225", "Indices"),
+    ("HK50", "^HSI", "Indices"),
+    ("ASX200", "^AXJO", "Indices"),
+    ("TSX", "^GSPTSE", "Indices"),
+    ("KOSPI", "^KS11", "Indices"),
+    ("SENSEX", "^BSESN", "Indices"),
+    ("NIFTY50", "^NSEI", "Indices"),
+    ("IBEX35", "^IBEX", "Indices"),
+    ("OMX30", "^OMX", "Indices"),
+    ("VIX", "^VIX", "Indices"),
+    # Commodities
+    ("Z\u0142oto", "GC=F", "Commodities"),
+    ("Srebro", "SI=F", "Commodities"),
+    ("Mied\u017a", "HG=F", "Commodities"),
+    ("Platyna", "PL=F", "Commodities"),
+    ("Pallad", "PA=F", "Commodities"),
+    ("Ropa WTI", "CL=F", "Commodities"),
+    ("Ropa Brent", "BZ=F", "Commodities"),
+    ("Gaz ziemny", "NG=F", "Commodities"),
+    ("Kukurydza", "ZC=F", "Commodities"),
+    ("Pszenica", "ZW=F", "Commodities"),
+    ("Soja", "ZS=F", "Commodities"),
+    ("\u015aruta sojowa", "ZM=F", "Commodities"),
+    ("Olej sojowy", "ZL=F", "Commodities"),
+    ("Ry\u017c", "ZR=F", "Commodities"),
+    ("Ba\u0142wena", "CT=F", "Commodities"),
+    ("Cukier", "SB=F", "Commodities"),
+    ("Kawa", "KC=F", "Commodities"),
+    ("Kakao", "CC=F", "Commodities"),
+    ("Sok pomara\u0144czowy", "OJ=F", "Commodities"),
+    ("Trzoda", "HE=F", "Commodities"),
+    ("Byd\u0142o", "LE=F", "Commodities"),
+    ("Byd\u0142o opasowe", "GF=F", "Commodities"),
+    # Currencies (ticker = NAME=X)
+    ("EURUSD", "EURUSD=X", "Currencies"),
+    ("USDJPY", "USDJPY=X", "Currencies"),
+    ("GBPUSD", "GBPUSD=X", "Currencies"),
+    ("AUDUSD", "AUDUSD=X", "Currencies"),
+    ("NZDUSD", "NZDUSD=X", "Currencies"),
+    ("USDCHF", "USDCHF=X", "Currencies"),
+    ("USDCAD", "USDCAD=X", "Currencies"),
+    ("EURGBP", "EURGBP=X", "Currencies"),
+    ("EURJPY", "EURJPY=X", "Currencies"),
+    ("GBPJPY", "GBPJPY=X", "Currencies"),
+    ("EURCHF", "EURCHF=X", "Currencies"),
+    ("EURCAD", "EURCAD=X", "Currencies"),
+    ("EURSEK", "EURSEK=X", "Currencies"),
+    ("EURHUF", "EURHUF=X", "Currencies"),
+    ("USDPLN", "USDPLN=X", "Currencies"),
+    ("EURPLN", "EURPLN=X", "Currencies"),
+    ("USDMXN", "USDMXN=X", "Currencies"),
+    ("USDZAR", "USDZAR=X", "Currencies"),
+    ("USDTRY", "USDTRY=X", "Currencies"),
+    ("USDCNY", "USDCNY=X", "Currencies"),
+    ("USDSGD", "USDSGD=X", "Currencies"),
+    ("USDHKD", "USDHKD=X", "Currencies"),
+    ("USDINR", "USDINR=X", "Currencies"),
+    ("USDTHB", "USDTHB=X", "Currencies"),
+    # Crypto
+    ("Bitcoin", "BTC-USD", "Crypto"),
+]
 
-def _firebase_url(path: str) -> str:
-    return f"{FIREBASE_ROOT}/{path}.json"
-
-
-def require_market_status_path(path: str) -> None:
-    """Rzuca wyjątek jeśli ścieżka zapisu nie zaczyna się od marketStatus/."""
-    if not path.startswith(FIREBASE_WRITE_PREFIX):
-        raise ValueError(f"Niedozwolona ścieżka zapisu: {path} (dozwolone tylko {FIREBASE_WRITE_PREFIX}*)")
-
-
-def firebase_get(path: str, raise_on_error: bool = False):
-    """GET z Firebase Realtime Database. Zwraca dict lub None."""
-    url = _firebase_url(path)
-    try:
-        resp = requests.get(url, timeout=20)
-        if resp.status_code == 401:
-            print("Brak dostępu do Firebase, sprawdź reguły dla marketStatus")
-            return None
-        if resp.status_code == 404:
-            return None
-        resp.raise_for_status()
-        data = resp.json()
-        return data if data is not None else None
-    except requests.exceptions.HTTPError as exc:
-        if exc.response is not None and exc.response.status_code == 401:
-            print("Brak dostępu do Firebase, sprawdź reguły dla marketStatus")
-        if raise_on_error:
-            raise
-        return None
-    except Exception as exc:
-        print(f"Błąd odczytu Firebase {path}: {exc}")
-        if raise_on_error:
-            raise
-        return None
-
-
-def firebase_put(path: str, data) -> bool:
-    """PUT do Firebase. Ścieżka musi zaczynać się od marketStatus/. Nic w korzeniu."""
-    require_market_status_path(path)
-    url = _firebase_url(path)
-    try:
-        resp = requests.put(url, json=data, timeout=20)
-        if resp.status_code == 401:
-            print("Brak dostępu do Firebase, sprawdź reguły dla marketStatus")
-            return False
-        resp.raise_for_status()
-        return True
-    except requests.exceptions.HTTPError as exc:
-        if exc.response is not None and exc.response.status_code == 401:
-            print("Brak dostępu do Firebase, sprawdź reguły dla marketStatus")
-        print(f"Błąd zapisu Firebase {path}: {exc}")
-        return False
-    except Exception as exc:
-        print(f"Błąd zapisu Firebase {path}: {exc}")
-        return False
-
-
-def telegram_send(token: str, chat_id: str, text: str) -> bool:
-    """Wysyła wiadomość przez Telegrama. Zwraca True przy sukcesie."""
-    url = TELEGRAM_API.format(token=token)
-    payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
-    try:
-        resp = requests.post(url, json=payload, timeout=20)
-        if resp.status_code == 401:
-            print("Błąd Telegrama: nieprawidłowy token bota")
-            return False
-        resp.raise_for_status()
-        return True
-    except Exception as exc:
-        print(f"Błąd wysyłki Telegrama: {exc}")
-        return False
-
-
-def telegram_message(signal: dict, instrument: dict) -> str:
-    """Buduje treść wiadomości Telegrama po polsku (D1)."""
-    direction_pl = "KUPNA" if signal["direction"] == "LONG" else "SPRZEDAŻY"
-    emoji = "🟢" if signal["direction"] == "LONG" else "🔴"
-    name = instrument["name"]
-    # czas świecy UTC -> Europe/Warsaw do wyświetlenia (tylko data)
-    candle_time = signal["candle_time"]
-    if candle_time.tzinfo is None:
-        candle_time = candle_time.replace(tzinfo=timezone.utc)
-    candle_warsaw = candle_time.astimezone(WARSAW_TZ)
-    candle_str = candle_warsaw.strftime("%Y-%m-%d")
-    price_name = name
-    entry_txt = format_price(signal["entry"], price_name)
-    sl_txt = format_price(signal["sl"], price_name)
-    tp_txt = format_price(signal["tp"], price_name)
-    return (
-        f"{emoji} SYGNAŁ {direction_pl}\n"
-        f"{name}, D1\n"
-        f"Cena: {entry_txt}\n"
-        f"SL: {sl_txt}\n"
-        f"TP: {tp_txt}\n"
-        f"RR 1:2\n"
-        f"Data świecy: {candle_str}"
-    )
+CATEGORY_ORDER = ["Indices", "Commodities", "Currencies", "Crypto"]
+CATEGORY_PL = {
+    "Indices": "Indeksy",
+    "Commodities": "Surowce",
+    "Currencies": "Waluty",
+    "Crypto": "Krypto",
+}
+CATEGORY_EMOJI = {
+    "Indices": "\U0001F4CA",
+    "Commodities": "\U0001F4E2\uFE0F",
+    "Currencies": "\U0001F4B1",
+    "Crypto": "\u20BF",
+}
 
 
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+def clean_key(symbol: str) -> str:
+    """Clean ticker key removing ^ = - . / characters."""
+    for ch in "^= -./":
+        symbol = symbol.replace(ch, "")
+    return symbol
 
 
-def _iso(dt: datetime) -> str:
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    else:
-        dt = dt.astimezone(timezone.utc)
-    return dt.isoformat()
+class _FirebaseStub:
+    """Firestore stub for local tests (keeps data in memory + file)."""
+
+    def __init__(self, path: str = "data_cache/firebase_stub.json"):
+        self._data = {}
+        self.path = path
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                self._data = json.load(f)
+        except Exception:
+            self._data = {}
+
+    def _save(self):
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, "w", encoding="utf-8") as f:
+                json.dump(self._data, f, ensure_ascii=False, indent=2, default=str)
+        except Exception:
+            pass
+
+    def collection(self, path: str):
+        return _StubCollection(self, path)
 
 
-def _parse_iso(s: str | None) -> datetime | None:
-    if not s:
-        return None
-    try:
-        dt = datetime.fromisoformat(s)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt
-    except Exception:
-        return None
+class _StubCollection:
+    def __init__(self, stub, path):
+        self.stub = stub
+        self.path = path
+
+    def document(self, doc: str):
+        return _StubDoc(self.stub, f"{self.path}/{doc}")
 
 
-def compute_trend(df: pd.DataFrame) -> str:
-    """Zwraca 'UKŁAD LONG', 'UKŁAD SHORT' lub 'BRAK UKŁADU' dla ostatniej świecy."""
-    from .strategy import _setup_direction
+class _StubDoc:
+    def __init__(self, stub, path):
+        self.stub = stub
+        self.path = path
 
-    ind = compute_indicators(df)
-    last = ind["last"]
-    direction = _setup_direction(
-        last["close"], last["ema_fast"], last["ema_slow"],
-        last["st_trend"], last["st_value"],
-    )
-    if direction == "LONG":
-        return "UKŁAD LONG"
-    if direction == "SHORT":
-        return "UKŁAD SHORT"
-    return "BRAK UKŁADU"
+    def get(self):
+        return _StubSnapshot(self.stub._data.get(self.path))
 
-
-
-def run() -> None:
-    """Główny punkt wejścia silnika (D1)."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
-    have_telegram = bool(token and chat_id)
-
-    now = _utc_now()
-    warsaw = ZoneInfo("Europe/Warsaw")
-    now_warsaw = now.astimezone(warsaw)
-    in_telegram_window = TELEGRAM_START_HOUR <= now_warsaw.hour < TELEGRAM_END_HOUR
-
-    # Pobierz dane i wyznacz sygnały dla wszystkich instrumentów
-    instrument_data = {}
-    for inst in INSTRUMENTS:
-        symbol = inst["symbol"]
-        df = fetch_data(inst["provider_symbol"])
-        if df is None:
-            instrument_data[symbol] = {
-                "name": inst["name"],
-                "group": inst["group"],
-                "error": True,
-                "df": None,
-                "signal": None,
-                "trend": "BRAK UKŁADU",
-            }
-            continue
-
-        signal = compute_signal(df)
-        trend = compute_trend(df)
-        instrument_data[symbol] = {
-            "name": inst["name"],
-            "group": inst["group"],
-            "error": False,
-            "df": df,
-            "signal": signal,
-            "trend": trend,
-            "last_candle_time": df.index[-1],
-        }
-
-    # --- Odczyt stanu z Firebase (marketStatus/state_d1) ---
-    try:
-        state_raw = firebase_get(f"{FIREBASE_STATE_PREFIX}", raise_on_error=True)
-    except Exception:
-        print("BŁĄD: Nie można odczytać stanu z Firebase (marketStatus/state_d1).")
-        sys.exit(1)
-    state = state_raw if isinstance(state_raw, dict) else {}
-    first_run = state_raw is None
-
-    # --- Historia 30 dni ---
-    history_entries = []
-    cutoff = now - timedelta(days=HISTORY_DAYS)
-
-    for symbol, data in instrument_data.items():
-        if data["error"]:
-            continue
-        df = data["df"]
-        signals = find_all_signals(df)
-        for sig in signals:
-            ct = sig["candle_time"]
-            if ct.tzinfo is None:
-                ct = ct.replace(tzinfo=timezone.utc)
-            if ct < cutoff:
-                continue
-            history_entries.append({
-                "instrument": data["name"],
-                "type": "KUPUJ" if sig["direction"] == "LONG" else "SPRZEDAJ",
-                "candle_time": _iso(ct),
-                "entry": sig["entry"],
-                "sl": sig["sl"],
-                "tp": sig["tp"],
-            })
-
-    # Usuń duplikaty
-    seen = set()
-    unique_history = []
-    for h in history_entries:
-        key = (h["instrument"], h["candle_time"], h["type"])
-        if key not in seen:
-            seen.add(key)
-            unique_history.append(h)
-
-
-    # --- Przetwarzanie sygnałów na Telegram ---
-    telegram_messages = []
-
-    for symbol, data in instrument_data.items():
-        if data["error"]:
-            continue
-
-        inst_state = state.get(symbol, {}) if isinstance(state, dict) else {}
-        last_candle_state = _parse_iso(inst_state.get("last_candle_time")) if isinstance(inst_state, dict) else None
-        last_signal_state = _parse_iso(inst_state.get("last_signal_time")) if isinstance(inst_state, dict) else None
-
-        df = data["df"]
-        signal = data["signal"]
-
-        if first_run:
-            # Pierwsze uruchomienie: brak węzła, bez wysyłki, tylko zapis stanu
-            new_state = {
-                "last_candle_time": _iso(df.index[-1]),
-                "last_signal_time": _iso(signal["candle_time"]) if signal else None,
-                "last_signal_direction": signal["direction"] if signal else None,
-            }
-            firebase_put(f"{FIREBASE_STATE_PREFIX}{symbol}", new_state)
-            continue
-
-        if signal is None:
-            new_state = {
-                "last_candle_time": _iso(df.index[-1]),
-                "last_signal_time": _iso(last_signal_state) if last_signal_state else None,
-                "last_signal_direction": inst_state.get("last_signal_direction") if isinstance(inst_state, dict) else None,
-            }
-            firebase_put(f"{FIREBASE_STATE_PREFIX}{symbol}", new_state)
-            continue
-
-        sig_time = signal["candle_time"]
-        if sig_time.tzinfo is None:
-            sig_time = sig_time.replace(tzinfo=timezone.utc)
-
-        is_new_candle = last_candle_state is None or sig_time > last_candle_state
-
-        if is_new_candle:
-            # Sygnał tylko z ostatniej zamkniętej świecy, raz, w oknie 07:00-22:00 Warsaw
-            if in_telegram_window:
-                if last_signal_state is None or sig_time > last_signal_state:
-                    telegram_messages.append((symbol, data, signal))
-
-            new_state = {
-                "last_candle_time": _iso(df.index[-1]),
-                "last_signal_time": _iso(sig_time),
-                "last_signal_direction": signal["direction"],
-            }
-            firebase_put(f"{FIREBASE_STATE_PREFIX}{symbol}", new_state)
+    def set(self, data, merge: bool = False):
+        if merge and self.path in self.stub._data:
+            self.stub._data[self.path].update(data)
         else:
-            new_state = {
-                "last_candle_time": _iso(df.index[-1]) if last_candle_state is None else _iso(last_candle_state),
-                "last_signal_time": _iso(last_signal_state) if last_signal_state else None,
-                "last_signal_direction": inst_state.get("last_signal_direction") if isinstance(inst_state, dict) else None,
-            }
-            firebase_put(f"{FIREBASE_STATE_PREFIX}{symbol}", new_state)
+            self.stub._data[self.path] = data
+        self.stub._save()
+        return True
 
-    # --- Wysyłka Telegrama ---
-    if have_telegram:
-        for symbol, data, signal in telegram_messages:
-            text = telegram_message(signal, data)
-            ok = False
-            for attempt in range(3):
-                ok = telegram_send(token, chat_id, text)
-                if ok:
-                    break
-            if not ok:
-                print(f"Nie udało się wysłać sygnału Telegrama dla {symbol} po 3 próbach")
 
-    # --- Zapis do Firebase (public) ---
-    from .strategy import compute_indicators
+class _StubSnapshot:
+    def __init__(self, data):
+        self._data = data
 
-    public_instruments = {}
-    for symbol, data in instrument_data.items():
-        if data["error"]:
-            public_instruments[symbol] = {
-                "name": data["name"],
-                "group": data["group"],
-                "error": True,
-                "status": STATUS_BRAK_DANYCH,
-                "trend": "BRAK UKŁADU",
-            }
+    def exists(self) -> bool:
+        return self._data is not None
+
+    def to_dict(self):
+        return self._data or {}
+def _init_firebase():
+    """Initialize Firestore or return a stub when no credentials are given."""
+    creds_json = os.environ.get("FIREBASE_CREDENTIALS")
+    creds_path = os.environ.get("FIREBASE_CREDENTIALS_PATH")
+    if not creds_json and not creds_path:
+        return _FirebaseStub()
+    try:
+        import firebase_admin
+        from firebase_admin import credentials, firestore
+
+        if not firebase_admin._apps:
+            if creds_json:
+                cred = credentials.Certificate(json.loads(creds_json))
+            else:
+                cred = credentials.Certificate(creds_path)
+            firebase_admin.initialize_app(cred)
+        return firestore.client()
+    except Exception:
+        return _FirebaseStub()
+
+
+def _now_warsaw() -> datetime:
+    return datetime.now(WARSAW_TZ)
+
+
+def _iso(dt) -> str:
+    if dt is None:
+        return None
+    if hasattr(dt, "isoformat"):
+        return dt.isoformat()
+    return str(dt)
+
+
+def _read_state(db) -> dict:
+    """Read state from marketStatus/state_ema1020/<key> -> last sent date.
+
+    Read errors are raised to the caller (exit code 1, no send).
+    """
+    state = {}
+    if isinstance(db, _FirebaseStub):
+        prefix = STATE_PATH + "/"
+        for path, data in db._data.items():
+            if path.startswith(prefix) and isinstance(data, dict):
+                key = path[len(prefix):]
+                state[key] = data.get("last_sent")
+        return state
+    for doc in db.collection(STATE_PATH).list_documents():
+        snap = doc.get()
+        if snap.exists():
+            data = snap.to_dict() or {}
+            state[doc.id] = data.get("last_sent")
+    return state
+
+
+def _write_public(db, public: dict, frontend_path: str):
+    """Write marketStatus/public (replace) and frontend/data.json (dashboard)."""
+    db.collection(FIREBASE_ROOT).document("public").set(public)
+    try:
+        os.makedirs(os.path.dirname(frontend_path), exist_ok=True)
+        with open(frontend_path, "w", encoding="utf-8") as f:
+            json.dump(public, f, ensure_ascii=False, indent=2, default=str)
+    except Exception:
+        pass
+
+
+def _write_state(db, updates: dict):
+    """Persist sent cross dates after a successful Telegram send."""
+    for key, last_sent in updates.items():
+        db.collection(STATE_PATH).document(key).set({"last_sent": last_sent})
+
+
+def _build_telegram_message(new_crosses: list[dict]) -> str:
+    """Build the single Polish Telegram message body."""
+    lines = ["\U0001F514 Market Status - nowe przeciecia EMA 10/20 (D1)\n"]
+    for category in CATEGORY_ORDER:
+        items = [c for c in new_crosses if c["category"] == category]
+        if not items:
             continue
+        lines.append(CATEGORY_EMOJI[category] + " " + CATEGORY_PL[category])
+        for c in items:
+            if c["cross"] == DIRECTION_LONG:
+                marker = "\U0001F7E2"
+                word = "LONG"
+                trend_word = TREND_WZROSTOWY
+                arrow = "\u25B2"
+            else:
+                marker = "\U0001F7E4"
+                word = "SHORT"
+                trend_word = TREND_SPADKOWY
+                arrow = "\u25BC"
+            day = c["cross_date"].astimezone(WARSAW_TZ).strftime("%d.%m")
+            lines.append(
+                f"{marker} {c['name']} - przeciecie {word} | trend {trend_word} {arrow} (swieca {day})"
+            )
+        lines.append("")
+    return "\n".join(lines)
 
-        public_instruments[symbol] = {
-            "name": data["name"],
-            "group": data["group"],
-            "price": None,
-            "ema_fast": None,
-            "ema_slow": None,
-            "st_value": None,
-            "st_trend": None,
-            "signal": data["signal"]["direction"] if data["signal"] else None,
-            "signal_entry": data["signal"]["entry"] if data["signal"] else None,
-            "signal_sl": data["signal"]["sl"] if data["signal"] else None,
-            "signal_tp": data["signal"]["tp"] if data["signal"] else None,
-            "signal_candle_time": _iso(data["signal"]["candle_time"]) if data["signal"] else None,
-            "signal_age": data["signal"]["signal_age"] if data["signal"] else None,
-            "trend": data["trend"],
-            "error": False,
-            "status": "OK",
+
+def _split_message(text: str, limit: int = TELEGRAM_MESSAGE_LIMIT) -> list[str]:
+    """Split a message into parts not longer than limit (split by lines)."""
+    if len(text) <= limit:
+        return [text]
+    parts = []
+    current = ""
+    for line in text.split("\n"):
+        candidate = (current + "\n" + line) if current else line
+        if len(candidate) > limit and current:
+            parts.append(current)
+            current = line
+        else:
+            current = candidate
+    if current:
+        parts.append(current)
+    return parts
+
+
+def _send_telegram(token: str, chat_id: str, text: str) -> bool:
+    """Send message (possibly split). Returns True on success."""
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    for part in _split_message(text):
+        try:
+            resp = requests.post(
+                url,
+                data={"chat_id": chat_id, "text": part},
+                timeout=20,
+            )
+            if resp.status_code >= 400:
+                return False
+        except Exception:
+            return False
+    return True
+def run() -> int:
+    """Main entry point of the engine. Returns exit code."""
+    now = _now_warsaw()
+    db = _init_firebase()
+
+    # 1. Read state (read error = exit code 1, no send).
+    try:
+        state = _read_state(db)
+    except Exception as exc:
+        print(f"ERROR reading state from Firebase: {exc}")
+        return 1
+
+    # 2. Analyze all instruments.
+    results = []
+    missing = []
+    for name, symbol, category in INSTRUMENTS:
+        key = clean_key(symbol)
+        try:
+            res = analyze_instrument(symbol)
+        except Exception:
+            res = {"status": STATUS_BRAK_DANYCH}
+        entry = {
+            "key": key,
+            "name": name,
+            "symbol": symbol,
+            "category": CATEGORY_PL[category],
+            "status": res.get("status", STATUS_BRAK_DANYCH),
+            "trend": res.get("trend"),
+            "cross": res.get("cross"),
+            "cross_fresh": res.get("cross_fresh"),
+            "cross_date": _iso(res.get("cross_date")),
+            "last_candle": _iso(res.get("last_candle")),
+            "close": res.get("close"),
         }
+        results.append(entry)
+        if entry["status"] == STATUS_BRAK_DANYCH:
+            missing.append(name)
 
-    # Wypełnij wskaźniki z compute_indicators (bez zaokrąglania w bazie)
-    for symbol, data in instrument_data.items():
-        if data["error"]:
-            continue
-        ind = compute_indicators(data["df"])
-        last_ind = ind["last"]
-        public_instruments[symbol]["price"] = last_ind["close"]
-        public_instruments[symbol]["ema_fast"] = last_ind["ema_fast"]
-        public_instruments[symbol]["ema_slow"] = last_ind["ema_slow"]
-        public_instruments[symbol]["st_value"] = last_ind["st_value"]
-        public_instruments[symbol]["st_trend"] = last_ind["st_trend"]
-
-    public_payload = {
-        "updated_at": _iso(now),
-        "instruments": public_instruments,
-        "history": unique_history,
+    # 3. Update dashboard: marketStatus/public + frontend/data.json.
+    public = {
+        "updated_at": now.isoformat(),
+        "source": "Yahoo Finance (1d, 1y)",
+        "indicators": "EMA 10 / EMA 20",
+        "instruments": results,
     }
-    ok = firebase_put(f"{FIREBASE_WRITE_PREFIX}public", public_payload)
-
-    # Policz instrumenty z danymi i z błędami
-    ok_count = sum(1 for d in instrument_data.values() if not d["error"])
-    err_count = sum(1 for d in instrument_data.values() if d["error"])
-
-    if not ok:
-        print("BŁĄD: Nie udało się zapisać danych do Firebase (marketStatus/public)")
-        sys.exit(1)
-
-    if ok_count == 0:
-        print("BŁĄD: Brak danych dla wszystkich instrumentów")
-        sys.exit(1)
-
-    print(
-        f"Engine zakończono o {_iso(now)}. "
-        f"Instrumenty z danymi: {ok_count}, z błędami: {err_count}, "
-        f"sygnały w historii: {len(unique_history)}, "
-        f"sygnały Telegram: {len(telegram_messages)}. "
-        f"Zapisano do marketStatus/public."
+    frontend_path = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "frontend", "data.json")
     )
+    _write_public(db, public, frontend_path)
+
+    # 4. Fresh crosses not yet sent.
+    new_crosses = []
+    for entry in results:
+        if (
+            entry["status"] != STATUS_BRAK_DANYCH
+            and entry["cross_fresh"]
+            and entry["cross_date"]
+        ):
+            key = entry["key"]
+            previously = state.get(key)
+            if previously != entry["cross_date"]:
+                new_crosses.append(entry)
+
+    # 5. Telegram send only after 07:00 Warsaw and only when there are new crosses.
+    is_send_time = now.time() >= time(SEND_HOUR, 0)
+    sent_updates = {}
+    if is_send_time and new_crosses:
+        token = os.environ.get("TELEGRAM_BOT_TOKEN")
+        chat_id = os.environ.get("TELEGRAM_CHAT_ID")
+        if token and chat_id:
+            message = _build_telegram_message(new_crosses)
+            if _send_telegram(token, chat_id, message):
+                for entry in new_crosses:
+                    sent_updates[entry["key"]] = entry["cross_date"]
+                _write_state(db, sent_updates)
+            else:
+                print("ERROR sending Telegram message.")
+        else:
+            print("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID missing - skipping send.")
+    elif not is_send_time:
+        print("Run before 07:00 Warsaw - dashboard update only, no message.")
+
+    # 6. Summary.
+    total = len(results)
+    print(
+        f"Market Status EMA 10/20 (D1) - {total} instruments, "
+        f"update at {now:%Y-%m-%d %H:%M %Z}."
+    )
+    if missing:
+        print("NO DATA: " + ", ".join(missing))
+    if new_crosses:
+        print(
+            f"New crosses to send: {len(new_crosses)} (sent: {bool(sent_updates)})."
+        )
+    else:
+        print("No new crosses - no message.")
+    return 0
 
 
 if __name__ == "__main__":
-    run()
+    sys.exit(run())

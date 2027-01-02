@@ -1,12 +1,9 @@
-"""Diagnostyka backtestu D1 (EMA 9/107 + SuperTrend 17/4, okno 5 swiec).
+"""Backtest D1 na 51 instrumentach: RR 1:2 kontra RR 1:1.5, koszty XTB.
 
-Uzywa TEJ SAMEJ funkcji sygnalow co silnik (backend/strategy.py: find_all_signals)
-i tych samych parametrow (SL_ATR_MULT=1.5, TP_RR=2.0, ST_FLIP_BUFFER_ATR=0.1,
-SIGNAL_WINDOW=5, BODY_MULT=2.0, GAP_MULT=0.1). BEZ optymalizacji, bez zmian w
-silniku, bez wysylania do Firebase/Telegrama.
-
-Diagnostyka pobiera dane samodzielnie: period="10y", interval="1d" (silnik zostaje
-przy swoim okresie z backend/config.py).
+Sygnały z backend/strategy.py (find_all_signals). Dane: Yahoo period=10y, interval=1d.
+Wejscie: otwarcie nastepnej swiecy. SL = 1.5 x ATR(14). SL i TP w jednej swiecy = SL.
+Luka za SL = wyjscie po otwarciu. Warianty TP: 2.0 x SL i 1.5 x SL.
+BEZ optymalizacji, bez zmian w silniku, bez Firebase/Telegrama.
 """
 from __future__ import annotations
 
@@ -23,16 +20,11 @@ BACKEND = ROOT / "backend"
 OUT_DIR = ROOT / "backtest_results"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# ---------------------------------------------------------------------------
-# Laduje backend/strategy.py (i config.py) jako pakiet 'backend' w pamieci,
-# bez modyfikowania plikow repozytorium.
-# ---------------------------------------------------------------------------
 def _load_strategy():
     spec_c = importlib.util.spec_from_file_location("backend.config", str(BACKEND / "config.py"))
     mod_c = importlib.util.module_from_spec(spec_c)
     sys.modules["backend.config"] = mod_c
     spec_c.loader.exec_module(mod_c)
-
     spec_s = importlib.util.spec_from_file_location("backend.strategy", str(BACKEND / "strategy.py"))
     mod_s = importlib.util.module_from_spec(spec_s)
     mod_s.__package__ = "backend"
@@ -41,51 +33,210 @@ def _load_strategy():
     return mod_s, mod_c
 
 
-strategy, bcfg = _load_strategy()
+strategy, _bcfg = _load_strategy()
 find_all_signals = strategy.find_all_signals
-INSTRUMENTS = bcfg.INSTRUMENTS
-SL_ATR_MULT = bcfg.SL_ATR_MULT
-TP_RR = bcfg.TP_RR
+SL_ATR_MULT = 1.5
+
+INSTRUMENTS = [
+    # INDEKSY
+    ("US500", "^GSPC", "INDEKSY", -0.022694, 0.000000, False),
+    ("US30", "^DJI", "INDEKSY", -0.022694, 0.000000, False),
+    ("US100", "^NDX", "INDEKSY", -0.022694, 0.000000, False),
+    ("US2000", "^RUT", "INDEKSY", -0.022694, 0.000000, False),
+    ("EU50", "^STOXX50E", "INDEKSY", -0.019992, -0.005008, False),
+    ("FR40", "^FCHI", "INDEKSY", -0.019992, -0.005008, False),
+    ("DE40", "^GDAXI", "INDEKSY", -0.018603, -0.003619, False),
+    ("UK100", "^FTSE", "INDEKSY", -0.023569, -0.001431, False),
+    ("JP225", "^N225", "INDEKSY", -0.016603, -0.008397, False),
+    ("HK50", "^HSI", "INDEKSY", -0.024075, -0.000917, False),
+    # SUROWCE
+    ("GOLD", "GC=F", "SUROWCE", -0.035194, -0.012028, False),
+    ("SILVER", "SI=F", "SUROWCE", -0.039361, -0.016194, False),
+    ("PLATINUM", "PL=F", "SUROWCE", -0.039361, -0.016194, False),
+    ("PALLADIUM", "PA=F", "SUROWCE", -0.039361, -0.016194, False),
+    ("COPPER", "HG=F", "SUROWCE", -0.024083, -0.000917, False),
+    ("CORN", "ZC=F", "SUROWCE", -0.024083, -0.000917, False),
+    ("WHEAT", "ZW=F", "SUROWCE", -0.024083, -0.000917, False),
+    ("WTI", "CL=F", "SUROWCE", -0.043528, -0.020361, False),
+    ("BRENT", "BZ=F", "SUROWCE", -0.043528, -0.020361, False),
+    ("NATGAS", "NG=F", "SUROWCE", -0.043528, -0.020361, False),
+    # KRYPTO
+    ("BITCOIN", "BTC-USD", "KRIPTO", -0.097222, -0.027778, False),
+    # FOREX (ticker = NAZWA=X)
+    ("EURUSD", "EURUSD=X", "WALUTY", -0.008255, -0.000075, False),
+    ("GBPUSD", "GBPUSD=X", "WALUTY", -0.004801, -0.003469, False),
+    ("USDJPY", "USDJPY=X", "WALUTY", +0.001924, -0.013024, False),
+    ("USDCHF", "USDCHF=X", "WALUTY", +0.007547, -0.015871, False),
+    ("AUDUSD", "AUDUSD=X", "WALUTY", -0.004308, -0.006698, False),
+    ("NZDUSD", "NZDUSD=X", "WALUTY", -0.010664, -0.000349, False),
+    ("USDCAD", "USDCAD=X", "WALUTY", -0.000144, -0.008125, False),
+    ("EURPLN", "EURPLN=X", "WALUTY", -0.009492, -0.004257, True),
+    ("USDPLN", "USDPLN=X", "WALUTY", -0.005401, -0.008344, True),
+    ("EURGBP", "EURGBP=X", "WALUTY", -0.007561, -0.000712, False),
+    # AKCJE CFD
+    ("AAPL", "AAPL", "AKCJE", -0.024080, -0.000920, False),
+    ("MSFT", "MSFT", "AKCJE", -0.024080, -0.000920, False),
+    ("NVDA", "NVDA", "AKCJE", -0.024080, -0.000920, False),
+    ("AMZN", "AMZN", "AKCJE", -0.024080, -0.000920, False),
+    ("GOOGL", "GOOGL", "AKCJE", -0.024080, -0.000920, False),
+    ("META", "META", "AKCJE", -0.024080, -0.000920, False),
+    ("TSLA", "TSLA", "AKCJE", -0.024080, -0.000920, False),
+    ("AVGO", "AVGO", "AKCJE", -0.024080, -0.000920, False),
+    ("JPM", "JPM", "AKCJE", -0.024080, -0.000920, False),
+    ("V", "V", "AKCJE", -0.024080, -0.000920, False),
+    ("XOM", "XOM", "AKCJE", -0.024080, -0.000920, False),
+    ("UNH", "UNH", "AKCJE", -0.024080, -0.000920, False),
+    ("JNJ", "JNJ", "AKCJE", -0.024080, -0.000920, False),
+    ("WMT", "WMT", "AKCJE", -0.024080, -0.000920, False),
+    ("MA", "MA", "AKCJE", -0.024080, -0.000920, False),
+    ("PG", "PG", "AKCJE", -0.024080, -0.000920, False),
+    ("HD", "HD", "AKCJE", -0.024080, -0.000920, False),
+    ("COST", "COST", "AKCJE", -0.024080, -0.000920, False),
+    ("NFLX", "NFLX", "AKCJE", -0.024080, -0.000920, False),
+    ("AMD", "AMD", "AKCJE", -0.024080, -0.000920, False),
+]
+
+N_INSTR = len(INSTRUMENTS)
 
 # ---------------------------------------------------------------------------
-# Slowniki kosztow (do edycji). Wartosci w % ceny.
-# spread: koszt na transakcję (raz za otwarcie+zamkniecie w ramach jednej transakcji)
-# swap: koszt za kazdy rozpoczeta dzien trzymania pozycji
-# To zalozenia (nie koszty rzeczywiste brokera), opisane w raporcie.
+# Koszty (założenia, nie koszty rzeczywiste brokera).
+# spread: w % ceny na transakcję (raz za otwarcie+zamknięcie w ramach jednej transakcji)
 # ---------------------------------------------------------------------------
-SPREAD_PCT = {
-    "forex": 0.01,      # waluty
-    "indeksy": 0.02,    # indeksy
-    "zloto": 0.02,      # GOLD
-    "pozostale": 0.10,  # srebro, miedz, krypto
-}
-SWAP_PCT_DAILY = {
-    "forex": 0.005,   # waluty
-    "default": 0.015, # reszta
-}
-
-
 def spread_pct_for(group: str, name: str) -> float:
     g = (group or "").upper()
     n = (name or "").upper()
     if g == "WALUTY":
-        return SPREAD_PCT["forex"]
+        return 0.01   # forex
     if g == "INDEKSY":
-        return SPREAD_PCT["indeksy"]
+        return 0.02   # indeksy
     if g == "SUROWCE" and n == "GOLD":
-        return SPREAD_PCT["zloto"]
-    return SPREAD_PCT["pozostale"]
+        return 0.02   # zloto
+    return 0.10       # reszta
 
 
-def swap_pct_daily_for(group: str) -> float:
-    return SWAP_PCT_DAILY["forex"] if (group or "").upper() == "WALUTY" else SWAP_PCT_DAILY["default"]
+# ---------------------------------------------------------------------------
+# Symulacja jednej transakcji D1. Zwraca R_brutto oraz dane do kosztow.
+# ---------------------------------------------------------------------------
+def simulate_trade(df: pd.DataFrame, sig: dict, tp_rr: float) -> dict | None:
+    sig_time = pd.Timestamp(sig["candle_time"])
+    if sig_time not in df.index:
+        return None
+    pos = df.index.get_loc(sig_time)
+    if isinstance(pos, slice):
+        pos = pos.start
+    entry_idx = pos + 1
+    if entry_idx >= len(df):
+        return None
+
+    entry_time = df.index[entry_idx]
+    entry = float(df["Open"].iloc[entry_idx])
+
+    direction = sig["direction"]
+    sl = float(sig["sl"])
+    risk = abs(entry - sl)
+    if risk <= 0:
+        return None
+
+    tp = entry + tp_rr * risk if direction == "LONG" else entry - tp_rr * risk
+
+    long = direction == "LONG"
+    exit_price = None
+    exit_time = None
+    result = None
+
+    for j in range(entry_idx, len(df)):
+        row = df.iloc[j]
+        o = float(row["Open"])
+        h = float(row["High"])
+        l = float(row["Low"])
+
+        if long:
+            touch_tp = h >= tp
+            touch_sl = l <= sl
+            if touch_tp and touch_sl:
+                exit_price, exit_time, result = sl, df.index[j], "SL"; break
+            if touch_tp:
+                exit_price, exit_time, result = tp, df.index[j], "TP"; break
+            if touch_sl:
+                if o < sl:
+                    exit_price, exit_time, result = o, df.index[j], "SL-gap"
+                else:
+                    exit_price, exit_time, result = sl, df.index[j], "SL"
+                break
+        else:
+            touch_tp = l <= tp
+            touch_sl = h >= sl
+            if touch_tp and touch_sl:
+                exit_price, exit_time, result = sl, df.index[j], "SL"; break
+            if touch_tp:
+                exit_price, exit_time, result = tp, df.index[j], "TP"; break
+            if touch_sl:
+                if o > sl:
+                    exit_price, exit_time, result = o, df.index[j], "SL-gap"
+                else:
+                    exit_price, exit_time, result = sl, df.index[j], "SL"
+                break
+
+    if exit_price is None:
+        exit_price = float(df["Close"].iloc[-1])
+        exit_time = df.index[-1]
+        result = "open-end"
+
+    if long:
+        R_gross = (exit_price - entry) / risk
+    else:
+        R_gross = (entry - exit_price) / risk
+
+    days = max((pd.Timestamp(exit_time) - pd.Timestamp(entry_time)).days, 0)
+    risk_pct = risk / entry * 100.0
+
+    return {
+        "type": "long" if long else "short",
+        "entry_time": entry_time,
+        "exit_time": exit_time,
+        "R_gross": R_gross,
+        "result": result,
+        "days": days,
+        "risk_pct": risk_pct,
+        "group": sig.get("group", ""),
+        "name": sig.get("name", ""),
+        "symbol": sig.get("symbol", ""),
+        "is_pln": bool(sig.get("is_pln", False)),
+        "direction": direction,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Koszty transakcji w R, dla danego swapu (pct/dzien).
+# cost_pct = spread - swap * dni   (ujemny swap zwieksza koszt, dodatni zmniejsza)
+# cost_R   = cost_pct / risk_pct
+# R_po     = R_brutto - cost_R
+# Przewalutowanie PLN: R_netto = R_po - 0.005 * |R_po| dla nie-PLN; EURPLN/USDPLN: R_netto = R_po
+# ---------------------------------------------------------------------------
+def trade_costs(trade: dict, swap_pct: float) -> dict:
+    sp = spread_pct_for(trade["group"], trade["name"])
+    cost_pct = sp - swap_pct * trade["days"]
+    rp = trade["risk_pct"]
+    cost_R = cost_pct / rp if rp > 0 else 0.0
+    r_po = trade["R_gross"] - cost_R
+    if trade["is_pln"]:
+        r_net = r_po
+    else:
+        r_net = r_po - 0.005 * abs(r_po)
+    return {
+        "spread_pct": sp,
+        "swap_pct": swap_pct,
+        "cost_pct": cost_pct,
+        "cost_R": cost_R,
+        "r_po": r_po,
+        "r_net": r_net,
+    }
 
 
 # ---------------------------------------------------------------------------
 # Bootstrap 95% CI sredniej R po miesiacach wejścia.
-# Losuje ze zwracaniem cale miesiace; w kazdej probie licz srednia R ze
-# WSZYSTKICH transakcji z wylosowanych miesiecy (nie srednia ze srednich).
-# n_boot=10000, staly seed.
+# Losuje ze zwracaniem cale miesiace; srednia ze WSZYSTKICH transakcji w miesiącach.
+# n_boot=10000, seed=42.
 # ---------------------------------------------------------------------------
 def bootstrap_ci(rs: list[float], entry_dates: list[pd.Timestamp], n_boot: int = 10000, seed: int = 42):
     if not rs:
@@ -106,175 +257,75 @@ def bootstrap_ci(rs: list[float], entry_dates: list[pd.Timestamp], n_boot: int =
     hi = np.percentile(boots, 97.5)
     return float(rs.mean()), float(lo), float(hi)
 
+
 # ---------------------------------------------------------------------------
-# Symulacja jednej transakcji D1 na podstawie sygnalu z silnika
+# Pobranie danych i sygnały dla jednego instrumentu (raz na RR).
 # ---------------------------------------------------------------------------
-def simulate_trade(df: pd.DataFrame, sig: dict, sp_pct: float, swap_pct: float) -> dict | None:
-    """Wejscie na otwarciu nastepnej swiecy po swiecy sygnalu.
-
-    Zwraca dict z kluczami: type, entry, exit, entry_time, exit_time,
-    R_gross (przed kosztami), R_net (po kosztach), result, days, entry_price_signal.
-    """
-    sig_time = pd.Timestamp(sig["candle_time"])
-    if sig_time not in df.index:
-        return None
-    pos = df.index.get_loc(sig_time)
-    if isinstance(pos, slice):
-        pos = pos.start
-    entry_idx = pos + 1
-    if entry_idx >= len(df):
-        return None  # brak nastepnej swiecy
-
-    entry_time = df.index[entry_idx]
-    entry = float(df["Open"].iloc[entry_idx])  # wejscie na otwarciu nastepnej swiecy
-
-    direction = sig["direction"]  # "LONG" / "SHORT"
-    sl = float(sig["sl"])
-    tp = float(sig["tp"])
-    risk = abs(entry - sl)
-    if risk <= 0:
-        return None
-
-    long = direction == "LONG"
-    exit_price = None
-    exit_time = None
-    result = None
-
-    # Obserwuj od swiecy wejścia (w tej samej swiecy moze trafic SL/TP).
-    for j in range(entry_idx, len(df)):
-        row = df.iloc[j]
-        o = float(row["Open"])
-        h = float(row["High"])
-        l = float(row["Low"])
-        c = float(row["Close"])
-
-        if long:
-            touch_tp = h >= tp
-            touch_sl = l <= sl
-            if touch_tp and touch_sl:
-                # SL i TP w jednej swiecy = SL
-                exit_price, exit_time, result = sl, df.index[j], "SL"
-                break
-            if touch_tp:
-                exit_price, exit_time, result = tp, df.index[j], "TP"
-                break
-            if touch_sl:
-                # luka za SL: otwarcie juz za poziomem SL -> wyjscie po otwarciu
-                if o < sl:
-                    exit_price, exit_time, result = o, df.index[j], "SL-gap"
-                else:
-                    exit_price, exit_time, result = sl, df.index[j], "SL"
-                break
-        else:
-            touch_tp = l <= tp
-            touch_sl = h >= sl
-            if touch_tp and touch_sl:
-                exit_price, exit_time, result = sl, df.index[j], "SL"
-                break
-            if touch_tp:
-                exit_price, exit_time, result = tp, df.index[j], "TP"
-                break
-            if touch_sl:
-                if o > sl:
-                    exit_price, exit_time, result = o, df.index[j], "SL-gap"
-                else:
-                    exit_price, exit_time, result = sl, df.index[j], "SL"
-                break
-
-    # Pozycja nie zamknieta do konca danych -> wyjscie przy ostatnim zamknieciu
-    if exit_price is None:
-        exit_price = float(df["Close"].iloc[-1])
-        exit_time = df.index[-1]
-        result = "open-end"
-
-    # R przed kosztami
-    if long:
-        R_gross = (exit_price - entry) / risk
-    else:
-        R_gross = (entry - exit_price) / risk
-
-    # Koszty
-    days = max((pd.Timestamp(exit_time) - pd.Timestamp(entry_time)).days, 0)
-    cost_pct = sp_pct + swap_pct * days
-    risk_pct = risk / entry * 100.0
-    cost_R = cost_pct / risk_pct if risk_pct > 0 else 0.0
-    R_net = R_gross - cost_R
-
-    return {
-        "type": "long" if long else "short",
-        "entry": entry,
-        "exit": exit_price,
-        "entry_time": entry_time,
-        "exit_time": exit_time,
-        "entry_price_signal": float(sig["entry"]),
-        "sl": sl,
-        "tp": tp,
-        "risk": risk,
-        "R_gross": R_gross,
-        "R_net": R_net,
-        "result": result,
-        "days": days,
-        "cost_pct": cost_pct,
-        "cost_R": cost_R,
-        "spread_R": sp_pct / risk_pct if risk_pct > 0 else 0.0,
-        "swap_R": (swap_pct * days) / risk_pct if risk_pct > 0 else 0.0,
-        "group": sig.get("group", ""),
-        "name": sig.get("name", ""),
-        "symbol": sig.get("symbol", ""),
-    }
-
-
-def run_instrument(instr: dict) -> tuple[list[dict], dict]:
-    provider = instr["provider_symbol"]
-    symbol = instr["symbol"]
+def fetch_and_signals(instr: dict) -> tuple[list[dict], pd.DataFrame | None, dict]:
+    name, ticker, group, sw_long, sw_short, is_pln = instr
     try:
-        ticker = yf.Ticker(provider)
-        df = ticker.history(period="10y", interval="1d")
+        df = yf.Ticker(ticker).history(period="10y", interval="1d")
     except Exception as e:
-        print(f"  [blad pobrania {symbol}: {e}]")
-        return [], {"symbol": symbol, "candles": 0, "range": "brak danych", "trades": 0, "error": str(e)}
-
+        return [], None, {"symbol": name, "candles": 0, "range": "blad", "error": str(e),
+                          "group": group, "is_pln": is_pln}
     if df is None or df.empty or len(df) < 100:
-        print(f"  [pomijam {symbol}] brak danych ({0 if df is None else len(df)} swiec)")
-        return [], {"symbol": symbol, "candles": int(len(df)) if df is not None else 0,
-                    "range": "brak danych", "trades": 0}
+        return [], None, {"symbol": name, "candles": int(len(df)) if df is not None else 0,
+                          "range": "brak danych", "group": group, "is_pln": is_pln}
 
     df = df[["Open", "High", "Low", "Close"]].dropna()
     df = df[~df.index.duplicated(keep="first")].sort_index()
-
     first_date = df.index.min().date()
     last_date = df.index.max().date()
-    n_candles = len(df)
 
     signals = find_all_signals(df)
     for s in signals:
-        s["group"] = instr.get("group", "")
-        s["name"] = instr.get("name", "")
-        s["symbol"] = instr.get("symbol", "")
+        s["group"] = group
+        s["name"] = name
+        s["symbol"] = name
+        s["is_pln"] = is_pln
+        s["swap_long"] = sw_long
+        s["swap_short"] = sw_short
 
-    sp = spread_pct_for(instr.get("group", ""), instr.get("name", ""))
-    sw = swap_pct_daily_for(instr.get("group", ""))
+    info = {"symbol": name, "candles": len(df),
+            "range": f"{first_date} -> {last_date}",
+            "group": group, "is_pln": is_pln, "signals": len(signals)}
+    return signals, df, info
+
+
+# ---------------------------------------------------------------------------
+# Symulacja wszystkich transakcji jednego instrumentu dla danego tp_rr.
+# Każda transakcja dostaje obliczone koszty dla swapu LONG lub SHORT.
+# ---------------------------------------------------------------------------
+def run_instrument_rr(instr: dict, tp_rr: float) -> tuple[list[dict], dict]:
+    name, ticker, group, sw_long, sw_short, is_pln = instr
+    signals, df, info = fetch_and_signals(instr)
+    if df is None:
+        return [], info
+
     trades = []
     for s in signals:
-        t = simulate_trade(df, s, sp, sw)
-        if t is not None:
-            trades.append(t)
+        swap_pct = sw_long if s["direction"] == "LONG" else sw_short
+        t = simulate_trade(df, s, tp_rr)
+        if t is None:
+            continue
+        c = trade_costs(t, swap_pct)
+        t.update(c)
+        trades.append(t)
 
-    print(f"  {symbol:8s} ({instr.get('group',''):7s}) swiecy={n_candles:5d} "
-          f"{first_date} -> {last_date} sygnaly={len(signals):3d} transakcje={len(trades):3d}")
-    info = {"symbol": symbol, "group": instr.get("group", ""), "candles": n_candles,
-            "range": f"{first_date} -> {last_date}", "trades": len(trades)}
+    info["trades"] = len(trades)
+    print(f"  {name:8s} ({group:7s}) tp={tp_rr} swiecy={info['candles']:5d} "
+          f"{info['range']} sygnaly={info['signals']:3d} transakcje={len(trades):3d}")
     return trades, info
 
 
 # ---------------------------------------------------------------------------
-# Statystyki per podzbior (ogolnie, grupa, kierunek, okres)
+# Statystyki per podzbior (ogolnie, grupa, kierunek, okres).
 # ---------------------------------------------------------------------------
 def subset_stats(trades: list[dict]) -> dict | None:
     if not trades:
         return None
     rg = np.array([t["R_gross"] for t in trades], dtype=float)
-    rn = np.array([t["R_net"] for t in trades], dtype=float)
+    rn = np.array([t["r_net"] for t in trades], dtype=float)
     dates = [t["entry_time"] for t in trades]
     wins = int((rg > 0).sum())
     wr = wins / len(rg)
@@ -283,8 +334,7 @@ def subset_stats(trades: list[dict]) -> dict | None:
     pf = gross_pos / gross_neg if gross_neg > 0 else float("inf")
     mean_g, lo_g, hi_g = bootstrap_ci(rg.tolist(), dates)
     mean_n, lo_n, hi_n = bootstrap_ci(rn.tolist(), dates)
-    avg_spread = float(np.mean([t["spread_R"] for t in trades]))
-    avg_swap = float(np.mean([t["swap_R"] for t in trades]))
+    avg_cost = float(np.mean([t["cost_R"] for t in trades]))
     avg_days = float(np.mean([t["days"] for t in trades]))
     return {
         "n": int(len(rg)),
@@ -292,8 +342,7 @@ def subset_stats(trades: list[dict]) -> dict | None:
         "pf": pf,
         "mean_g": mean_g, "ci_g": (lo_g, hi_g),
         "mean_n": mean_n, "ci_n": (lo_n, hi_n),
-        "avg_spread_R": avg_spread,
-        "avg_swap_R": avg_swap,
+        "avg_cost_R": avg_cost,
         "avg_days": avg_days,
     }
 
@@ -339,79 +388,40 @@ def fmt_block(title: str, s: dict | None, lines: list[str]) -> None:
     lines.append(f"- n = {s['n']}, WR = {s['wr']*100:.1f}%, PF = {pf_str(s['pf'])}")
     lines.append(f"- sredni R brutto = {s['mean_g']:+.2f}  CI 95% = {ci_str(s['ci_g'])}")
     lines.append(f"- sredni R netto  = {s['mean_n']:+.2f}  CI 95% = {ci_str(s['ci_n'])}")
-    lines.append(f"- sredni koszt transakcji w R = {s['avg_spread_R']+s['avg_swap_R']:+.3f}  "
-                 f"(spread {s['avg_spread_R']:+.3f} + swap {s['avg_swap_R']:+.3f})")
+    lines.append(f"- sredni koszt transakcji w R = {s['avg_cost_R']:+.3f}")
     lines.append(f"- sredni czas trzymania = {s['avg_days']:.1f} dni")
     lines.append("")
 
 
 # ---------------------------------------------------------------------------
-# Raport markdown
+# Raport porownanie_rr.md
 # ---------------------------------------------------------------------------
-def build_report_head(all_trades: list[dict], instrument_infos: list[dict]) -> list[str]:
-    lines = []
-    lines.append("# Diagnostyka backtestu D1 – EMA 9/107 + SuperTrend 17/4 (okno 5 swiec)")
-    lines.append("")
-    lines.append("Silnik: `backend/strategy.py` (`find_all_signals`, bufor 0.1 x ATR, okno 5 swiec).")
-    lines.append("Parametry niezmienione: SL = 1.5 x ATR(14), TP = 2 x SL (RR 1:2), EMA 9/107, SuperTrend 17/4.")
-    lines.append("Instrumenty: z `backend/config.py` (11 symboli, D1, pobrane period=10y, interval=1d).")
-    lines.append("Wejscie: otwarcie nastepnej swiecy po swiecy sygnalu. SL i TP w jednej swiecy = SL.")
-    lines.append("Luka za SL (otwarcie juz poza poziomem SL) = wyjscie po otwarciu.")
-    lines.append("Wyniki w R (jednostka ryzyka = odleglosc wejscie->SL).")
-    lines.append("")
-    lines.append("## Zaklady kosztowe (slowniki do edycji w kodzie)")
-    lines.append("- Spread w % ceny na transakcję: forex 0.01, indeksy 0.02, zloto 0.02, pozostale 0.10.")
-    lines.append("- Swap w % ceny za dzien trzymania: forex 0.005, domyslnie 0.015.")
-    lines.append("- Koszt transakcji (R) = (spread + swap x dni) / ryzyko w % ceny.")
-    lines.append("  To zalozenia (nie koszty rzeczywiste brokera), opisane w raporcie.")
-    lines.append("")
-    lines.append("Legenda: n = liczba transakcji, WR = win rate (R brutto > 0), PF = profit factor,")
-    lines.append("  mean R brutto/netto = srednia R przed i po kosztach, CI 95% = bootstrap po miesiacach wejścia,")
-    lines.append("  bootstrap: resamplowanie miesięcy ze zwracaniem, srednia ze WSZYSTKICH transakcji w miesiącach,")
-    lines.append("  n_boot=10000, seed=42.")
-    lines.append("")
-    lines.append("## Dane pobrane na instrument (11 symboli)")
-    lines.append("| Instrument | Grupa | Swiecy | Zakres dat | Transakcje |")
-    lines.append("|---|---|---:|---|---:|")
-    missing = []
-    for info in instrument_infos:
-        if info.get("candles", 0) < 100:
-            missing.append(info["symbol"])
-        lines.append(f"| {info['symbol']} | {info.get('group','')} | {info['candles']} | {info['range']} | {info['trades']} |")
-    if missing:
-        lines.append("")
-        lines.append("**Uwaga – brakujace/niewystarczajace dane:** " + ", ".join(missing) + ".")
-    else:
-        lines.append("")
-        lines.append("**Uwaga:** wszystkie 11 instrumentów ma dane — żaden nie brakuje. Wcześniejsze 10 wynikało zapewne z filtra okresu 5y / MIN_CANDLES=300 w `fetch_data` silnika; diagnostyka pobiera okres 10y bez tego filtra.")
-    lines.append("")
-    return lines, missing
+def rr_label(tp_rr: float) -> str:
+    return "RR 1:2 (TP = 2.0 x SL)" if tp_rr == 2.0 else "RR 1:1.5 (TP = 1.5 x SL)"
 
-def build_report_body(lines: list[str], all_trades: list[dict]) -> list[str]:
-    if not all_trades:
-        lines.append("Brak transakcji.")
-        return lines
+
+def build_rr_section(lines: list[str], all_trades: list[dict], tp_rr: float, instrument_infos: list[dict]) -> None:
+    lines.append(f"## {rr_label(tp_rr)}")
+    lines.append("")
 
     h1, h2 = split_halves(all_trades)
 
     def overall_block(title: str, trades_sub: list[dict]) -> None:
-        lines.append(f"## {title}")
+        lines.append(f"### {title}")
         s = subset_stats(trades_sub)
         fmt_block("Ogolnie", s, lines)
 
-        # Grupy
         lines.append("#### Po grupach aktywow")
         groups = {}
         for t in trades_sub:
             groups.setdefault(group_key(t), []).append(t)
-        lines.append("| Grupa | n | WR % | PF | sredni R brutto | CI 95% brutto | sredni R netto | CI 95% netto | koszt R (spr+swap) | sredni dni |")
+        lines.append("| Grupa | n | WR % | PF | sredni R brutto | CI 95% brutto | sredni R netto | CI 95% netto | koszt R | sredni dni |")
         lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for g in sorted(groups):
             sg = subset_stats(groups[g])
-            lines.append(f"| {g} | {sg['n']} | {sg['wr']*100:.1f} | {pf_str(sg['pf'])} | {sg['mean_g']:+.2f} | {ci_str(sg['ci_g'])} | {sg['mean_n']:+.2f} | {ci_str(sg['ci_n'])} | {sg['avg_spread_R']+sg['avg_swap_R']:+.3f} | {sg['avg_days']:.1f} |")
+            lines.append(f"| {g} | {sg['n']} | {sg['wr']*100:.1f} | {pf_str(sg['pf'])} | {sg['mean_g']:+.2f} | {ci_str(sg['ci_g'])} | {sg['mean_n']:+.2f} | {ci_str(sg['ci_n'])} | {sg['avg_cost_R']:+.3f} | {sg['avg_days']:.1f} |")
         lines.append("")
 
-        # Kierunek
         lines.append("#### Po kierunku (LONG / SHORT)")
         for direction in ["long", "short"]:
             sub = [t for t in trades_sub if t["type"] == direction]
@@ -424,51 +434,120 @@ def build_report_body(lines: list[str], all_trades: list[dict]) -> list[str]:
     overall_block("Polowa I: 2017-2021", h1)
     overall_block("Polowa II: 2022-2026", h2)
 
-    # Wnioski
-    lines.append("## Wnioski z obu polow")
-    s1 = subset_stats(h1)
-    s2 = subset_stats(h2)
-    if s1 and s2:
-        dg = s1['mean_g'] - s2['mean_g']
-        dwr = (s1['wr'] - s2['wr']) * 100
-        dpf = None
-        if s1['pf'] != float('inf') and s2['pf'] != float('inf'):
-            dpf = s1['pf'] - s2['pf']
-        lines.append(f"- Sredni R brutto: polowa I = {s1['mean_g']:+.2f}, polowa II = {s2['mean_g']:+.2f} (roznica {dg:+.2f} R).")
-        lines.append(f"- Win rate: polowa I = {s1['wr']*100:.1f}%, polowa II = {s2['wr']*100:.1f}% (roznica {dwr:+.1f} pp).")
-        if dpf is not None:
-            lines.append(f"- Profit factor: polowa I = {pf_str(s1['pf'])}, polowa II = {pf_str(s2['pf'])} (roznica {dpf:+.2f}).")
-        else:
-            lines.append("- Profit factor: nieobliczalny w jednej z polow (brak strat).")
-        lines.append(f"- Liczba transakcji: polowa I = {s1['n']}, polowa II = {s2['n']}.")
-        lines.append("")
-        lines.append("Interpretacja: wnioskujemy z powyzszych liczb; nie ma tu gotowych formułek.")
-        lines.append("Różnice między polowami i cechy utrzymujące się sa oceniane na podstawie faktycznych wartosci.")
-    else:
-        lines.append("Za mało danych do wiarygodnego porównania obu polow.")
+def build_per_instrument_table(lines: list[str], per_instrument: dict) -> None:
+    lines.append("## Wyniki per instrument (obie RR)")
     lines.append("")
-    lines.append("Uwaga: to diagnostyka, nie optymalizacja. Parametry i lista instrumentow nie zostaly zmienione.")
-    lines.append("Brak wysyłki do Firebase ani Telegrama.")
-    return lines
+    lines.append("| Instrument | Grupa | Zakres dat | Transakcje RR2 | WR RR2 % | R netto RR2 | Transakcje RR1.5 | WR RR1.5 % | R netto RR1.5 |")
+    lines.append("|---|---|---|---:|---:|---:|---:|---:|---:|")
+    for name, ticker, group, sw_long, sw_short, is_pln in INSTRUMENTS:
+        d = per_instrument.get(name, {})
+        if d.get("candles", 0) < 100:
+            lines.append(f"| {name} | {group} | brak/niewystarczajace dane | - | - | - | - | - | - |")
+            continue
+        r2 = d.get("rr20", {})
+        r15 = d.get("rr15", {})
+        lines.append(f"| {name} | {group} | {d.get('range','?')} | {r2.get('n',0)} | {r2.get('wr',0)*100:.1f} | {r2.get('mean_n',0.0):+.2f} | {r15.get('n',0)} | {r15.get('wr',0)*100:.1f} | {r15.get('mean_n',0.0):+.2f} |")
+    lines.append("")
 
+def build_conclusion(lines: list[str], stats_r2: dict, stats_r15: dict) -> None:
+    lines.append("## Kryterium: czy RR 1.5 jest lepsze od RR 2.0?")
+    lines.append("")
+    lines.append("Kryterium ustalone z góry: RR 1.5 jest lepsze tylko, jesli w OBU polowach (2017-2021 i 2022-2026)")
+    lines.append("ma srednia R netto > 0 oraz wyksza niz RR 2.0.")
+    lines.append("")
+
+    s2_1 = stats_r2.get("h1")
+    s2_2 = stats_r2.get("h2")
+    s15_1 = stats_r15.get("h1")
+    s15_2 = stats_r15.get("h2")
+
+    if s2_1 and s2_2 and s15_1 and s15_2:
+        lines.append(f"- Polowa I (2017-2021): RR 1:2 R netto = {s2_1['mean_n']:+.2f}, RR 1.5 R netto = {s15_1['mean_n']:+.2f}")
+        lines.append(f"- Polowa II (2022-2026): RR 1:2 R netto = {s2_2['mean_n']:+.2f}, RR 1.5 R netto = {s15_2['mean_n']:+.2f}")
+        cond1 = s15_1['mean_n'] > 0 and s15_1['mean_n'] > s2_1['mean_n']
+        cond2 = s15_2['mean_n'] > 0 and s15_2['mean_n'] > s2_2['mean_n']
+        lines.append(f"- Warunek polowa I: R netto RR1.5 > 0 i > RR2: {'TAK' if cond1 else 'NIE'}")
+        lines.append(f"- Warunek polowa II: R netto RR1.5 > 0 i > RR2: {'TAK' if cond2 else 'NIE'}")
+        if cond1 and cond2:
+            lines.append("=> **Kryterium SPELNIONE: RR 1.5 jest lepsze.**")
+        else:
+            lines.append("=> **Kryterium NIESPELNIONE: RR 1.5 nie jest lepsze od RR 1:2.**")
+    else:
+        lines.append("Brak wystarczajacych danych do oceny kryterium.")
+    lines.append("")
+
+    lines.append("## Zalozenia kosztowe")
+    lines.append("- Spread w % ceny na transakcję: forex 0.01, indeksy i GOLD 0.02, reszta 0.10 (założenie).")
+    lines.append("- Swap: dzisiejsze swapy XTB zastosowane do całej historii (stałe przez cały okres).")
+    lines.append("- cost_pct = spread - swap × dni (ujemny swap zwiększa koszt, dodatni go zmniejsza).")
+    lines.append("- cost_R = cost_pct / ryzyko w % ceny. R_po = R_brutto - cost_R.")
+    lines.append("- Przewalutowanie (rachunek w PLN): R_netto = R_po - 0.005 × |R_po| dla instrumentów nie-PLN;")
+    lines.append("  dla EURPLN i USDPLN R_netto = R_po. Opłata od wyniku, nie od wartości pozycji.")
+    lines.append("")
+    lines.append("Uwaga: to diagnostyka, nie optymalizacja. Nie dobierano parametrów ani nie typowano najlepszych instrumentów.")
+    lines.append("Brak wysyłki do Firebase ani Telegrama.")
 
 def main():
-    all_trades = []
-    instrument_infos = []
-    for instr in INSTRUMENTS:
-        try:
-            trades, info = run_instrument(instr)
-            all_trades.extend(trades)
-            instrument_infos.append(info)
-        except Exception as e:
-            print(f"  [blad {instr['symbol']}: {e}]")
-            instrument_infos.append({"symbol": instr["symbol"], "candles": 0,
-                                     "range": "blad", "trades": 0, "group": instr.get("group","")})
+    tp_variants = [2.0, 1.5]
+    all_trades_by_rr = {2.0: [], 1.5: []}
+    per_instrument = {}
 
-    lines, missing = build_report_head(all_trades, instrument_infos)
-    lines = build_report_body(lines, all_trades)
+    for instr in INSTRUMENTS:
+        name = instr[0]
+        d = {"symbol": name}
+        candles = 0
+        date_range = "?"
+        for tp_rr in tp_variants:
+            trades, info = run_instrument_rr(instr, tp_rr)
+            all_trades_by_rr[tp_rr].extend(trades)
+            if tp_rr == 2.0:
+                candles = info.get("candles", 0)
+                date_range = info.get("range", "?")
+            key = f"rr{int(tp_rr*10)}"
+            d[key] = {
+                "n": info.get("trades", 0),
+                "candles": info.get("candles", 0),
+                "range": info.get("range", "?"),
+            }
+            if trades:
+                rg = np.array([t["R_gross"] for t in trades], dtype=float)
+                wins = int((rg > 0).sum())
+                rn = np.array([t["r_net"] for t in trades], dtype=float)
+                d[key]["wr"] = wins / len(rg)
+                d[key]["mean_n"] = float(rn.mean())
+            else:
+                d[key]["wr"] = 0.0
+                d[key]["mean_n"] = 0.0
+        d["candles"] = candles
+        d["range"] = date_range
+        per_instrument[name] = d
+
+    lines = []
+    lines.append("# Backtest D1 na 51 instrumentach: RR 1:2 kontra RR 1:1.5, koszty XTB")
+    lines.append("")
+    lines.append("Silnik sygnałów: `backend/strategy.py` (`find_all_signals`, bufor 0.1 x ATR, okno 5 swiec, filtr |EMA9-EMA107| > 0.1 x ATR(14)).")
+    lines.append("Parametry: SL = 1.5 x ATR(14), EMA 9/107, SuperTrend 17/4, okno sygnału = 5 swiec.")
+    lines.append("Dane: Yahoo Finance, period=10y, interval=1d, tylko zamkniete swiece.")
+    lines.append("Wejscie: otwarcie nastepnej swiecy po swiecy sygnalu. SL i TP w jednej swiecy = SL.")
+    lines.append("Luka za SL (otwarcie juz poza poziomem SL) = wyjscie po otwarciu.")
+    lines.append("Wyniki w R (jednostka ryzyka = odleglosc wejscie -> SL).")
+    lines.append("")
+    lines.append(f"Liczba instrumentow: {N_INSTR}")
+    lines.append("")
+
+    for tp_rr in tp_variants:
+        build_rr_section(lines, all_trades_by_rr[tp_rr], tp_rr, None)
+
+    build_per_instrument_table(lines, per_instrument)
+
+    h1_r2, h2_r2 = split_halves(all_trades_by_rr[2.0])
+    h1_r15, h2_r15 = split_halves(all_trades_by_rr[1.5])
+    stats_r2 = {"h1": subset_stats(h1_r2), "h2": subset_stats(h2_r2)}
+    stats_r15 = {"h1": subset_stats(h1_r15), "h2": subset_stats(h2_r15)}
+    build_conclusion(lines, stats_r2, stats_r15)
+
     report = "\n".join(lines)
-    out_path = OUT_DIR / "diagnostyka.md"
+    out_path = OUT_DIR / "porownanie_rr.md"
     out_path.write_text(report, encoding="utf-8")
     print(f"\nRaport zapisany: {out_path}")
 

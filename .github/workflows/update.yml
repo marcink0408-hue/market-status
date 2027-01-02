@@ -1,6 +1,8 @@
 name: Market Status Engine & Pages
 
 on:
+  push:
+    branches: [v3]
   schedule:
     - cron: '17 5-9 * * *'
   workflow_dispatch:
@@ -34,12 +36,10 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_CREDENTIALS }}
 
   deploy:
     needs: engine
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/v3'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

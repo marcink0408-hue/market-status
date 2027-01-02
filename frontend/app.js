@@ -1,4 +1,7 @@
-const API = "data.json";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const DATABASE_URL = "https://marcin-dom-default-rtdb.europe-west1.firebasedatabase.app";
 const ORDER = ["Indeksy", "Surowce", "Waluty", "Krypto"];
 
 function fmtDateTime(iso) {
@@ -51,14 +54,9 @@ function tileFor(inst) {
   return el;
 }
 
-async function main() {
-  const res = await fetch(API, { cache: "no-store" });
-  if (!res.ok) {
-    const s = document.getElementById("updatedAt"); if (s) s.textContent = "brak danych";
-    return;
-  }
-  const data = await res.json();
-  const s = document.getElementById("updatedAt"); if (s) s.textContent = fmtDateTime(data.updated_at);
+function render(data) {
+  const s = document.getElementById("updatedAt");
+  if (s) s.textContent = data.updated_at ? fmtDateTime(data.updated_at) : "–";
 
   const insts = data.instruments || [];
 
@@ -95,6 +93,25 @@ async function main() {
     for (const i of items) wrap.appendChild(tileFor(i));
     group.appendChild(title); group.appendChild(wrap);
     grid.appendChild(group);
+  }
+}
+
+async function main() {
+  const s = document.getElementById("updatedAt");
+  if (s) s.textContent = "ładowanie…";
+
+  try {
+    const app = initializeApp({ databaseURL: DATABASE_URL });
+    const db = getDatabase(app);
+    onValue(ref(db, "marketStatus/public"), (snapshot) => {
+      render(snapshot.val() || {});
+    }, (error) => {
+      console.error("Firebase read error", error);
+      if (s) s.textContent = "brak danych";
+    });
+  } catch (e) {
+    console.error("Firebase init error", e);
+    if (s) s.textContent = "brak danych";
   }
 }
 

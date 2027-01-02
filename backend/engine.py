@@ -1,16 +1,15 @@
-"""Market Status engine - EMA 10/20 cross alerts (D1).
+﻿"""Market Status engine - EMA 10/20 cross alerts (D1).
 
 Uses exclusively backend/ema_cross.py. Fetches Yahoo Finance data, detects
-EMA 10/20 crosses, updates the dashboard (marketStatus/public +
-frontend/data.json) and optionally sends one daily Telegram message after
-07:00 Europe/Warsaw with all fresh, not-yet-sent crosses.
+EMA 10/20 crosses, updates the dashboard (marketStatus/public) and optionally
+sends one daily Telegram message after 07:00 Europe/Warsaw with all fresh,
+not-yet-sent crosses.
 
-Writes to Firebase only under marketStatus/ (public and state_ema1020).
+Writes to Firebase only under marketStatus/ via REST (requests).
 """
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from datetime import datetime, time
@@ -31,6 +30,7 @@ WARSAW_TZ = ZoneInfo("Europe/Warsaw")
 TELEGRAM_MESSAGE_LIMIT = 4096
 SEND_HOUR = 7  # Telegram send only at hour >= 07:00 Warsaw
 
+FIREBASE_BASE = "https://marcin-dom-default-rtdb.europe-west1.firebasedatabase.app"
 FIREBASE_ROOT = "marketStatus"
 PUBLIC_PATH = f"{FIREBASE_ROOT}/public"
 STATE_PATH = f"{FIREBASE_ROOT}/state_ema1020"
@@ -131,84 +131,9 @@ def clean_key(symbol: str) -> str:
     return symbol
 
 
-class _FirebaseStub:
-    """Firestore stub for local tests (keeps data in memory + file)."""
-
-    def __init__(self, path: str = "data_cache/firebase_stub.json"):
-        self._data = {}
-        self.path = path
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                self._data = json.load(f)
-        except Exception:
-            self._data = {}
-
-    def _save(self):
-        try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(self.path, "w", encoding="utf-8") as f:
-                json.dump(self._data, f, ensure_ascii=False, indent=2, default=str)
-        except Exception:
-            pass
-
-    def collection(self, path: str):
-        return _StubCollection(self, path)
-
-
-class _StubCollection:
-    def __init__(self, stub, path):
-        self.stub = stub
-        self.path = path
-
-    def document(self, doc: str):
-        return _StubDoc(self.stub, f"{self.path}/{doc}")
-
-
-class _StubDoc:
-    def __init__(self, stub, path):
-        self.stub = stub
-        self.path = path
-
-    def get(self):
-        return _StubSnapshot(self.stub._data.get(self.path))
-
-    def set(self, data, merge: bool = False):
-        if merge and self.path in self.stub._data:
-            self.stub._data[self.path].update(data)
-        else:
-            self.stub._data[self.path] = data
-        self.stub._save()
-        return True
-
-
-class _StubSnapshot:
-    def __init__(self, data):
-        self._data = data
-
-    def exists(self) -> bool:
-        return self._data is not None
-
-    def to_dict(self):
-        return self._data or {}
-def _init_firebase():
-    """Initialize Firestore or return a stub when no credentials are given."""
-    creds_json = os.environ.get("FIREBASE_CREDENTIALS")
-    creds_path = os.environ.get("FIREBASE_CREDENTIALS_PATH")
-    if not creds_json and not creds_path:
-        return _FirebaseStub()
-    try:
-        import firebase_admin
-        from firebase_admin import credentials, firestore
-
-        if not firebase_admin._apps:
-            if creds_json:
-                cred = credentials.Certificate(json.loads(creds_json))
-            else:
-                cred = credentials.Certificate(creds_path)
-            firebase_admin.initialize_app(cred)
-        return firestore.client()
-    except Exception:
-        return _FirebaseStub()
+def _fb_url(path: str) -> str:
+    """Full Firebase Realtime Database REST URL for a given path."""
+    return f"{FIREBASE_BASE}/{path}.json"
 
 
 def _now_warsaw() -> datetime:
@@ -223,42 +148,45 @@ def _iso(dt) -> str:
     return str(dt)
 
 
-def _read_state(db) -> dict:
+def _read_state() -> dict:
     """Read state from marketStatus/state_ema1020/<key> -> last sent date.
 
     Read errors are raised to the caller (exit code 1, no send).
     """
+    resp = requests.get(_fb_url(STATE_PATH), timeout=20)
+    if resp.status_code >= 400:
+        raise RuntimeError(
+            f"Firebase state read failed: HTTP {resp.status_code} {resp.text[:200]}"
+        )
+    data = resp.json() or {}
     state = {}
-    if isinstance(db, _FirebaseStub):
-        prefix = STATE_PATH + "/"
-        for path, data in db._data.items():
-            if path.startswith(prefix) and isinstance(data, dict):
-                key = path[len(prefix):]
-                state[key] = data.get("last_sent")
-        return state
-    for doc in db.collection(STATE_PATH).list_documents():
-        snap = doc.get()
-        if snap.exists():
-            data = snap.to_dict() or {}
-            state[doc.id] = data.get("last_sent")
+    for key, val in data.items():
+        if isinstance(val, dict):
+            state[key] = val.get("last_sent")
     return state
 
 
-def _write_public(db, public: dict, frontend_path: str):
-    """Write marketStatus/public (replace) and frontend/data.json (dashboard)."""
-    db.collection(FIREBASE_ROOT).document("public").set(public)
-    try:
-        os.makedirs(os.path.dirname(frontend_path), exist_ok=True)
-        with open(frontend_path, "w", encoding="utf-8") as f:
-            json.dump(public, f, ensure_ascii=False, indent=2, default=str)
-    except Exception:
-        pass
+def _write_public(public: dict) -> None:
+    """Replace marketStatus/public with the new dashboard payload."""
+    resp = requests.put(_fb_url(PUBLIC_PATH), json=public, timeout=30)
+    if resp.status_code >= 400:
+        raise RuntimeError(
+            f"Firebase public write failed: HTTP {resp.status_code} {resp.text[:200]}"
+        )
 
 
-def _write_state(db, updates: dict):
+def _write_state(updates: dict) -> None:
     """Persist sent cross dates after a successful Telegram send."""
     for key, last_sent in updates.items():
-        db.collection(STATE_PATH).document(key).set({"last_sent": last_sent})
+        resp = requests.put(
+            _fb_url(f"{STATE_PATH}/{key}"),
+            json={"last_sent": last_sent},
+            timeout=20,
+        )
+        if resp.status_code >= 400:
+            raise RuntimeError(
+                f"Firebase state write failed for {key}: HTTP {resp.status_code} {resp.text[:200]}"
+            )
 
 
 def _build_telegram_message(new_crosses: list[dict]) -> str:
@@ -321,14 +249,15 @@ def _send_telegram(token: str, chat_id: str, text: str) -> bool:
         except Exception:
             return False
     return True
+
+
 def run() -> int:
     """Main entry point of the engine. Returns exit code."""
     now = _now_warsaw()
-    db = _init_firebase()
 
     # 1. Read state (read error = exit code 1, no send).
     try:
-        state = _read_state(db)
+        state = _read_state()
     except Exception as exc:
         print(f"ERROR reading state from Firebase: {exc}")
         return 1
@@ -359,17 +288,14 @@ def run() -> int:
         if entry["status"] == STATUS_BRAK_DANYCH:
             missing.append(name)
 
-    # 3. Update dashboard: marketStatus/public + frontend/data.json.
+    # 3. Update dashboard: marketStatus/public (frontend reads from Firebase).
     public = {
         "updated_at": now.isoformat(),
         "source": "Yahoo Finance (1d, 1y)",
         "indicators": "EMA 10 / EMA 20",
         "instruments": results,
     }
-    frontend_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "frontend", "data.json")
-    )
-    _write_public(db, public, frontend_path)
+    _write_public(public)
 
     # 4. Fresh crosses not yet sent.
     new_crosses = []
@@ -395,7 +321,7 @@ def run() -> int:
             if _send_telegram(token, chat_id, message):
                 for entry in new_crosses:
                     sent_updates[entry["key"]] = entry["cross_date"]
-                _write_state(db, sent_updates)
+                _write_state(sent_updates)
             else:
                 print("ERROR sending Telegram message.")
         else:
